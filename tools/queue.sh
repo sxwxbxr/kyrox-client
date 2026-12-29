@@ -1,10 +1,9 @@
 #!/bin/sh
-# Runs hidden pack checks one after another, never two clients at once. usage: tools/queue.sh atm|ftb|fn|bmc4|rl ...
+# Runs hidden pack checks one after another; may run beside the long run. Waits for 14 GB of free memory. usage: tools/queue.sh atm|ftb|fn|bmc4|rl ...
 W=worktrees/forge-1.20.1
 PS="powershell -NoProfile -ExecutionPolicy Bypass -File"
 for pack in "$@"; do
-  for i in $(seq 1 200); do netstat -ano | grep -q ":25599 .*LISTEN" || break; sleep 3; done
-  sleep 4
+  until [ "$(powershell -NoProfile -Command "[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1024)" | tr -d "\r")" -gt 14000 ]; do sleep 20; done
   case $pack in
     ftb) $PS tools/selftest.ps1 -Game testinstanz-ftb -Log run/ftb.log -Minutes 14 > run/ftb.txt 2>&1 ;;
     atm) $PS tools/selftest.ps1 -Game testinstanz -Log run/atm.log -Minutes 20 > run/atm.txt 2>&1 ;;

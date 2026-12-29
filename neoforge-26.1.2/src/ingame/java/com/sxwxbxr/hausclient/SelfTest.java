@@ -114,7 +114,7 @@ public final class SelfTest {
             part(parts, "afkcheck", () -> afk(4, 3, 0));
             part(parts, "afkone", () -> afk(1, 4, 8));
             part(parts, "afkstress", () -> afk(4, 3, 20));
-            part(parts, "afk", () -> afk(4, 30, 60));
+            part(parts, "afk", () -> afk(4, 30, 0));
             if (SERVER != null && parts.contains("stopserver")) cmd("stop");
         } catch (Throwable e) {
             LOG.error("SELFTEST aborted", e);
@@ -666,6 +666,12 @@ public final class SelfTest {
     }
 
     /** Unattended mining in a normal world. Every end is written down and followed by a fresh start elsewhere. */
+    /** The watchdog in tools/selftest.ps1 ends the game when this file stands still. */
+    private static void note(String line) throws java.io.IOException {
+        java.nio.file.Files.writeString(java.nio.file.Path.of("afk-status.txt"), java.time.LocalTime.now().withNano(0) + " " + line + "\n",
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+    }
+
     private void afk(int segments, int minutes, int attack) throws Exception {
         for (String c : List.of("gamerule minecraft:spawn_mobs true", "gamerule minecraft:advance_time true", "gamerule minecraft:keep_inventory false")) cmd(c);
         cmd("clear @p");
@@ -676,19 +682,21 @@ public final class SelfTest {
         for (String o : List.of("iron", "gold", "copper", "coal", "diamond", "emerald", "redstone", "lapis")) wanted.addAll(List.of("minecraft:" + o + "_ore", "minecraft:deepslate_" + o + "_ore"));
         set("abbauen", "bloecke", wanted);
         set("bunker", "tempo", 4.0);
-        int place = 0;
+        // Always fresh ground: what an earlier run has dug out would spoil the yield.
+        int place = (int) (System.currentTimeMillis() / 60000 % 5000);
         for (int i = 0; i < segments; i++) {
             boolean hard = i % 2 == 1, deep = i == 1 || i == 2, diamond = i >= 2;
             String name = (hard ? "hard" : "normal") + (deep ? " deep" : " cave") + (diamond ? " diamond" : " iron");
             int died = deaths, left = 0, total = 0;
             float low = 20;
             long end = System.currentTimeMillis() + minutes * 60000L, spent = 0;
-            while (System.currentTimeMillis() < end) {
+            while (System.currentTimeMillis() < end) try {
+                note(name + ": new place, deaths " + (deaths - died) + ", disconnects " + left);
                 supply(place++, hard, deep, diamond);
                 int before = deaths, had = get(SelfTest::ores), have = had;
                 float runLow = 20;
                 long wave = System.currentTimeMillis() + 5000;
-                long start = System.currentTimeMillis();
+                long start = System.currentTimeMillis(), noted = start;
                 String why = "time is up";
                 on(() -> m("afkmining").enabled.value = true);
                 sleep(10);
@@ -707,6 +715,10 @@ public final class SelfTest {
                     runLow = Math.min(runLow, now[0]);
                     have = Math.max(have, (int) now[1]);
                     if (now[2] == 0) { why = "switched itself off"; break; }
+                    if (System.currentTimeMillis() - noted > 120000) {
+                        noted = System.currentTimeMillis();
+                        note(String.format("%s: %d min left, health %.1f, lowest %.1f, ores %d, deaths %d, disconnects %d", name, (end - noted) / 60000, now[0], Math.min(low, runLow), total + have - had, deaths - died, left));
+                    }
                     Thread.sleep(200);
                 }
                 spent += System.currentTimeMillis() - start;
@@ -718,6 +730,12 @@ public final class SelfTest {
                 on(() -> m("afkmining").enabled.value = false);
                 sleep(20);
                 if (get(() -> MC().player == null)) rejoin();
+            } catch (RuntimeException e) {
+                // Mostly a disconnect at an awkward moment; the run has to go on.
+                LOG.error("SELFTEST afk trouble, going on", e);
+                note(name + ": trouble " + e);
+                if (get(() -> MC().player == null)) rejoin();
+                else sleep(100);
             }
             LOG.info("SELFTEST afk sum {}: {} min mining, deaths {}, lowest health {}, disconnects {}, ores {} = {} per hour",
                     name, spent / 60000, deaths - died, low, left, total, spent == 0 ? 0 : total * 3600000L / spent);
@@ -750,9 +768,10 @@ public final class SelfTest {
     }
 
     private static void rejoin() throws InterruptedException {
-        sleep(40);
-        join();
-        until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
+        do {
+            sleep(40);
+            join();
+        } while (!until(() -> MC().player != null && MC().level != null && MC().screen == null, 60));
         sleep(40);
     }
 

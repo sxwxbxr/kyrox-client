@@ -7,6 +7,8 @@ $env:JAVA_HOME = (Resolve-Path '.jdk/jdk-25*').Path
 $env:ALSOFT_DRIVERS = 'null'
 $stop = if ($Game) { "$Game/selftest.stop" } else { 'run/selftest/selftest.stop' }
 if (Test-Path $stop) { Remove-Item $stop }
+$status = Join-Path (Split-Path $stop) 'afk-status.txt'
+if (Test-Path $status) { Remove-Item $status }
 if ($Game) {
     $p = Start-Process "$env:JAVA_HOME\bin\java.exe" -ArgumentList '@launch.args' -WorkingDirectory $Game -WindowStyle Hidden -PassThru -RedirectStandardOutput $Log -RedirectStandardError "$Log.err"
 } else {
@@ -21,6 +23,7 @@ while (-not $p.HasExited) {
         if (-not $q) { continue }
         if (-not $seen) { $q.PriorityClass = 'BelowNormal'; "game $($q.Id), priority $($q.PriorityClass)"; $seen = $true }
         if ($q.MainWindowHandle -ne 0) { "VISIBLE WINDOW, ending my game $($q.Id)"; Stop-Process -Id $q.Id -Force }
+        elseif ((Test-Path $status) -and (Get-Item $status).LastWriteTime -lt (Get-Date).AddMinutes(-8) -and (Get-Date) -lt $end) { "STUCK, no status for 8 minutes, asking my game to close"; $end = Get-Date }
         elseif ((Get-Date) -gt $end.AddSeconds(60)) { "does not close by itself, ending my game $($q.Id)"; Stop-Process -Id $q.Id -Force }
         elseif ((Get-Date) -gt $end -and -not (Test-Path $stop)) { 'time is up, asking the game to close'; New-Item $stop -ItemType File | Out-Null }
     }
