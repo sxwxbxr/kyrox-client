@@ -260,7 +260,7 @@ public final class Shelter extends Module {
         if (slot < 0 && p.getFoodStats().getFoodLevel() < 18) slot = Use.food(p);
         if (slot >= 0) Use.start(this, p, slot);
         boolean hopeless = slot < 0 && p.getFoodStats().getFoodLevel() < 18 && !Hands.using();
-        if (healthy || hopeless || breached) strike(p, siege);
+        if (slot < 0 || healthy || breached) strike(p, siege);
         // A creeper lights up as soon as it sees the player again.
         boolean creeper = !p.world.getEntitiesWithinAABB(EntityCreeper.class, p.getEntityBoundingBox().grow(8), EntityCreeper::isEntityAlive).isEmpty();
         if (siege.isEmpty() && !creeper && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY || Control.playerSteers()) {

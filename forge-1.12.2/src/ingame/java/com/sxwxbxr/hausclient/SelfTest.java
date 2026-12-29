@@ -708,6 +708,7 @@ public final class SelfTest {
             set("abbauen", "bloecke", new ArrayList<>(Arrays.asList("minecraft:diamond_ore")));
             sleep(20);
             int before = deaths;
+            set("afkmining", "ohnetotem", true);
             turn("afkmining", true);
             boolean there = until(() -> p() == null || count0(net.minecraft.init.Items.DIAMOND) >= 1, blocks > 30 ? 40 : 15);
             int left = count("cobblestone");
