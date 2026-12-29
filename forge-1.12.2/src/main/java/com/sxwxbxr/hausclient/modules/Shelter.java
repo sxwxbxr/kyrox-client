@@ -1,0 +1,290 @@
+package com.sxwxbxr.hausclient.modules;
+
+import com.sxwxbxr.hausclient.Control;
+import com.sxwxbxr.hausclient.Hands;
+import com.sxwxbxr.hausclient.Hausclient;
+import com.sxwxbxr.hausclient.Module;
+import com.sxwxbxr.hausclient.Modules;
+import com.sxwxbxr.hausclient.Targets;
+import com.sxwxbxr.hausclient.Use;
+import com.sxwxbxr.hausclient.core.Bunker;
+import com.sxwxbxr.hausclient.core.Setting;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.block.Block;
+import net.minecraft.block.BlockFalling;
+import net.minecraft.block.state.IBlockState;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.entity.item.EntityItem;
+import net.minecraft.entity.monster.EntityCreeper;
+import net.minecraft.item.ItemBlock;
+import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.client.CPacketPlayerDigging;
+import net.minecraft.util.EnumFacing;
+import net.minecraft.util.EnumHand;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+
+/** Emergency shelter: close, heal, take the own blocks back. Its key works without AutoFight too. */
+public final class Shelter extends Module {
+    private enum Phase { OFF, CLOSE, INSIDE, OPEN, COLLECT }
+
+    private static final int GIVE_UP = 100, LONGEST_STAY = 1200, CONFIRMED = 5;
+
+    private final Setting.Ids blocks = ids("bloecke", "Erlaubte Blöcke", true, "minecraft:cobblestone", "minecraft:dirt", "minecraft:stone",
+            "minecraft:netherrack", "minecraft:end_stone");
+    private final Setting.Num rate = num("tempo", "Blöcke pro Tick", 4, 1, 12, 1);
+
+    private Phase phase = Phase.OFF;
+    private BlockPos feet, digging;
+    private double dx, dz;
+    private boolean byKey;
+    private int age, closed, dug;
+    private final Map<BlockPos, Block> placed = new LinkedHashMap<>();
+    private final Set<Block> used = new HashSet<>();
+
+    public Shelter() {
+        super(Category.KAMPF, "bunker", "Notbunker", true);
+    }
+
+    @Override protected void run(EntityPlayerSP p) {
+        if (running()) {
+            phase = Phase.OPEN;
+            age = 0;
+        } else if (!canBuild(p)) {
+            Modules.message("Zu wenig erlaubte Blöcke für den Bunker");
+        } else {
+            Vec3d look = p.getLookVec();
+            start(p, look.x, look.z, true);
+        }
+    }
+
+    public boolean running() {
+        return phase != Phase.OFF;
+    }
+
+    public void start(EntityPlayerSP p, double threatX, double threatZ, boolean key) {
+        phase = Phase.CLOSE;
+        feet = new BlockPos(p);
+        dx = threatX;
+        dz = threatZ;
+        byKey = key;
+        age = closed = 0;
+        digging = null;
+        placed.clear();
+        used.clear();
+    }
+
+    public void reset() {
+        phase = Phase.OFF;
+        digging = null;
+        placed.clear();
+    }
+
+    private static Block block(ItemStack s) {
+        return ((ItemBlock) s.getItem()).getBlock();
+    }
+
+    /** Slots with allowed blocks, the most blast resistant first when a creeper is near, else the largest stack. */
+    private List<Integer> materials(EntityPlayerSP p) {
+        boolean creeper = !p.world.getEntitiesWithinAABB(EntityCreeper.class, p.getEntityBoundingBox().grow(10)).isEmpty();
+        List<Integer> out = new ArrayList<>();
+        for (int i = 0; i < 36; i++) {
+            ItemStack stack = p.inventory.getStackInSlot(i);
+            if (!(stack.getItem() instanceof ItemBlock)) continue;
+            Block b = block(stack);
+            IBlockState s = b.getDefaultState();
+            if (blocks.value.contains(String.valueOf(b.getRegistryName())) && !(b instanceof BlockFalling) && !b.hasTileEntity(s) && s.isFullCube()) out.add(i);
+        }
+        Comparator<Integer> size = Comparator.comparingInt(i -> -p.inventory.getStackInSlot(i).getCount());
+        Comparator<Integer> tough = Comparator.comparingDouble(i -> -block(p.inventory.getStackInSlot(i)).getExplosionResistance(null));
+        out.sort(creeper ? tough.thenComparing(size) : size);
+        return out;
+    }
+
+    /** The walls stand, so nothing reaches the player. */
+    public boolean closed() {
+        return phase == Phase.INSIDE;
+    }
+
+    public int stock(EntityPlayerSP p) {
+        return materials(p).stream().mapToInt(i -> p.inventory.getStackInSlot(i).getCount()).sum();
+    }
+
+    /** Slot with the most blocks for the shelter, which are never trash, or -1. */
+    int largest(EntityPlayerSP p) {
+        return materials(p).stream().max(Comparator.comparingInt(i -> p.inventory.getStackInSlot(i).getCount())).orElse(-1);
+    }
+
+    public boolean canBuild(EntityPlayerSP p) {
+        return p.onGround && stock(p) >= plan(p, new BlockPos(p), 1, 0).size();
+    }
+
+    private static List<Bunker.Pos> plan(EntityPlayerSP p, BlockPos feet, double dx, double dz) {
+        return Bunker.plan(at -> p.world.getBlockState(feet.add(at.x(), at.y(), at.z())).isFullCube(), dx, dz);
+    }
+
+    /** Runs every tick while allowed, whether AutoFight is on or not. */
+    public void step(EntityPlayerSP p) {
+        if (!running()) return;
+        if (!p.isEntityAlive()) {
+            reset();
+            return;
+        }
+        age++;
+        Hands.claim(this);
+        switch (phase) {
+            case CLOSE -> close(p);
+            case INSIDE -> inside(p);
+            case OPEN -> open(p);
+            case COLLECT -> collect(p);
+            case OFF -> {}
+        }
+    }
+
+    private void close(EntityPlayerSP p) {
+        BlockPos here = new BlockPos(p);
+        if (!byKey && Control.playerSteers() || age > GIVE_UP
+                || Math.abs(here.getX() - feet.getX()) + Math.abs(here.getY() - feet.getY()) + Math.abs(here.getZ() - feet.getZ()) > 1) {
+            Modules.message("Bunker abgebrochen");
+            phase = Phase.OPEN;
+            age = 0;
+            return;
+        }
+        Control.stand(byKey);
+        p.motionX = clamp(feet.getX() + 0.5 - p.posX);
+        p.motionZ = clamp(feet.getZ() + 0.5 - p.posZ);
+
+        List<Bunker.Pos> plan = plan(p, feet, dx, dz);
+        if (plan.isEmpty()) {
+            // A refused block disappears again within a round trip, so the walls have to stand for a moment.
+            if (++closed < CONFIRMED) return;
+            int ticks = age - closed + 1;
+            Hausclient.LOG.info("Shelter closed after {} ticks with {} blocks", ticks, placed.size());
+            Modules.message(String.format(Locale.GERMANY, "Bunker zu nach %.2f s", ticks / 20.0));
+            phase = Phase.INSIDE;
+            age = 0;
+            return;
+        }
+        closed = 0;
+        int left = rate.asInt();
+        for (Bunker.Pos at : plan) {
+            if (left == 0) break;
+            if (place(p, feet.add(at.x(), at.y(), at.z()))) left--;
+        }
+        if (left == rate.asInt() && p.getCooledAttackStrength(0) >= 1) {
+            // Nothing could be placed: a mob stands in the way.
+            var near = Targets.near(p, 3, false, true, false);
+            if (!near.isEmpty()) Hands.attack(p, near.get(0));
+        }
+    }
+
+    private static double clamp(double v) {
+        return Math.max(-0.2, Math.min(0.2, v * 0.6));
+    }
+
+    private boolean place(EntityPlayerSP p, BlockPos pos) {
+        if (!p.world.getBlockState(pos).getBlock().isReplaceable(p.world, pos)) {
+            MC.playerController.clickBlock(pos, EnumFacing.UP);
+            return false;
+        }
+        List<Integer> slots = materials(p);
+        if (slots.isEmpty()) return false;
+        for (EnumFacing d : EnumFacing.values()) {
+            BlockPos next = pos.offset(d);
+            IBlockState s = p.world.getBlockState(next);
+            if (s.getBlock().isReplaceable(p.world, next) || s.getBlock().hasTileEntity(s) || s.getCollisionBoundingBox(p.world, next) == null) continue;
+            if (!slots.contains(p.inventory.currentItem) && !Hands.select(p, slots.get(0))) return false;
+            ItemStack hand = p.getHeldItemMainhand();
+            if (!(hand.getItem() instanceof ItemBlock)) return false;
+            Block item = block(hand);
+            Vec3d face = new Vec3d(pos).add(0.5, 0.5, 0.5).add(new Vec3d(d.getDirectionVec()).scale(0.5));
+            MC.playerController.processRightClickBlock(p, MC.world, next, d.getOpposite(), face, EnumHand.MAIN_HAND);
+            if (p.world.getBlockState(pos).getBlock() != item) return false;
+            p.swingArm(EnumHand.MAIN_HAND);
+            placed.put(pos.toImmutable(), item);
+            used.add(item);
+            return true;
+        }
+        return false;
+    }
+
+    private void inside(EntityPlayerSP p) {
+        Control.stand(false);
+        if (!plan(p, feet, dx, dz).isEmpty()) {
+            phase = Phase.CLOSE;
+            age = closed = 0;
+            return;
+        }
+        boolean healthy = com.sxwxbxr.hausclient.Weapons.health(p) >= p.getMaxHealth() * 0.9;
+        int slot = healthy ? -1 : Use.healing(p);
+        if (slot < 0 && p.getFoodStats().getFoodLevel() < 18) slot = Use.food(p);
+        if (slot >= 0) Use.start(this, p, slot);
+        boolean hopeless = slot < 0 && p.getFoodStats().getFoodLevel() < 18 && !Hands.using();
+        if (healthy && !Hands.using() || hopeless || age > LONGEST_STAY || Control.playerSteers()) {
+            phase = Phase.OPEN;
+            age = 0;
+        }
+    }
+
+    /** Blocks of the outer side fall outside; fetches them unless enemies are near. */
+    private void collect(EntityPlayerSP p) {
+        EntityItem next = null;
+        for (EntityItem e : p.world.getEntitiesWithinAABB(EntityItem.class, p.getEntityBoundingBox().grow(4, 2, 4)))
+            if (e.getItem().getItem() instanceof ItemBlock && used.contains(block(e.getItem())) && Control.walkable(p, e.posX, e.posZ)
+                    && (next == null || p.getDistanceSq(e) < p.getDistanceSq(next))) next = e;
+        if (next == null || age > 100 || !Targets.near(p, 8, false, false, false).isEmpty()) {
+            // The drops of the last block need a moment to appear.
+            if (next != null || age > 15) reset();
+            return;
+        }
+        Control.move(next.posX - p.posX, next.posZ - p.posZ, false, false);
+    }
+
+    private void open(EntityPlayerSP p) {
+        Control.stand(false);
+        double reach = MC.playerController.getBlockReachDistance();
+        placed.entrySet().removeIf(e -> p.world.getBlockState(e.getKey()).getBlock() != e.getValue()
+                || p.getPositionEyes(1).distanceTo(new Vec3d(e.getKey()).add(0.5, 0.5, 0.5)) > reach);
+        if (placed.isEmpty() || age > 600) {
+            digging = null;
+            phase = Phase.COLLECT;
+            age = 0;
+            return;
+        }
+        if (Hands.using()) return;
+        dig(p, placed.keySet().iterator().next());
+    }
+
+    /**
+     * Digs with own packets: the game resets its own digging every tick without a held mouse button, and an unfocused
+     * window never has one.
+     */
+    private void dig(EntityPlayerSP p, BlockPos pos) {
+        IBlockState state = p.world.getBlockState(pos);
+        p.inventory.currentItem = Items.AutoTool.best(p, state);
+        Control.look(p, new Vec3d(pos).add(0.5, 0.5, 0.5));
+        p.swingArm(EnumHand.MAIN_HAND);
+        if (!pos.equals(digging)) {
+            digging = pos;
+            dug = 0;
+            // The server reads the selected slot from the last packet, so it goes first.
+            p.connection.sendPacket(new net.minecraft.network.play.client.CPacketHeldItemChange(p.inventory.currentItem));
+            send(p, CPacketPlayerDigging.Action.START_DESTROY_BLOCK, pos);
+        }
+        if (++dug * state.getPlayerRelativeBlockHardness(p, p.world, pos) < 1) return;
+        send(p, CPacketPlayerDigging.Action.STOP_DESTROY_BLOCK, pos);
+        MC.playerController.onPlayerDestroyBlock(pos);
+        digging = null;
+    }
+
+    private static void send(EntityPlayerSP p, CPacketPlayerDigging.Action action, BlockPos pos) {
+        p.connection.sendPacket(new CPacketPlayerDigging(action, pos, EnumFacing.UP));
+    }
+}
