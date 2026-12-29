@@ -44,13 +44,14 @@ public final class Modules {
     public static final Shelter SHELTER = new Shelter();
     public static final AutoFight AUTO_FIGHT = new AutoFight();
     public static final Criticals CRITICALS = new Criticals();
+    public static final Combat.Timing TIMING = new Combat.Timing();
     public static final Jobs.Mine MINE = new Jobs.Mine();
     private static final AfkMining AFK_MINING = new AfkMining();
 
     public static final List<Module> ALL = List.of(
             XRAY, ESP, FULLBRIGHT,
             new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
-            new Items.AutoTotem(), AUTO_FIGHT, SHELTER, new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, new Combat.AutoSteal(),
+            new Items.AutoTotem(), AUTO_FIGHT, SHELTER, new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
             new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
             AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop()

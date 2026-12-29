@@ -42,7 +42,11 @@ public final class Kyrox {
             // Own mouse hits; gameMode.attack sends its packet before the attack event of the loader.
             MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, InputEvent.InteractionKeyMappingTriggered.class, e -> {
                 Minecraft mc = Minecraft.getInstance();
-                if (e.isAttack() && mc.hitResult instanceof EntityHitResult hit) Modules.CRITICALS.before(mc.player, hit.getEntity());
+                if (!e.isAttack() || !(mc.hitResult instanceof EntityHitResult hit)) return;
+                if (Modules.TIMING.refuses(mc.player, hit.getEntity())) {
+                    e.setSwingHand(false);
+                    e.setCanceled(true);
+                } else Modules.CRITICALS.before(mc.player, hit.getEntity());
             });
             MinecraftForge.EVENT_BUS.addListener((MovementInputUpdateEvent e) -> Control.apply(e));
             MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {

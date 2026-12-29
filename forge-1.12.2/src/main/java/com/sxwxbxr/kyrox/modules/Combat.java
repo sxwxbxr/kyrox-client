@@ -4,9 +4,11 @@ import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.Weapons;
+import com.sxwxbxr.kyrox.core.Kind;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.util.List;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.inventory.ClickType;
 import net.minecraft.inventory.Container;
@@ -89,6 +91,38 @@ public final class Combat {
             boolean free = p.world.getCollisionBoxes(p, p.getEntityBoundingBox().offset(goal.subtract(p.getPositionVector()))).isEmpty()
                     && p.world.rayTraceBlocks(p.getPositionVector().add(middle), goal.add(middle), true, true, false) == null;
             if (free) p.setPosition(goal.x, goal.y, goal.z);
+        }
+    }
+
+    /** The attack key held down: hits what is aimed at, but only fully charged. */
+    public static final class Timing extends Module {
+        private final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
+        private final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", true);
+
+        public Timing() {
+            super(Category.KAMPF, "timing", "Perfektes Timing");
+        }
+
+        private boolean allowed(Entity e) {
+            if (!(e instanceof EntityLivingBase) || !e.isEntityAlive()) return false;
+            Kind kind = Targets.kind(e);
+            return kind != null && kind.isTarget(players.value, animals.value);
+        }
+
+        /** A hit during the first half of the protection time after the last one would do nothing. */
+        private static boolean ready(EntityPlayerSP p, Entity target) {
+            return p.getCooledAttackStrength(0) >= 1 && ((EntityLivingBase) target).hurtResistantTime <= 10;
+        }
+
+        /** The game's own hit would come too early and waste the charge. */
+        public boolean refuses(EntityPlayerSP p, Entity target) {
+            return active() && allowed(target) && !ready(p, target);
+        }
+
+        @Override protected void tick(EntityPlayerSP p) {
+            if (MC.currentScreen != null || !MC.gameSettings.keyBindAttack.isKeyDown() || p.isHandActive() || MC.objectMouseOver == null) return;
+            Entity target = MC.objectMouseOver.entityHit;
+            if (allowed(target) && ready(p, target) && Hands.claim(this)) Hands.attack(p, (EntityLivingBase) target);
         }
     }
 

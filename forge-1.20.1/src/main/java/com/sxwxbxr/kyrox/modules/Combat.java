@@ -4,15 +4,19 @@ import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.Weapons;
+import com.sxwxbxr.kyrox.core.Kind;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.util.List;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.ChestMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.ShulkerBoxMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -90,6 +94,42 @@ public final class Combat {
             boolean free = p.level().noCollision(p, p.getBoundingBox().move(goal.subtract(p.position())))
                     && p.level().clip(new ClipContext(p.position().add(middle), goal.add(middle), ClipContext.Block.COLLIDER, ClipContext.Fluid.ANY, p)).getType() == HitResult.Type.MISS;
             if (free) p.setPos(goal);
+        }
+    }
+
+    /** The attack key held down: hits what is aimed at, but only fully charged. */
+    public static final class Timing extends Module {
+        private final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
+        private final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", true);
+        private boolean asked;
+
+        public Timing() {
+            super(Category.KAMPF, "timing", "Perfektes Timing");
+        }
+
+        private boolean allowed(Entity e) {
+            if (!(e instanceof LivingEntity) || !e.isAlive()) return false;
+            Kind kind = Targets.kind(e);
+            return kind != null && kind.isTarget(players.value, animals.value);
+        }
+
+        /** A hit during the first half of the protection time after the last one would do nothing. */
+        private static boolean ready(LocalPlayer p, Entity target) {
+            return p.getAttackStrengthScale(0) >= 1 && ((LivingEntity) target).invulnerableTime <= 10;
+        }
+
+        /** Whether the game's own hit has to wait, or was asked for by this module and now meets somebody else. */
+        public boolean refuses(LocalPlayer p, Entity target) {
+            return active() && (allowed(target) ? !ready(p, target) : asked);
+        }
+
+        @Override protected void tick(LocalPlayer p) {
+            asked = false;
+            if (MC.screen != null || !MC.options.keyAttack.isDown() || p.isUsingItem() || !(MC.hitResult instanceof EntityHitResult hit)) return;
+            if (!allowed(hit.getEntity()) || !ready(p, hit.getEntity()) || !Hands.claim(this)) return;
+            // The game's own way, so that mods with their own attacks take part.
+            asked = true;
+            KeyMapping.click(MC.options.keyAttack.getKey());
         }
     }
 

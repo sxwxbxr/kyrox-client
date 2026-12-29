@@ -115,6 +115,7 @@ public final class SelfTest {
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
             part(parts, "criticals", this::criticals);
+            part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
             part(parts, "baritone", this::baritone);
@@ -621,6 +622,98 @@ public final class SelfTest {
         cmd("tp @p 0.5 -53 3.5 0 0");
         dummyAt("0.5 -53 1.5");
         series("with, beside a cliff", true, false, false, 10);
+    }
+
+    /** Holds the attack key inside the game and counts what the target really loses; an iron sword takes 6 fully charged. */
+    private double held(String name, boolean crit, int hits) throws Exception {
+        turn("criticals", crit);
+        turn("timing", true);
+        cmd("data merge entity @e[type=husk,limit=1] {Health:1024f}");
+        sleep(30);
+        // A press that comes too early must not become a weak hit.
+        on(() -> { p().resetAttackStrengthTicker(); net.minecraft.client.KeyMapping.click(MC().options.keyAttack.getKey()); });
+        int resets = RESETS.get(), landed = 0, full = 0, crits = 0, ticks = 0;
+        double damage = 0;
+        float was = get(() -> dummy().getHealth());
+        for (; landed < hits && ticks < 60 * hits; ticks++) {
+            on(() -> { Control.look(p(), dummy().getBoundingBox().getCenter()); MC().options.keyAttack.setDown(true); });
+            sleep(1);
+            float now = get(() -> dummy().getHealth());
+            if (was - now > 0.1) {
+                landed++;
+                damage += was - now;
+                if (was - now > 5.99) full++;
+                if (was - now > 7.5) crits++;
+            }
+            was = now;
+        }
+        on(() -> MC().options.keyAttack.setDown(false));
+        LOG.info("SELFTEST timing series {}: {} hits, {} full, {} critical, average damage {}, resets {}, {} checks", name, landed, full, crits, String.format("%.2f", damage / Math.max(1, landed)), RESETS.get() - resets, ticks);
+        check("timing " + name, landed >= hits && full == landed && crits == (crit ? landed : 0) && RESETS.get() == resets, full + " of " + landed);
+        return damage;
+    }
+
+    private void timing() throws Exception {
+        on(() -> p().getInventory().selected = 0);
+        countResets();
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        dummyAt("0.5 -60 2.5");
+        held("alone", false, 50);
+        held("with Criticals", true, 50);
+        turn("killaura", true);
+        held("with Criticals and Killaura", true, 20);
+        turn("killaura", false);
+        cmd("attribute @p minecraft:generic.attack_speed base set 1024");
+        sleep(10);
+        held("with attack speed 1024", true, 20);
+        turn("timing", false);
+        cmd("data merge entity @e[type=husk,limit=1] {Health:1024f}");
+        sleep(20);
+        turn("killaura", true);
+        sleep(100);
+        turn("killaura", false);
+        LOG.info("SELFTEST attack speed 1024, Killaura with Criticals: {} damage in 5 s", 1024 - get(() -> dummy().getHealth()));
+        turn("criticals", false);
+        cmd("kill @p");
+        sleep(60);
+        if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+        LOG.info("SELFTEST attack speed after death: {}", get(() -> p().getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED)));
+        if (SERVER != null) {
+            cmd("attribute @p minecraft:generic.attack_speed base set 1024");
+            sleep(20);
+            on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("reconnect test")));
+            until(() -> MC().player == null, 20);
+            sleep(40);
+            join();
+            until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
+            sleep(40);
+            LOG.info("SELFTEST attack speed after reconnect: {}", get(() -> p().getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED)));
+        }
+        cmd("attribute @p minecraft:generic.attack_speed base set 4");
+        countResets();
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        dummyAt("0.5 -60 2.5");
+        turn("timing", true);
+        float before = get(() -> dummy().getHealth());
+        on(() -> MC().setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(p())));
+        for (int i = 0; i < 40; i++) { on(() -> MC().options.keyAttack.setDown(true)); sleep(1); }
+        on(() -> { MC().options.keyAttack.setDown(false); MC().setScreen(null); });
+        check("timing does nothing in a menu", get(() -> dummy().getHealth()) >= before, "");
+        cmd("kill @e[type=husk]");
+        sleep(25);
+        cmd("summon villager 0.5 -60 2.5 {NoAI:1b,Silent:1b}");
+        sleep(20);
+        for (int i = 0; i < 60; i++) { on(() -> { villager().ifPresent(v -> Control.look(p(), v.getBoundingBox().getCenter())); MC().options.keyAttack.setDown(true); }); sleep(1); }
+        on(() -> MC().options.keyAttack.setDown(false));
+        check("timing spares villagers", get(() -> villager().map(v -> v.getHealth() == v.getMaxHealth()).orElse(false)), "");
+        cmd("kill @e[type=villager]");
+        turn("timing", false);
+        turn("criticals", false);
+    }
+
+    private static java.util.Optional<LivingEntity> villager() {
+        for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.npc.Villager v) return java.util.Optional.of(v);
+        return java.util.Optional.empty();
     }
 
     private void dummyAt(String at) throws InterruptedException {

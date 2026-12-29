@@ -40,6 +40,8 @@
   "key.kyrox.autosteal": "Kyrox Client: AutoSteal",
   "key.kyrox.criticals": "Kyrox Client: Criticals",
   "kyrox.info.criticals": "Jeder voll geladene Schlag ist ein kritischer, wo der Server es zulässt.",
+  "key.kyrox.timing": "Kyrox Client: Perfektes Timing",
+  "kyrox.info.timing": "Angriffstaste halten und zielen: Es schlägt genau dann, wenn der Schlag voll geladen ist.",
   "kyrox.info.autosteal": "Leert geöffnete Kisten in dein Inventar.",
   "key.kyrox.autoeat": "Kyrox Client: AutoEat",
   "kyrox.info.autoeat": "Isst rechtzeitig, Essen mit Wirkung bleibt für Kämpfe.",

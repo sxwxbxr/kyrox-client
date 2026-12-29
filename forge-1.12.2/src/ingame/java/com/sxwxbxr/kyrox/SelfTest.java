@@ -133,6 +133,7 @@ public final class SelfTest {
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
             part(parts, "criticals", this::criticals);
+            part(parts, "timing", this::timing);
             if (SERVER != null && parts.contains("stopserver")) cmd("stop");
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
@@ -529,7 +530,18 @@ public final class SelfTest {
         sleep(10);
         turn("autofarm", true);
         sleep(200);
-        check("autofarm harvests", count("wheat") > 5, count("wheat") + " wheat, " + count("wheat_seeds") + " seeds");
+        // How much is picked up depends on where it falls, so the field itself counts.
+        int[] field = get(() -> {
+            int ripe = 0, young = 0;
+            for (BlockPos pos : BlockPos.getAllInBox(new BlockPos(-2, 4, -2), new BlockPos(2, 4, 2))) {
+                net.minecraft.block.state.IBlockState state = MC().world.getBlockState(pos);
+                if (!(state.getBlock() instanceof net.minecraft.block.BlockCrops)) continue;
+                if (((net.minecraft.block.BlockCrops) state.getBlock()).isMaxAge(state)) ripe++;
+                else young++;
+            }
+            return new int[] {ripe, young};
+        });
+        check("autofarm harvests", field[0] == 0 && (field[1] >= 20 || count("wheat_seeds") == 0), field[0] + " ripe left, " + field[1] + " planted, " + count("wheat") + " wheat, " + count("wheat_seeds") + " seeds");
         turn("autofarm", false);
     }
 
@@ -617,6 +629,67 @@ public final class SelfTest {
         cmd("tp @p 0.5 11 3.5 0 0");
         dummyAt("0.5 11 1.5");
         series("with, beside a cliff", true, false, 10);
+    }
+
+    /** Holds the attack key inside the game and counts what the target really loses; an iron sword takes 6 fully charged. */
+    private double held(String name, boolean crit, int hits) throws Exception {
+        turn("criticals", crit);
+        turn("timing", true);
+        cmd("entitydata @e[type=husk] {Health:1024f}");
+        sleep(30);
+        on(() -> { p().resetCooldown(); });
+        int resets = RESETS.get(), landed = 0, full = 0, crits = 0, ticks = 0;
+        double damage = 0;
+        float was = get(() -> dummy().getHealth());
+        for (; landed < hits && ticks < 60 * hits; ticks++) {
+            on(() -> { Control.look(p(), dummy().getEntityBoundingBox().getCenter()); net.minecraft.client.settings.KeyBinding.setKeyBindState(MC().gameSettings.keyBindAttack.getKeyCode(), true); });
+            sleep(1);
+            float now = get(() -> dummy().getHealth());
+            if (was - now > 0.1) {
+                landed++;
+                damage += was - now;
+                if (was - now > 5.99) full++;
+                if (was - now > 7.5) crits++;
+            }
+            was = now;
+        }
+        on(() -> net.minecraft.client.settings.KeyBinding.setKeyBindState(MC().gameSettings.keyBindAttack.getKeyCode(), false));
+        LOG.info("SELFTEST timing series {}: {} hits, {} full, {} critical, average damage {}, resets {}, {} checks", name, landed, full, crits, String.format("%.2f", damage / Math.max(1, landed)), RESETS.get() - resets, ticks);
+        check("timing " + name, landed >= hits && full == landed && crits == (crit ? landed : 0) && RESETS.get() == resets, full + " of " + landed);
+        return damage;
+    }
+
+    private void timing() throws Exception {
+        on(() -> p().inventory.currentItem = 0);
+        countResets();
+        cmd("tp @p 0.5 4 0.5 0 0");
+        dummyAt("0.5 4 2.5");
+        held("alone", false, 50);
+        held("with Criticals", true, 50);
+        turn("killaura", true);
+        held("with Criticals and Killaura", true, 20);
+        turn("killaura", false);
+        
+        float before = get(() -> dummy().getHealth());
+        on(() -> MC().displayGuiScreen(new net.minecraft.client.gui.inventory.GuiInventory(p())));
+        for (int i = 0; i < 40; i++) { on(() -> net.minecraft.client.settings.KeyBinding.setKeyBindState(MC().gameSettings.keyBindAttack.getKeyCode(), true)); sleep(1); }
+        on(() -> { net.minecraft.client.settings.KeyBinding.setKeyBindState(MC().gameSettings.keyBindAttack.getKeyCode(), false); MC().displayGuiScreen(null); });
+        check("timing does nothing in a menu", get(() -> dummy().getHealth()) >= before, "");
+        cmd("kill @e[type=husk]");
+        sleep(25);
+        cmd("summon villager 0.5 4 2.5 {NoAI:1b,Silent:1b}");
+        sleep(20);
+        for (int i = 0; i < 60; i++) { on(() -> { villager().ifPresent(v -> Control.look(p(), v.getEntityBoundingBox().getCenter())); net.minecraft.client.settings.KeyBinding.setKeyBindState(MC().gameSettings.keyBindAttack.getKeyCode(), true); }); sleep(1); }
+        on(() -> net.minecraft.client.settings.KeyBinding.setKeyBindState(MC().gameSettings.keyBindAttack.getKeyCode(), false));
+        check("timing spares villagers", get(() -> villager().map(v -> v.getHealth() == v.getMaxHealth()).orElse(false)), "");
+        cmd("kill @e[type=villager]");
+        turn("timing", false);
+        turn("criticals", false);
+    }
+
+    private static java.util.Optional<net.minecraft.entity.EntityLivingBase> villager() {
+        for (net.minecraft.entity.Entity e : MC().world.loadedEntityList) if (e instanceof net.minecraft.entity.passive.EntityVillager) return java.util.Optional.of((net.minecraft.entity.EntityLivingBase) e);
+        return java.util.Optional.empty();
     }
 
     private void dummyAt(String at) throws InterruptedException {

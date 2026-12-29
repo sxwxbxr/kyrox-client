@@ -69,11 +69,25 @@ public final class Hooks {
     @SubscribeEvent
     public void keyboard(InputEvent.KeyInputEvent e) {
         if (Keyboard.getEventKeyState()) attackKey(Keyboard.getEventKey());
+        dropEarlyHit();
+    }
+
+    @SubscribeEvent
+    public void button(InputEvent.MouseInputEvent e) {
+        dropEarlyHit();
+    }
+
+    /** Takes back a press the game has noted but not carried out yet. */
+    private static void dropEarlyHit() {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.player == null || mc.objectMouseOver == null || !Modules.TIMING.refuses(mc.player, mc.objectMouseOver.entityHit)) return;
+        while (mc.gameSettings.keyBindAttack.isPressed());
     }
 
     private static void attackKey(int code) {
         Minecraft mc = Minecraft.getMinecraft();
-        if (mc.currentScreen == null && mc.gameSettings.keyBindAttack.isActiveAndMatches(code) && mc.objectMouseOver != null && mc.objectMouseOver.entityHit != null)
+        if (mc.currentScreen == null && mc.gameSettings.keyBindAttack.isActiveAndMatches(code) && mc.objectMouseOver != null && mc.objectMouseOver.entityHit != null
+                && !Modules.TIMING.refuses(mc.player, mc.objectMouseOver.entityHit))
             Modules.CRITICALS.before(mc.player, mc.objectMouseOver.entityHit);
     }
 
