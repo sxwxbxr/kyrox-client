@@ -1010,6 +1010,7 @@ public final class SelfTest {
         for (String o : List.of("iron", "gold", "copper", "coal", "diamond", "emerald", "redstone", "lapis")) wanted.addAll(List.of("minecraft:" + o + "_ore", "minecraft:deepslate_" + o + "_ore"));
         set("abbauen", "bloecke", wanted);
         set("bunker", "tempo", 4.0);
+        turn("criticals", true);
         // Always fresh ground: what an earlier run has dug out would spoil the yield.
         int place = (int) (System.currentTimeMillis() / 60000 % 5000);
         for (int i = 0; i < segments; i++) {
