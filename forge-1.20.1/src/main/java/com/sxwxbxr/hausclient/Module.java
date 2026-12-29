@@ -30,6 +30,10 @@ public abstract class Module {
     public final List<Setting<?>> settings = new ArrayList<>();
     public final KeyMapping key;
     boolean active;
+    /** Why this cannot be used in this pack, or null. */
+    public String broken;
+    /** Switched off by an error, until it is switched on again. */
+    public boolean failed;
 
     protected Module(Category category, String id, String name, boolean action) {
         this.category = category;

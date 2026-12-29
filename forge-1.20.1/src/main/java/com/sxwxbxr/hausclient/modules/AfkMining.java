@@ -9,6 +9,7 @@ import com.sxwxbxr.hausclient.Modules;
 import com.sxwxbxr.hausclient.Use;
 import com.sxwxbxr.hausclient.Weapons;
 import com.sxwxbxr.hausclient.core.Afk;
+import com.sxwxbxr.hausclient.core.Damage;
 import com.sxwxbxr.hausclient.core.Setting;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -22,6 +23,9 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
@@ -38,6 +42,7 @@ public final class AfkMining extends Module {
     private int idle, full, restarts, trashWait;
     private Vec3 place;
     private String leaving;
+    private LocalPlayer self;
 
     public AfkMining() {
         super(Category.BARITONE, "afkmining", "AFK-Mining");
@@ -72,6 +77,14 @@ public final class AfkMining extends Module {
             refuse("Baritone ist nicht installiert");
             return;
         }
+        for (String id : HELPERS) if (Modules.byId(id).broken != null) {
+            refuse("Ohne " + Modules.byId(id).name + " ist es zu gefährlich, das geht in diesem Modpack nicht");
+            return;
+        }
+        if (!Modules.SHELTER.usable()) {
+            refuse("Ohne Notbunker ist es zu gefährlich, der geht in diesem Modpack nicht");
+            return;
+        }
         boolean weapon = false;
         for (int i = 0; i < 9; i++) weapon |= Weapons.melee(p, p.getInventory().getItem(i)).damage() >= 4;
         hadTotem = totem(p);
@@ -84,11 +97,13 @@ public final class AfkMining extends Module {
             Module m = Modules.byId(id);
             before.put(m, m.enabled.value);
             m.enabled.value = true;
+            m.failed = false;
         }
         running = true;
+        self = p;
         idle = full = restarts = trashWait = 0;
         place = p.position();
-        BaritoneLink.careful(TOOL_RESERVE);
+        BaritoneLink.careful(TOOL_RESERVE, BuiltInRegistries.ITEM.stream().filter(i -> i instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())).toList());
         BaritoneLink.mine(blocks());
         Modules.message(hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft, aber ohne Totem");
     }
@@ -111,9 +126,14 @@ public final class AfkMining extends Module {
 
     @Override protected void tick(LocalPlayer p) {
         if (!running) return;
-        if (!p.isAlive()) {
+        // Another player object: dead and back already, or in another dimension.
+        if (!p.isAlive() || p != self) {
             Hausclient.LOG.info("AFK mining ended: died");
             enabled.value = false;
+            return;
+        }
+        if (Modules.SHELTER.failed || before.keySet().stream().anyMatch(m -> m.failed)) {
+            leaving = "Eine Schutzfunktion ist ausgefallen";
             return;
         }
         boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
@@ -124,9 +144,11 @@ public final class AfkMining extends Module {
             // Finished or without a path counts faster than standing at a hard block.
             idle += BaritoneLink.working() ? 1 : 10;
         }
+        // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
+        BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
         int free = free(p);
         full = free == 0 ? full + 1 : 0;
-        var d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.worstHit(), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
+        var d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
                 p.getAirSupply(), p.getFoodData().getFoodLevel(), Use.meals(p), tools(p), free, full, idle, restarts));
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();
@@ -144,6 +166,21 @@ public final class AfkMining extends Module {
             }
             case GO_ON -> {}
         }
+    }
+
+    /** Until the server has noticed that the world was left. */
+    private static double overTime(LocalPlayer p) {
+        return Damage.overTime(level(p, MobEffects.POISON), level(p, MobEffects.WITHER), p.isOnFire() && !p.hasEffect(MobEffects.FIRE_RESISTANCE), Weapons.health(p), 20);
+    }
+
+    private static int level(LocalPlayer p, MobEffect effect) {
+        var e = p.getEffect(effect);
+        return e == null ? 0 : e.getAmplifier() + 1;
+    }
+
+    /** After an error in here nobody would watch over the player any more. */
+    public void abort() {
+        if (running) leaving = "Fehler im AFK-Mining";
     }
 
     /** Called after all functions have run, because nothing may touch the player afterwards. */

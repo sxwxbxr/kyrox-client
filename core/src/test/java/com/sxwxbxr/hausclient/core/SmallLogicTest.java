@@ -16,6 +16,49 @@ class SmallLogicTest {
         assertFalse(Kind.VILLAGER.isTarget(true, true));
     }
 
+    @Test void courageFallsAtOnceAndComesBackSlowly() {
+        Courage c = new Courage();
+        Courage.Kit full = new Courage.Kit(true, 5, true, true), none = new Courage.Kit(false, 0, false, false);
+        double v = 0;
+        for (int i = 0; i < 2000; i++) v = c.tick(full, 0, 20, 1);
+        assertEquals(0.75, v, 1e-6);
+        double hurt = c.tick(full, 8, 20, 1);
+        assertEquals(0.35, hurt, 0.01);
+        assertTrue(c.tick(full, 0, 20, 1) - hurt < 0.0011);
+        assertEquals(Courage.UNATTENDED, run(c, full, Courage.UNATTENDED), 1e-6, "limit of unattended mining");
+        assertEquals(0.3, c.tick(none, 0, 20, 1), 0.01);
+    }
+
+    private static double run(Courage c, Courage.Kit k, double limit) {
+        double v = 0;
+        for (int i = 0; i < 2000; i++) v = c.tick(k, 0, 20, limit);
+        return v;
+    }
+
+    /** One text per layer from the floor up, # solid, rows are z, columns x. */
+    private static Set<Reach.Cell> reach(int length, String... layers) {
+        Reach.World w = new Reach.World() {
+            boolean solid(int x, int y, int z) {
+                if (y < 0) return true;
+                if (y >= layers.length) return y >= 4;
+                String[] rows = layers[y].split("/");
+                return z < 0 || z >= rows.length || x < 0 || x >= rows[z].length() || rows[z].charAt(x) == '#';
+            }
+            @Override public boolean free(int x, int y, int z) { return !solid(x, y, z); }
+            @Override public boolean carries(int x, int y, int z) { return solid(x, y - 1, z); }
+        };
+        return Reach.from(w, new Reach.Cell(0, 0, 0), length);
+    }
+
+    @Test void enemiesBehindWallsDoNotCountUntilThereIsAWay() {
+        String closed = "..#../..#..", gap = "..#../.....";
+        assertFalse(reach(8, closed, closed, closed, closed).contains(new Reach.Cell(4, 0, 0)));
+        assertTrue(reach(8, gap, gap, gap, gap).contains(new Reach.Cell(4, 0, 0)));
+        assertFalse(reach(4, gap, gap, gap, gap).contains(new Reach.Cell(4, 0, 0)), "the way is too long");
+        assertTrue(reach(8, closed, ".....", ".....", ".....").contains(new Reach.Cell(4, 0, 0)), "one block is jumped");
+        assertFalse(reach(8, closed, closed, ".....", ".....").contains(new Reach.Cell(4, 0, 0)), "two blocks are not");
+    }
+
     @Test void antiHungerIsHonestAfterEveryDescent() {
         GroundFlag g = new GroundFlag();
         assertFalse(g.next(true, 64, 0, true, false));

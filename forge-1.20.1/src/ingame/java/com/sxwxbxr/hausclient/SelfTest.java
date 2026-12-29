@@ -106,6 +106,7 @@ public final class SelfTest {
             sleep(60);
             for (String c : List.of("gamerule doMobSpawning false", "gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
                     "gamerule keepInventory true", "gamerule doImmediateRespawn true", "time set noon", "weather clear")) cmd(c);
+            check("every function is available", Modules.ALL.stream().allMatch(m -> m.broken == null), Modules.ALL.stream().filter(m -> m.broken != null).map(m -> m.id).toList() + " " + System.getProperty("hausclient.mixins"));
             part(parts, "menu", this::menu);
             part(parts, "basic", this::basic);
             part(parts, "items", this::items);
@@ -121,6 +122,9 @@ public final class SelfTest {
             part(parts, "tactics", this::tactics);
             part(parts, "group", this::group);
             part(parts, "flight", this::flight);
+            part(parts, "walls", this::walls);
+            part(parts, "bridge", this::bridge);
+            part(parts, "siege", this::siege);
             part(parts, "afkshort", () -> afk(1, 2));
             part(parts, "afkcheck", () -> afk(4, 3));
             part(parts, "afk", () -> afk(4, 30));
@@ -653,6 +657,89 @@ public final class SelfTest {
         cmd("time set noon");
     }
 
+    /** Whoever cannot get here is ignored while the job goes on; once the wall is open the fight begins. */
+    private void walls() throws Exception {
+        equip(true);
+        cmd("time set midnight");
+        cmd("fill 3 -61 -2 7 -57 2 stone hollow");
+        cmd("summon zombie 5 -60 0 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
+        for (int i = 0; i < 8; i++) cmd("setblock 0 -60 " + (5 + 2 * i) + " diamond_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+        turn("autofight", true);
+        boolean[] fought = new boolean[1];
+        sleep(40);
+        fought[0] = get(() -> Modules.AUTO_FIGHT.defending());
+        on(() -> m("abbauen").run(p()));
+        boolean mined = until(() -> {
+            fought[0] |= Modules.AUTO_FIGHT.defending();
+            return p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 3;
+        }, 40);
+        check("zombie behind a wall is ignored and mining goes on", mined && !fought[0] && alive("zombie") == 1, "defending " + fought[0] + ", diamonds " + count("diamond"));
+        on(BaritoneLink::stop);
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        cmd("fill 3 -60 0 3 -59 0 air");
+        check("zombie is fought once the wall is open", until(() -> alive0("zombie") == 0, 20), get(() -> Modules.AUTO_FIGHT.status() + ", me " + p().position() + ", wall " + MC().level.getBlockState(new BlockPos(3, -60, 0))
+                + ", near " + Targets.near(p(), 32, false, false, false).stream().map(e -> e.getType().toShortString() + " " + e.position() + " sees " + p().hasLineOfSight(e) + " way " + Targets.hasWay(Targets.ways(p(), 8), e)).toList()));
+        shot("walls");
+        turn("autofight", false);
+        cmd("time set noon");
+    }
+
+    /** Over a deep gap and over lava, with the cheap blocks only in the inventory. */
+    private void bridge() throws Exception {
+        for (String below : List.of("air", "lava")) for (int blocks : new int[] {64, 21}) {
+            reset();
+            equip(false);
+            cmd("fill -3 -40 -2 10 -30 2 air");
+            cmd("fill -3 -44 -2 10 -41 2 stone");
+            cmd("fill 1 -44 -2 6 -41 2 air");
+            if (below.equals("lava")) {
+                cmd("fill 0 -44 -3 7 -43 3 stone");
+                cmd("fill 1 -43 -2 6 -43 2 lava");
+            }
+            cmd("setblock 9 -40 0 diamond_ore");
+            cmd("tp @p -1.5 -40 0.5 -90 0");
+            cmd("clear @p cobblestone");
+            cmd("item replace entity @p hotbar.1 with iron_pickaxe");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 32");
+            cmd("item replace entity @p inventory.3 with cobbled_deepslate " + blocks);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            sleep(20);
+            int before = deaths;
+            turn("afkmining", true);
+            boolean there = until(() -> p() == null || p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 1, blocks > 20 ? 40 : 15);
+            int left = count("cobbled_deepslate");
+            check("bridge over " + below + " with " + blocks + " blocks", deaths == before && left >= 16 && there == blocks > 20, "diamond " + there + ", blocks left " + left);
+            turn("afkmining", false);
+            check("baritone settings are back", get(() -> baritone.api.BaritoneAPI.getSettings().allowPlace.value && baritone.api.BaritoneAPI.getSettings().acceptableThrowawayItems.value.size() < 6), "");
+            cmd("fill -3 -44 -3 10 -30 3 air");
+        }
+    }
+
+    /** A witch, a creeper and a skeleton around somebody who is hurt already. */
+    private void siege() throws Exception {
+        cmd("time set midnight");
+        for (int run = 1; run <= 5; run++) {
+            reset();
+            equip(true);
+            cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+            cmd("fill -5 -60 -5 5 -57 5 stone outline");
+            cmd("fill -4 -60 -4 4 -57 4 air");
+            cmd("damage @p 13 minecraft:magic");
+            for (String e : List.of("witch 3 -60 3 {PersistenceRequired:1b}", "creeper -4 -60 3 {PersistenceRequired:1b}",
+                    "skeleton 3 -60 -4 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}],HandItems:[{id:\"minecraft:bow\",Count:1b},{}]}")) cmd("summon " + e);
+            float[] low = {20};
+            int before = deaths;
+            long start = System.currentTimeMillis();
+            turn("autofight", true);
+            boolean won = until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0("witch") + alive0("creeper") + alive0("skeleton") == 0; }, 90);
+            check("siege, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
+                    deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
+            turn("autofight", false);
+        }
+        cmd("time set noon");
+    }
+
     private static final String ORES = "raw_iron,raw_gold,raw_copper,coal,diamond,emerald,redstone,lapis_lazuli";
 
     private static int ores() {
@@ -953,7 +1040,7 @@ public final class SelfTest {
         cmd("item replace entity @p hotbar.6 with potion{Potion:\"minecraft:strong_healing\"}");
         cmd("item replace entity @p hotbar.7 with splash_potion{Potion:\"minecraft:strong_healing\"}");
         for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 15 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
-        cmd("damage @p 4 minecraft:magic");
+        cmd("damage @p 9 minecraft:magic");
         turn("autofight", true);
         boolean[] strong = new boolean[1];
         until(() -> {

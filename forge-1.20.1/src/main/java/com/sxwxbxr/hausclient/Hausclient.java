@@ -26,12 +26,14 @@ public final class Hausclient {
         if (FMLEnvironment.dist == Dist.CLIENT) Client.start();
     }
 
-    private static final class Client {
+    /** Own class, because a server has no keys. */
+    static final class Client {
+        static final KeyMapping MENU = new KeyMapping("key.hausclient.menu", GLFW.GLFW_KEY_INSERT, Modules.KEYS);
+
         static void start() {
             Modules.load();
-            KeyMapping menu = new KeyMapping("key.hausclient.menu", GLFW.GLFW_KEY_INSERT, Modules.KEYS);
             FMLJavaModLoadingContext.get().getModEventBus().addListener((RegisterKeyMappingsEvent e) -> {
-                e.register(menu);
+                e.register(MENU);
                 for (Module m : Modules.ALL) e.register(m.key);
             });
             MinecraftForge.EVENT_BUS.addListener((MovementInputUpdateEvent e) -> Control.apply(e));
@@ -44,7 +46,7 @@ public final class Hausclient {
             MinecraftForge.EVENT_BUS.addListener((TickEvent.ClientTickEvent e) -> {
                 if (e.phase != TickEvent.Phase.END) return;
                 Minecraft mc = Minecraft.getInstance();
-                while (menu.consumeClick()) if (mc.player != null) mc.setScreen(new MenuScreen());
+                while (MENU.consumeClick()) if (mc.player != null) mc.setScreen(new MenuScreen());
                 // While a world is closing the player is still there, but nothing can be done with it any more.
                 Modules.tick(mc.level == null || mc.gameMode == null ? null : mc.player);
             });

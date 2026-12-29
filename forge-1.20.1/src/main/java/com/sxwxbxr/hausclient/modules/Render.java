@@ -36,11 +36,12 @@ import net.minecraft.world.entity.vehicle.ContainerEntity;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.DispenserBlockEntity;
 import net.minecraft.world.level.block.entity.EnderChestBlockEntity;
-import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
+import net.minecraft.world.level.block.entity.RandomizableContainerBlockEntity;
 import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -267,8 +268,8 @@ public final class Render {
                 return spawners.value ? 0xFFFF40FF : 0;
             if (!chests.value) return 0;
             if (id != null && id.getNamespace().equals("lootr")) return 0xFFFFD700;
-            return b instanceof ChestBlockEntity || b instanceof BarrelBlockEntity || b instanceof ShulkerBoxBlockEntity
-                    || b instanceof EnderChestBlockEntity ? 0xFFFFAA00 : 0;
+            // Chests of other mods extend this as well.
+            return b instanceof RandomizableContainerBlockEntity && !(b instanceof HopperBlockEntity || b instanceof DispenserBlockEntity) || b instanceof ChestBlockEntity || b instanceof EnderChestBlockEntity ? 0xFFFFAA00 : 0;
         }
     }
 

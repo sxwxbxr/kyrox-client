@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -51,18 +52,48 @@ public final class Modules {
             AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop()
     );
 
+    private static final Map<String, List<Module>> NEEDS = Map.of("CactusMixin", List.of(ANTI_CACTUS), "ChatMixin", List.of(ANTI_SPAM), "EntityMixin", List.of(ANTI_ENTITY_PUSH),
+            "LightTextureMixin", List.of(FULLBRIGHT), "LiquidBlockMixin", List.of(JESUS), "LivingEntityMixin", List.of(JESUS), "LocalPlayerMixin", List.of(ANTI_HUNGER, NO_FALL),
+            "MinecraftMixin", List.of(SHELTER), "PacketListenerMixin", List.of(ANTI_KNOCKBACK), "PlayerMixin", List.of(ANTI_WATER_PUSH));
+    private static boolean checked;
+
     private Modules() {}
+
+    private static void check() {
+        checked = true;
+        NEEDS.forEach((mixin, modules) -> {
+            if (!MixinCheck.works(mixin)) for (Module m : modules) {
+                m.broken = "Geht in diesem Modpack nicht, eine andere Mod ändert dieselbe Stelle.";
+                Hausclient.LOG.error("{} is not available: {} did not take hold", m.id, mixin);
+            }
+        });
+    }
+
+    private static void failed(Module m, Throwable e) {
+        Hausclient.LOG.error("{} switched off after an error", m.id, e);
+        m.enabled.value = false;
+        m.failed = true;
+        message(m.name + " nach einem Fehler ausgeschaltet, siehe Log");
+        if (m == AFK_MINING) AFK_MINING.abort();
+    }
 
     static void tick(LocalPlayer p) {
         Module.MC = Minecraft.getInstance();
         Hands.tick(p);
         boolean ok = p != null;
-        if (ok) SHELTER.step(p);
-        else SHELTER.reset();
+        if (ok && !checked) check();
+        try {
+            if (ok) SHELTER.step(p);
+            else SHELTER.reset();
+        } catch (RuntimeException | LinkageError e) {
+            SHELTER.reset();
+            failed(SHELTER, e);
+        }
         for (Module m : ALL) {
             while (m.key.consumeClick()) if (ok) pressed(m, p);
             try {
-                boolean on = ok && m.enabled.value && !m.action;
+                boolean on = ok && m.enabled.value && !m.action && m.broken == null;
+                if (on) m.failed = false;
                 if (on != m.active) {
                     m.active = on;
                     if (on) m.onEnable(p);
@@ -70,9 +101,7 @@ public final class Modules {
                 }
                 if (on) m.tick(p);
             } catch (RuntimeException | LinkageError e) {
-                Hausclient.LOG.error("{} switched off after an error", m.id, e);
-                m.enabled.value = false;
-                message(m.name + " nach einem Fehler ausgeschaltet, siehe Log");
+                failed(m, e);
             }
         }
         BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running());
@@ -91,8 +120,8 @@ public final class Modules {
         if (m.action) {
             m.run(p);
         } else {
-            m.enabled.value = !m.enabled.value;
-            message(m.name + (m.enabled.value ? " an" : " aus"));
+            m.enabled.value = !m.enabled.value && m.broken == null;
+            message(m.broken != null ? m.name + ": " + m.broken : m.name + (m.enabled.value ? " an" : " aus"));
             save();
         }
     }
