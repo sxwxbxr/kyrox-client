@@ -1,0 +1,187 @@
+plugins {
+    id 'java'
+    id 'com.gtnewhorizons.retrofuturagradle' version '2.0.10'
+    id 'xyz.wagyourtail.jvmdowngrader' version '2.0.1'
+}
+
+version = '0.1.0'
+group = 'com.sxwxbxr.hausclient'
+base { archivesName = 'hausclient-forge-1.12.2' }
+repositories { mavenCentral() }
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(8) } }
+
+minecraft {
+    mcVersion = '1.12.2'
+    mcpMappingChannel = 'stable'
+    mcpMappingVersion = '39'
+}
+
+// core is compiled from its one source into this jar; the whole jar is then brought down to Java 8.
+sourceSets { main { java { srcDir '../core/src/main/java' } } }
+dependencies { compileOnly files('libs/baritone-api-forge-1.2.19.jar') }
+
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+compileJava {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    sourceCompatibility = '17'
+    targetCompatibility = '17'
+}
+
+// Fonts and German texts come from the template; 1.12 wants .lang files and knows Baubles instead of Curios.
+def template = '../neoforge-26.1.2/src/main/resources/assets/hausclient'
+def lang = tasks.register('lang') {
+    def json = file("$template/lang/en_us.json")
+    def out = layout.buildDirectory.dir('generated/lang')
+    inputs.file(json)
+    outputs.dir(out)
+    doLast {
+        def texts = new groovy.json.JsonSlurper().parse(json, 'UTF-8')
+        texts['hausclient.info.autototem'] = 'Hält ein Totem in der Zweithand bereit.'
+        texts['hausclient.info.antiblind'] = 'Entfernt Blindheit.'
+        texts['hausclient.info.xray'] = 'Zeigt gewählte Blöcke durch Wände, ab Werk alle Erze aus dem Ore Dictionary.'
+        def file = out.get().file('assets/hausclient/lang/en_us.lang').asFile
+        file.parentFile.mkdirs()
+        file.setText(texts.collect { k, v -> "$k=${v.replace('Curios', 'Baubles')}" }.join('\n') + '\n', 'UTF-8')
+    }
+}
+processResources {
+    from(lang)
+    from(template) { include 'font/*.ttf', 'font/OFL.txt'; into 'assets/hausclient' }
+}
+
+// jar (Java 17, readable names) -> downgraded to Java 8 -> missing Java API shaded in -> reobfuscated to SRG.
+tasks.named('jar') { archiveClassifier = 'java17' }
+tasks.named('downgradeJar') {
+    dependsOn 'jar'
+    inputFile = tasks.named('jar').flatMap { it.archiveFile }
+    archiveClassifier = 'java8'
+}
+tasks.named('shadeDowngradedApi') {
+    archiveClassifier = 'shaded'
+    shadeInlining = false
+}
+tasks.named('reobfJar') { inputJar = tasks.named('shadeDowngradedApi').flatMap { it.archiveFile } }
+
+// Proof on a real Java 8: the release jar holds nothing newer, and the tests of core pass against it.
+repositories { mavenCentral() }
+def java8 = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(8) }
+def release = tasks.named('reobfJar').flatMap { it.archiveFile }
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.3'
+}
+sourceSets { test { java { srcDirs = ['../core/src/test/java'] } } }
+compileTestJava {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    sourceCompatibility = '17'
+    targetCompatibility = '17'
+}
+def testClasses17 = tasks.register('testClasses17', Jar) {
+    archiveClassifier = 'tests17'
+    from(sourceSets.test.output)
+    // Downgraded together with core, as in the release, so that shaded stubs have the same names on both sides.
+    from(sourceSets.main.output) { include 'com/sxwxbxr/hausclient/core/**', 'com/sxwxbxr/hausclient/Java8.class' }
+}
+def testClasses8 = tasks.register('testClasses8', xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar) {
+    inputFile = testClasses17.flatMap { it.archiveFile }
+    classpath = sourceSets.test.compileClasspath
+    archiveClassifier = 'tests8'
+}
+def testClassesShaded = tasks.register('testClassesShaded', xyz.wagyourtail.jvmdg.gradle.task.ShadeJar) {
+    inputFile = testClasses8.flatMap { it.archiveFile }
+    archiveClassifier = 'tests'
+    shadeInlining = false
+}
+def unpacked = tasks.register('unpackTests', Sync) {
+    from(zipTree(testClassesShaded.flatMap { it.archiveFile }))
+    into(layout.buildDirectory.dir('tests8'))
+}
+tasks.named('test') {
+    dependsOn unpacked
+    javaLauncher = java8
+    useJUnitPlatform()
+    testClassesDirs = files(layout.buildDirectory.dir('tests8'))
+    classpath = files(layout.buildDirectory.dir('tests8'), configurations.testRuntimeClasspath.filter { it.name ==~ /(junit|opentest4j|apiguardian).*/ })
+    testLogging { events 'failed' }
+}
+def checkerClasses = layout.buildDirectory.dir('checker')
+def compileChecker = tasks.register('compileChecker', JavaCompile) {
+    source = fileTree('verify')
+    classpath = files()
+    destinationDirectory = checkerClasses
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(8) }
+}
+def checkJar = tasks.register('checkJar', JavaExec) {
+    dependsOn compileChecker, 'reobfJar'
+    javaLauncher = java8
+    classpath = files(checkerClasses)
+    mainClass = 'CheckJar'
+    argumentProviders.add({ [release.get().asFile.path] } as CommandLineArgumentProvider)
+}
+tasks.named('check') { dependsOn checkJar }
+
+// ---- Test driver and hidden window: separate jars, never part of the release ----
+sourceSets {
+    ingame {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+    hidden {
+        compileClasspath += sourceSets.main.compileClasspath
+    }
+}
+tasks.named('compileIngameJava') {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    sourceCompatibility = '17'
+    targetCompatibility = '17'
+}
+def ingame17 = tasks.register('ingame17', Jar) {
+    archiveClassifier = 'selftest17'
+    from(sourceSets.ingame.output)
+}
+def ingame8 = tasks.register('ingame8', xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar) {
+    inputFile = ingame17.flatMap { it.archiveFile }
+    classpath = sourceSets.ingame.compileClasspath
+    archiveClassifier = 'selftest8'
+}
+def ingameShaded = tasks.register('ingameShaded', xyz.wagyourtail.jvmdg.gradle.task.ShadeJar) {
+    inputFile = ingame8.flatMap { it.archiveFile }
+    archiveClassifier = 'selftest-dev'
+    shadeInlining = false
+}
+def selftestJar = tasks.register('selftestJar', com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar) {
+    def release8 = tasks.named('reobfJar').get()
+    ['mcVersion', 'srg', 'fieldCsv', 'methodCsv', 'exceptorCfg', 'recompMcJar'].each { getProperty(it).set(release8.getProperty(it)) }
+    extraSrgFiles.from(release8.extraSrgFiles)
+    referenceClasspath.from(release8.referenceClasspath, sourceSets.main.output)
+    inputJar = ingameShaded.flatMap { it.archiveFile }
+    archiveClassifier = 'selftest'
+}
+tasks.named('compileHiddenJava') {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(8) }
+}
+def hiddenJar = tasks.register('hiddenJar', Jar) {
+    archiveClassifier = 'hiddenwindow'
+    from(sourceSets.hidden.output)
+    manifest { attributes('Premain-Class': 'com.sxwxbxr.hiddenwindow.Agent') }
+}
+tasks.named('assemble') { dependsOn selftestJar, hiddenJar }
+
+// -Pselftest=menu,basic,... turns runObfClient (real obfuscated game, the release jar) into the hidden self test.
+if (project.hasProperty('selftest')) {
+    tasks.named('runObfClient') {
+        dependsOn selftestJar, hiddenJar
+        extraJvmArgs.addAll('-Xmx2G', '-javaagent:' + hiddenJar.get().archiveFile.get().asFile.path, '-Dhausclient.selftest=' + project.property('selftest'))
+        def game = file('run/obfuscated')
+        def driver = selftestJar.flatMap { it.archiveFile }
+        def baritone = file('libs/baritone-api-forge-1.2.19.jar')
+        doFirst {
+            copy { from driver, baritone; into new File(game, 'mods') }
+            new File(game, 'config').mkdirs()
+            // The splash screen would only draw into the hidden canvas.
+            new File(game, 'config/splash.properties').text = 'enabled=false\n'
+            def options = new File(game, 'options.txt')
+            if (!options.exists()) options.text = 'soundCategory_master:0.0\nmaxFps:30\npauseOnLostFocus:false\n'
+        }
+    }
+}

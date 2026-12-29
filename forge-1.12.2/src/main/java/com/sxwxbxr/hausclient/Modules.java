@@ -1,0 +1,160 @@
+package com.sxwxbxr.hausclient;
+
+import com.sxwxbxr.hausclient.core.Setting;
+import com.sxwxbxr.hausclient.modules.AfkMining;
+import com.sxwxbxr.hausclient.modules.Anti;
+import com.sxwxbxr.hausclient.modules.AutoFight;
+import com.sxwxbxr.hausclient.modules.Combat;
+import com.sxwxbxr.hausclient.modules.Items;
+import com.sxwxbxr.hausclient.modules.Jobs;
+import com.sxwxbxr.hausclient.modules.Movement;
+import com.sxwxbxr.hausclient.modules.Render;
+import com.sxwxbxr.hausclient.modules.Shelter;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Properties;
+import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraftforge.fml.common.Loader;
+
+/** All modules, their tick and the settings file. */
+public final class Modules {
+    static final String KEYS = "key.category.hausclient.main";
+    static final Path FILE = Loader.instance().getConfigDir().toPath().resolve("hausclient.properties");
+
+    public static final Render.Xray XRAY = new Render.Xray();
+    public static final Render.Esp ESP = new Render.Esp();
+    public static final Render.Fullbright FULLBRIGHT = new Render.Fullbright();
+    public static final Module ANTI_CACTUS = new Anti.Flag(Module.Category.ANTI, "anticactus", "AntiCactus");
+    public static final Module ANTI_ENTITY_PUSH = new Anti.EntityPush();
+    public static final Module ANTI_HUNGER = new Anti.Flag(Module.Category.ANTI, "antihunger", "AntiHunger");
+    public static final Module ANTI_KNOCKBACK = new Anti.Flag(Module.Category.ANTI, "antiknockback", "AntiKnockback");
+    public static final Module ANTI_SPAM = new Anti.Flag(Module.Category.ANTI, "antispam", "AntiSpam");
+    public static final Module ANTI_WATER_PUSH = new Anti.Flag(Module.Category.ANTI, "antiwaterpush", "AntiWaterPush");
+    public static final Module NO_FALL = new Anti.Flag(Module.Category.BEWEGEN, "nofall", "NoFall");
+    public static final Movement.Jesus JESUS = new Movement.Jesus();
+    public static final Movement.Flight FLIGHT = new Movement.Flight();
+
+    public static final Shelter SHELTER = new Shelter();
+    public static final AutoFight AUTO_FIGHT = new AutoFight();
+    public static final Jobs.Mine MINE = new Jobs.Mine();
+    private static final AfkMining AFK_MINING = new AfkMining();
+
+    public static final List<Module> ALL = List.of(
+            XRAY, ESP, FULLBRIGHT,
+            new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
+            new Items.AutoTotem(), AUTO_FIGHT, SHELTER, new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), new Combat.AutoSteal(),
+            new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
+            JESUS, FLIGHT, new Movement.Speed(), new Movement.Step(), NO_FALL,
+            AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop()
+    );
+
+    private Modules() {}
+
+    private static void failed(Module m, Throwable e) {
+        Hausclient.LOG.error("{} switched off after an error", m.id, e);
+        m.enabled.value = false;
+        m.failed = true;
+        message(m.name + " nach einem Fehler ausgeschaltet, siehe Log");
+        if (m == AFK_MINING) AFK_MINING.abort();
+    }
+
+    static void tick(EntityPlayerSP p) {
+        Module.MC = Minecraft.getMinecraft();
+        Hands.tick(p);
+        boolean ok = p != null;
+        try {
+            if (ok) SHELTER.step(p);
+            else SHELTER.reset();
+        } catch (RuntimeException | LinkageError e) {
+            SHELTER.reset();
+            failed(SHELTER, e);
+        }
+        for (Module m : ALL) {
+            while (m.key.isPressed()) if (ok) pressed(m, p);
+            try {
+                boolean on = ok && m.enabled.value && !m.action;
+                if (on) m.failed = false;
+                if (on != m.active) {
+                    m.active = on;
+                    if (on) m.onEnable(p);
+                    else m.onDisable(p);
+                }
+                if (on) m.tick(p);
+            } catch (RuntimeException | LinkageError e) {
+                failed(m, e);
+            }
+        }
+        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running());
+        AFK_MINING.leaveIfWanted(p);
+    }
+
+    public static void run(String action, EntityPlayerSP p) {
+        byId(action).run(p);
+    }
+
+    public static Module byId(String id) {
+        return ALL.stream().filter(m -> m.id.equals(id)).findFirst().orElseThrow();
+    }
+
+    private static void pressed(Module m, EntityPlayerSP p) {
+        if (m.action) {
+            m.run(p);
+        } else {
+            m.enabled.value = !m.enabled.value;
+            message(m.name + (m.enabled.value ? " an" : " aus"));
+            save();
+        }
+    }
+
+    public static void message(String text) {
+        Hud.notice(text);
+    }
+
+    static void load() {
+        Properties stored = read(FILE);
+        Ui.calm = Boolean.parseBoolean(stored.getProperty("menue.ruhig"));
+        for (Module m : ALL) {
+            m.enabled.load(stored.getProperty(m.id + ".an"));
+            for (Setting<?> s : m.settings) s.load(stored.getProperty(m.id + "." + s.key));
+        }
+        // A crash must not leave the brightness of the game raised.
+        var options = Minecraft.getMinecraft().gameSettings;
+        if (options.gammaSetting > 1 && !FULLBRIGHT.enabled.value) options.gammaSetting = 1;
+        // Never starts by itself after a crash.
+        AFK_MINING.enabled.value = false;
+    }
+
+    static void save() {
+        Properties out = new Properties();
+        out.setProperty("menue.ruhig", String.valueOf(Ui.calm));
+        for (Module m : ALL) {
+            out.setProperty(m.id + ".an", m.enabled.save());
+            for (Setting<?> s : m.settings) out.setProperty(m.id + "." + s.key, s.save());
+        }
+        write(FILE, out);
+    }
+
+    public static Properties read(Path file) {
+        Properties out = new Properties();
+        if (Files.exists(file)) {
+            try (var in = Files.newBufferedReader(file)) {
+                out.load(in);
+            } catch (IOException | IllegalArgumentException e) {
+                Hausclient.LOG.warn("Cannot read {}", file, e);
+            }
+        }
+        return out;
+    }
+
+    public static void write(Path file, Properties values) {
+        try (var out = Files.newBufferedWriter(file)) {
+            values.store(out, "Hausclient");
+        } catch (IOException e) {
+            Hausclient.LOG.warn("Cannot write {}", file, e);
+        }
+    }
+}

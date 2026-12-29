@@ -1,0 +1,9 @@
+// Own Gradle build: RetroFuturaGradle must not leak into the NeoForge build. Run with ../gradlew -p forge-1.12.2.
+pluginManagement {
+    repositories {
+        maven { url = 'https://nexus.gtnewhorizons.com/repository/public/'; mavenContent { includeGroupByRegex 'com\\.gtnewhorizons.*' } }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+rootProject.name = 'hausclient-forge-1.12.2'
