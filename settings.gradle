@@ -4,7 +4,7 @@ pluginManagement {
         maven { url = 'https://maven.neoforged.net/releases' }
     }
 }
-rootProject.name = 'hausclient'
+rootProject.name = 'kyrox'
 
 // core: plain Java without Minecraft classes. Each game version compiles it into its own jar.
 include 'core'

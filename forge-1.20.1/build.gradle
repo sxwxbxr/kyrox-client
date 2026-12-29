@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev.legacyforge' version '2.0.152'
 }
 
-base { archivesName = 'hausclient-forge-1.20.1' }
+base { archivesName = 'kyrox-client-forge-1.20.1' }
 java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
 
 // Test driver and hidden window for a real game; never part of the released jar.
@@ -29,7 +29,7 @@ legacyForge {
 }
 
 mixin {
-    add sourceSets.main, 'hausclient.refmap.json'
+    add sourceSets.main, 'kyrox.refmap.json'
     add sourceSets.hidden, 'hiddenwindow.refmap.json'
 }
 
@@ -52,14 +52,14 @@ processResources {
 }
 tasks.named('jar', Jar) {
     from project(':core').sourceSets.main.output
-    manifest.attributes 'MixinConfigs': 'hausclient.mixins.json'
+    manifest.attributes 'MixinConfigs': 'kyrox.mixins.json'
 }
 def testJar = tasks.register('testJar', Jar) {
     archiveClassifier = 'selftest'
     from sourceSets.main.output, project(':core').sourceSets.main.output, sourceSets.ingame.output
-    from(layout.buildDirectory.dir('mixin')) { include 'hausclient.refmap.json' }
+    from(layout.buildDirectory.dir('mixin')) { include 'kyrox.refmap.json' }
     dependsOn 'compileJava'
-    manifest.attributes 'MixinConfigs': 'hausclient.mixins.json'
+    manifest.attributes 'MixinConfigs': 'kyrox.mixins.json'
 }
 def hiddenJar = tasks.register('hiddenJar', Jar) {
     archiveBaseName = 'hiddenwindow'

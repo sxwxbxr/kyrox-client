@@ -1,4 +1,4 @@
-# Hausclient für Forge 1.20.1 (47.4.20, Java 17)
+# Kyrox Client für Forge 1.20.1 (47.4.20, Java 17)
 
 Gleiche Funktionen, Ids und Texte wie `neoforge-26.1.2`; `core/` wird unverändert mitgebaut.
 

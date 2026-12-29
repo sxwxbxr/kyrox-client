@@ -8,7 +8,7 @@ from fontTools.subset import Options, Subsetter
 from fontTools.ttLib import TTFont
 from fontTools.varLib.instancer import instantiateVariableFont
 
-ASSETS = Path(__file__).parent.parent / 'neoforge-26.1.2/src/main/resources/assets/hausclient'
+ASSETS = Path(__file__).parent.parent / 'neoforge-26.1.2/src/main/resources/assets/kyrox'
 CHARS = [*range(0x20, 0x7F), *range(0xA0, 0x100), 0x2013, 0x2014, 0x2018, 0x2019, 0x201A, 0x201C, 0x201D, 0x201E, 0x2022, 0x2026]
 # cut: file, axes, letter spacing in em (Minecraft has none, so it goes into the advance widths)
 CUTS = {
@@ -40,7 +40,7 @@ for name, (file, axes, spacing) in CUTS.items():
     font.save(ASSETS / 'font' / f'{name}.ttf')
 for style, (cut, size) in STYLES.items():
     for scale in SCALES:
-        provider = {'type': 'ttf', 'file': f'hausclient:{cut}.ttf', 'size': size * scale, 'oversample': 1}
+        provider = {'type': 'ttf', 'file': f'kyrox:{cut}.ttf', 'size': size * scale, 'oversample': 1}
         (ASSETS / 'font' / f'{style}_{int(scale * 10)}.json').write_text(json.dumps({'providers': [provider]}), 'utf8')
 text = licenses.read_text('utf8')
 fonts = text[text.index('## Fonts'):text.index('## Icons')]

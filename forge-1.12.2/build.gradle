@@ -5,8 +5,8 @@ plugins {
 }
 
 version = '0.1.0'
-group = 'com.sxwxbxr.hausclient'
-base { archivesName = 'hausclient-forge-1.12.2' }
+group = 'com.sxwxbxr.kyrox'
+base { archivesName = 'kyrox-client-forge-1.12.2' }
 repositories { mavenCentral() }
 
 java { toolchain { languageVersion = JavaLanguageVersion.of(8) } }
@@ -29,7 +29,7 @@ compileJava {
 }
 
 // Fonts and German texts come from the template; 1.12 wants .lang files and knows Baubles instead of Curios.
-def template = '../neoforge-26.1.2/src/main/resources/assets/hausclient'
+def template = '../neoforge-26.1.2/src/main/resources/assets/kyrox'
 def lang = tasks.register('lang') {
     def json = file("$template/lang/en_us.json")
     def out = layout.buildDirectory.dir('generated/lang')
@@ -37,17 +37,17 @@ def lang = tasks.register('lang') {
     outputs.dir(out)
     doLast {
         def texts = new groovy.json.JsonSlurper().parse(json, 'UTF-8')
-        texts['hausclient.info.autototem'] = 'Hält ein Totem in der Zweithand bereit.'
-        texts['hausclient.info.antiblind'] = 'Entfernt Blindheit.'
-        texts['hausclient.info.xray'] = 'Zeigt gewählte Blöcke durch Wände, ab Werk alle Erze aus dem Ore Dictionary.'
-        def file = out.get().file('assets/hausclient/lang/en_us.lang').asFile
+        texts['kyrox.info.autototem'] = 'Hält ein Totem in der Zweithand bereit.'
+        texts['kyrox.info.antiblind'] = 'Entfernt Blindheit.'
+        texts['kyrox.info.xray'] = 'Zeigt gewählte Blöcke durch Wände, ab Werk alle Erze aus dem Ore Dictionary.'
+        def file = out.get().file('assets/kyrox/lang/en_us.lang').asFile
         file.parentFile.mkdirs()
         file.setText(texts.collect { k, v -> "$k=${v.replace('Curios', 'Baubles')}" }.join('\n') + '\n', 'UTF-8')
     }
 }
 processResources {
     from(lang)
-    from(template) { include 'font/*.ttf', 'font/OFL.txt'; into 'assets/hausclient' }
+    from(template) { include 'font/*.ttf', 'font/OFL.txt'; into 'assets/kyrox' }
 }
 
 // jar (Java 17, readable names) -> downgraded to Java 8 -> missing Java API shaded in -> reobfuscated to SRG.
@@ -81,7 +81,7 @@ def testClasses17 = tasks.register('testClasses17', Jar) {
     archiveClassifier = 'tests17'
     from(sourceSets.test.output)
     // Downgraded together with core, as in the release, so that shaded stubs have the same names on both sides.
-    from(sourceSets.main.output) { include 'com/sxwxbxr/hausclient/core/**', 'com/sxwxbxr/hausclient/Java8.class' }
+    from(sourceSets.main.output) { include 'com/sxwxbxr/kyrox/core/**', 'com/sxwxbxr/kyrox/Java8.class' }
 }
 def testClasses8 = tasks.register('testClasses8', xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar) {
     inputFile = testClasses17.flatMap { it.archiveFile }
@@ -174,8 +174,8 @@ tasks.named('runVanillaServer') { workingDir = file('run/server') }
 if (project.hasProperty('selftest')) {
     tasks.named('runObfClient') {
         dependsOn selftestJar, hiddenJar
-        extraJvmArgs.addAll('-Xmx2G', '-javaagent:' + hiddenJar.get().archiveFile.get().asFile.path, '-Dhausclient.selftest=' + project.property('selftest'))
-        if (project.hasProperty('server')) extraJvmArgs.add('-Dhausclient.selftest.server=' + project.property('server'))
+        extraJvmArgs.addAll('-Xmx2G', '-javaagent:' + hiddenJar.get().archiveFile.get().asFile.path, '-Dkyrox.selftest=' + project.property('selftest'))
+        if (project.hasProperty('server')) extraJvmArgs.add('-Dkyrox.selftest.server=' + project.property('server'))
         def game = file('run/obfuscated')
         def driver = selftestJar.flatMap { it.archiveFile }
         def baritone = file('libs/baritone-api-forge-1.2.19.jar')

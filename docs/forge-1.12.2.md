@@ -1,4 +1,4 @@
-# Hausclient für Forge 1.12.2 (RLCraft Dregora)
+# Kyrox Client für Forge 1.12.2 (RLCraft Dregora)
 
 ## Befunde
 
@@ -16,7 +16,7 @@
   `B:optimizeFMLRemapper=false` stehen (das Pack liefert `true`). Sonst bricht Baritone an
   `BetterBlockPos` ab, weil der schnelle Remapper dessen geerbte Felder nicht umbenennt. Mit der Zeile läuft
   `baritone-api-forge-1.2.19.jar` neben FermiumBooter, im Spiel geprüft. Das Jar liegt dem Pack nicht bei.
-- Der Hausclient selbst braucht kein Mixin.
+- Der Kyrox Client selbst braucht kein Mixin.
 
 ## Unbeaufsichtigtes Abbauen: in RLCraft nicht verantwortbar
 
@@ -55,7 +55,7 @@ In `forge-1.12.2/`, `JAVA_HOME` auf JDK 25, Temurin 8 in `../.jdk/`, Baritone-Ja
     ..\gradlew.bat -p . build
 
 `build` baut das Release-Jar, prüft es auf Java 8 (`verify/CheckJar.java`) und lässt die Tests von
-core laufen. Release: `build/libs/hausclient-forge-1.12.2-0.1.0.jar`.
+core laufen. Release: `build/libs/kyrox-client-forge-1.12.2-0.1.0.jar`.
 
 ## Selbsttest
 

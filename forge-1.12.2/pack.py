@@ -16,14 +16,14 @@ game, libs, natives = target / 'game', target / 'libraries', target / 'natives'
 if not game.exists():
     shutil.copytree(launcher / 'instances' / instance / 'minecraft', game, ignore=shutil.ignore_patterns('saves', 'logs', 'crash-reports', 'screenshots'))
 mods = game / 'mods'
-for old in [*mods.glob('hausclient*.jar'), *mods.glob('baritone*.jar')]:
+for old in [*mods.glob('kyrox-client*.jar'), *mods.glob('baritone*.jar')]:
     old.unlink()
 # Mod Director opens a window that offers OptiFine for download, itlt may open one with warnings.
 for name in ('*mod-director*.jar', 'itlt*.jar'):
     for jar in mods.glob(name):
         (target / 'entfernt').mkdir(exist_ok=True)
         jar.rename(target / 'entfernt' / jar.name)
-built = module / 'build' / 'libs' / 'hausclient-forge-1.12.2-0.1.0'
+built = module / 'build' / 'libs' / 'kyrox-client-forge-1.12.2-0.1.0'
 for jar in (f'{built}.jar', f'{built}-selftest.jar', *([] if baritone == '-' else [baritone])):
     shutil.copy2(jar, mods)
 
@@ -73,7 +73,7 @@ put(game / 'config' / 'splash.properties', '=', enabled='false')
 
 values = {'auth_player_name': 'Testspieler', 'version_name': '1.12.2', 'game_directory': game, 'assets_root': launcher / 'assets',
           'assets_index_name': '1.12', 'auth_uuid': '0' * 32, 'auth_access_token': '0', 'user_type': 'legacy', 'version_type': 'release'}
-args = ['-Xmx6400M', '-XX:ActiveProcessorCount=8', f'-Djava.library.path={natives}', f'-javaagent:{built}-hiddenwindow.jar', f'-Dhausclient.selftest={parts}',
+args = ['-Xmx6400M', '-XX:ActiveProcessorCount=8', f'-Djava.library.path={natives}', f'-javaagent:{built}-hiddenwindow.jar', f'-Dkyrox.selftest={parts}',
         '-cp', ';'.join(map(str, classpath)), metas[2]['mainClass'], *re.sub(r'\$\{(\w+)}', lambda m: str(values[m[1]]).replace(' ', '\0'), metas[0]['minecraftArguments']).split(),
         '--tweakClass', metas[2]['+tweakers'][0]]
 (target / 'launch.txt').write_text(' '.join('"' + a.replace('\0', ' ') + '"' for a in args), 'utf8')

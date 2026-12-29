@@ -1,0 +1,197 @@
+package com.sxwxbxr.kyrox.modules;
+
+import com.sxwxbxr.kyrox.BaritoneLink;
+import com.sxwxbxr.kyrox.CuriosLink;
+import com.sxwxbxr.kyrox.Hands;
+import com.sxwxbxr.kyrox.Kyrox;
+import com.sxwxbxr.kyrox.Module;
+import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Use;
+import com.sxwxbxr.kyrox.Weapons;
+import com.sxwxbxr.kyrox.core.Afk;
+import com.sxwxbxr.kyrox.core.Damage;
+import com.sxwxbxr.kyrox.core.Setting;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import net.minecraft.client.gui.screens.DisconnectedScreen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.core.Holder;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+
+/** Mines unattended with the other functions and leaves the world before it gets deadly. The choice of blocks is the one of "Abbauen". */
+public final class AfkMining extends Module {
+    private static final List<String> HELPERS = List.of("autofight", "autoeat", "autototem", "nofall");
+    /** Baritone stops using a tool here, so it never breaks and Mending can still repair it. */
+    private static final int TOOL_RESERVE = 10;
+
+    private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 4, 1, 16, 1);
+
+    private final Map<Module, Boolean> before = new HashMap<>();
+    private boolean hadTotem, running;
+    private int idle, full, restarts, trashWait;
+    private Vec3 place;
+    private String leaving;
+    private LocalPlayer self;
+
+    public AfkMining() {
+        super(Category.BARITONE, "afkmining", "AFK-Mining");
+    }
+
+    private static List<String> blocks() {
+        return Modules.MINE.plain();
+    }
+
+    private static boolean usable(ItemStack s) {
+        return !s.isDamageableItem() || s.getMaxDamage() - s.getDamageValue() > TOOL_RESERVE;
+    }
+
+    private static boolean tools(LocalPlayer p) {
+        return blocks().stream().map(b -> BuiltInRegistries.BLOCK.getValue(Identifier.parse(b)).defaultBlockState())
+                .allMatch(b -> !b.requiresCorrectToolForDrops() || Use.find(p, s -> usable(s) && s.isCorrectToolForDrops(b) ? 1 : 0) >= 0);
+    }
+
+    private static int free(LocalPlayer p) {
+        int n = 0;
+        for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).isEmpty()) n++;
+        return n;
+    }
+
+    private static boolean totem(LocalPlayer p) {
+        return Items.AutoTotem.totem(p.getOffhandItem()) || CuriosLink.wears(p, Items.AutoTotem::totem) || Use.find(p, s -> Items.AutoTotem.totem(s) ? 1 : 0) >= 0;
+    }
+
+    @Override protected void onEnable(LocalPlayer p) {
+        leaving = null;
+        if (!BaritoneLink.loaded()) {
+            refuse("Baritone ist nicht installiert");
+            return;
+        }
+        for (String id : HELPERS) if (Modules.byId(id).broken != null) {
+            refuse("Ohne " + Modules.byId(id).name + " ist es zu gefährlich, das geht in diesem Modpack nicht");
+            return;
+        }
+        if (!Modules.SHELTER.usable()) {
+            refuse("Ohne Notbunker ist es zu gefährlich, der geht in diesem Modpack nicht");
+            return;
+        }
+        boolean weapon = false;
+        for (int i = 0; i < 9; i++) weapon |= Weapons.melee(p, p.getInventory().getItem(i)).damage() >= 4;
+        hadTotem = totem(p);
+        var missing = Afk.missing(new Afk.Kit(!blocks().isEmpty(), tools(p), weapon, Use.meals(p), Modules.SHELTER.stock(p), free(p), hadTotem));
+        if (!missing.isEmpty()) {
+            refuse("Es fehlt: " + String.join(", ", missing));
+            return;
+        }
+        for (String id : HELPERS) {
+            Module m = Modules.byId(id);
+            before.put(m, m.enabled.value);
+            m.enabled.value = true;
+            m.failed = false;
+        }
+        running = true;
+        self = p;
+        idle = full = restarts = trashWait = 0;
+        place = p.position();
+        BaritoneLink.careful(TOOL_RESERVE, BuiltInRegistries.ITEM.stream().filter(i -> i instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())).toList());
+        BaritoneLink.mine(blocks());
+        Modules.message(hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft, aber ohne Totem");
+    }
+
+    private void refuse(String why) {
+        enabled.value = false;
+        Modules.message("AFK-Mining startet nicht. " + why);
+    }
+
+    /** Also after a lost connection: it never goes on by itself afterwards. */
+    @Override protected void onDisable(LocalPlayer p) {
+        enabled.value = false;
+        if (!running) return;
+        running = false;
+        before.forEach((m, on) -> m.enabled.value = on);
+        before.clear();
+        BaritoneLink.stop();
+        BaritoneLink.normal();
+    }
+
+    @Override protected void tick(LocalPlayer p) {
+        if (!running) return;
+        // Another player object: dead and back already, or in another dimension.
+        if (!p.isAlive() || p != self) {
+            Kyrox.LOG.info("AFK mining ended: died");
+            enabled.value = false;
+            return;
+        }
+        if (Modules.SHELTER.failed || before.keySet().stream().anyMatch(m -> m.failed)) {
+            leaving = "Eine Schutzfunktion ist ausgefallen";
+            return;
+        }
+        boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
+        if (p.position().distanceTo(place) > 3) {
+            place = p.position();
+            idle = restarts = 0;
+        } else if (!busy) {
+            // Finished or without a path counts faster than standing at a hard block.
+            idle += BaritoneLink.working() ? 1 : 10;
+        }
+        // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
+        BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
+        int free = free(p);
+        full = free == 0 ? full + 1 : 0;
+        var d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
+                p.getAirSupply(), p.getFoodData().getFoodLevel(), Use.meals(p), tools(p), free, full, idle, restarts));
+        switch (d.action()) {
+            case LEAVE -> leaving = d.reason();
+            case RESTART -> {
+                restarts++;
+                idle = 0;
+                BaritoneLink.stop();
+                BaritoneLink.mine(blocks());
+            }
+            case TRASH -> {
+                if (trashWait-- <= 0 && !busy) {
+                    Modules.run("muell", p);
+                    trashWait = 100;
+                }
+            }
+            case GO_ON -> {}
+        }
+    }
+
+    /** Until the server has noticed that the world was left. */
+    private static double overTime(LocalPlayer p) {
+        return Damage.overTime(level(p, MobEffects.POISON), level(p, MobEffects.WITHER), p.isOnFire() && !p.hasEffect(MobEffects.FIRE_RESISTANCE), Weapons.health(p), 20);
+    }
+
+    private static int level(LocalPlayer p, Holder<MobEffect> effect) {
+        var e = p.getEffect(effect);
+        return e == null ? 0 : e.getAmplifier() + 1;
+    }
+
+    /** After an error in here nobody would watch over the player any more. */
+    public void abort() {
+        if (running) leaving = "Fehler im AFK-Mining";
+    }
+
+    /** Called after all functions have run, because nothing may touch the player afterwards. */
+    public void leaveIfWanted(LocalPlayer p) {
+        if (leaving == null || p == null) return;
+        String why = leaving + " (" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ", Leben " + Math.round(p.getHealth()) + ")";
+        leaving = null;
+        Kyrox.LOG.info("AFK mining left the world: {}, at {}", why, p.blockPosition().toShortString());
+        onDisable(p);
+        Component reason = Component.literal(why);
+        MC.level.disconnect(reason);
+        MC.disconnect(new DisconnectedScreen(new TitleScreen(), Component.literal("AFK-Mining beendet"), reason), false);
+    }
+}

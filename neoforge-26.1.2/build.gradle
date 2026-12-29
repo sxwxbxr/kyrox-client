@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.152'
 }
 
-base { archivesName = 'hausclient-neoforge-26.1.2' }
+base { archivesName = 'kyrox-client-neoforge-26.1.2' }
 
 // Test driver for a real game; only in the test jar and the selftest run.
 sourceSets { hidden; ingame { compileClasspath += main.output; runtimeClasspath += main.output } }
@@ -15,21 +15,21 @@ neoForge {
     addModdingDependenciesTo sourceSets.ingame
     addModdingDependenciesTo sourceSets.hidden
     mods {
-        hausclient { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main }
-        hausclientTest { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main; sourceSet sourceSets.ingame }
+        kyrox { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main }
+        kyroxTest { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main; sourceSet sourceSets.ingame }
     }
     runs {
-        client { client(); loadedMods = [mods.hausclient] }
+        client { client(); loadedMods = [mods.kyrox] }
         selftest {
             client()
-            loadedMods = [mods.hausclientTest]
+            loadedMods = [mods.kyroxTest]
             gameDirectory = file('../run/selftest')
             // Own folder: a second client at the same time otherwise breaks the shared one.
             jvmArguments = ['-Xmx3G', '-XX:ActiveProcessorCount=6', "-Dorg.lwjgl.system.SharedLibraryExtractPath=${file('../run/natives/selftest')}"]
             environment 'ALSOFT_DRIVERS', 'null'
             programArguments.addAll('--username', 'Testspieler')
-            if (providers.gradleProperty('server').present) systemProperty 'hausclient.selftest.server', providers.gradleProperty('server').get()
-            systemProperty 'hausclient.selftest', providers.gradleProperty('parts').getOrElse('menu,basic,items,auras,bunker,fight,baritone')
+            if (providers.gradleProperty('server').present) systemProperty 'kyrox.selftest.server', providers.gradleProperty('server').get()
+            systemProperty 'kyrox.selftest', providers.gradleProperty('parts').getOrElse('menu,basic,items,auras,bunker,fight,baritone')
         }
         // Plain dedicated server for the tests, without this mod and without Baritone.
         testserver {

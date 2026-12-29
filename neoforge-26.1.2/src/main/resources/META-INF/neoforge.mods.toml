@@ -3,34 +3,34 @@ loaderVersion = "[1,)"
 license = "All rights reserved"
 
 [[mods]]
-modId = "hausclient"
+modId = "kyrox"
 version = "${version}"
-displayName = "Hausclient"
+displayName = "Kyrox Client"
 description = "Komfort-Client. Nur im Client nötig."
 
 [[mixins]]
-config = "hausclient.mixins.json"
+config = "kyrox.mixins.json"
 
-[[dependencies.hausclient]]
+[[dependencies.kyrox]]
 modId = "neoforge"
 type = "required"
 versionRange = "[26.1.2,)"
 side = "CLIENT"
 
-[[dependencies.hausclient]]
+[[dependencies.kyrox]]
 modId = "minecraft"
 type = "required"
 versionRange = "[26.1.2]"
 side = "CLIENT"
 
-[[dependencies.hausclient]]
+[[dependencies.kyrox]]
 modId = "curios"
 type = "optional"
 versionRange = "[1,)"
 ordering = "AFTER"
 side = "CLIENT"
 
-[[dependencies.hausclient]]
+[[dependencies.kyrox]]
 modId = "baritoe"
 type = "optional"
 versionRange = "[1,)"

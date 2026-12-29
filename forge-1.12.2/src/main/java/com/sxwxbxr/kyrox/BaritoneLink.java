@@ -1,0 +1,180 @@
+package com.sxwxbxr.kyrox;
+
+import baritone.api.BaritoneAPI;
+import baritone.api.IBaritone;
+import baritone.api.Settings;
+import baritone.api.pathing.goals.Goal;
+import baritone.api.pathing.goals.GoalBlock;
+import baritone.api.pathing.goals.GoalXZ;
+import baritone.api.process.IBaritoneProcess;
+import baritone.api.process.IFollowProcess;
+import baritone.api.process.PathingCommand;
+import baritone.api.process.PathingCommandType;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
+
+/** Talks to the separately installed Baritone, if there is one. */
+public final class BaritoneLink {
+    /** The 1.12 build is a launch tweaker, not a Forge mod, so only its classes tell. */
+    private static boolean loaded = present();
+    /** Set every tick: a module needs hands, look or movement. The job goes on once it is false. */
+    private static boolean pause;
+
+    private BaritoneLink() {}
+
+    private static boolean present() {
+        try {
+            Class.forName("baritone.api.BaritoneAPI", false, BaritoneLink.class.getClassLoader());
+            return true;
+        } catch (ClassNotFoundException | LinkageError e) {
+            return false;
+        }
+    }
+
+    public static boolean loaded() {
+        return loaded;
+    }
+
+    public static void setPause(boolean wanted) {
+        if (wanted && loaded) try {
+            Api.register();
+        } catch (LinkageError e) {
+            unusable(e);
+        }
+        pause = wanted;
+    }
+
+    public static boolean working() {
+        try {
+            return loaded && Api.working();
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
+    private static void unusable(LinkageError e) {
+        loaded = false;
+        Kyrox.LOG.error("This version of Baritone does not fit", e);
+        Modules.message("Diese Baritone-Version passt nicht");
+    }
+
+    public static void go(int x, Integer y, int z) {
+        Api.go(x, y, z);
+    }
+
+    public static void mine(List<String> blocks) {
+        Api.main().getMineProcess().mineByName(blocks.toArray(new String[0]));
+    }
+
+    public static void follow(String player) {
+        Predicate<Object> who = e -> e instanceof EntityPlayer && ((EntityPlayer) e).getName().equalsIgnoreCase(player);
+        try {
+            // The released jar names Entity in this signature by its obfuscated name, which javac cannot resolve.
+            IFollowProcess.class.getMethod("follow", Predicate.class).invoke(Api.main().getFollowProcess(), who);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Protects tools, uses the whole inventory and takes no risky jumps, until {@link #normal}. @param cheap blocks for bridges */
+    public static void careful(int toolReserve, List<Item> cheap) {
+        Api.careful(toolReserve, cheap);
+    }
+
+    /** Only between {@link #careful} and {@link #normal}. */
+    public static void building(boolean allowed) {
+        Api.building(allowed);
+    }
+
+    public static void normal() {
+        Api.normal();
+    }
+
+    public static void stop() {
+        Api.main().getPathingBehavior().cancelEverything();
+    }
+
+    /** Own class, so that nothing of Baritone is loaded when the mod is missing. */
+    private static final class Api {
+        private static boolean registered;
+        private static final Map<Settings.Setting<?>, Object> OLD = new HashMap<>();
+
+        static IBaritone main() {
+            return BaritoneAPI.getProvider().getPrimaryBaritone();
+        }
+
+        static boolean working() {
+            return main().getPathingControlManager().mostRecentInControl().filter(x -> x.isActive() && x != PAUSE).isPresent()
+                    || main().getMineProcess().isActive() || main().getCustomGoalProcess().isActive() || main().getFollowProcess().isActive();
+        }
+
+        static void go(int x, Integer y, int z) {
+            Goal goal = y == null ? new GoalXZ(x, z) : new GoalBlock(x, (int) y, z);
+            main().getCustomGoalProcess().setGoalAndPath(goal);
+        }
+
+        private static <T> void change(Settings.Setting<T> s, T value) {
+            OLD.putIfAbsent(s, s.value);
+            s.value = value;
+        }
+
+        static void building(boolean allowed) {
+            Settings s = BaritoneAPI.getSettings();
+            // Switched off by the player before: stays off.
+            change(s.allowPlace, allowed && (Boolean) OLD.getOrDefault(s.allowPlace, s.allowPlace.value));
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        static void careful(int toolReserve, List<Item> cheap) {
+            Settings s = BaritoneAPI.getSettings();
+            change((Settings.Setting) s.acceptableThrowawayItems, cheap);
+            change(s.allowInventory, true);
+            change(s.itemSaver, true);
+            change(s.itemSaverThreshold, toolReserve);
+            change(s.allowParkour, false);
+            change(s.allowWaterBucketFall, false);
+        }
+
+        @SuppressWarnings("unchecked")
+        static void normal() {
+            OLD.forEach((s, v) -> ((Settings.Setting<Object>) s).value = v);
+            OLD.clear();
+        }
+
+        static void register() {
+            if (registered) return;
+            registered = true;
+            main().getPathingControlManager().registerProcess(PAUSE);
+        }
+
+        /** Temporary processes interrupt the running one without ending it. */
+        private static final IBaritoneProcess PAUSE = new IBaritoneProcess() {
+            @Override public boolean isActive() {
+                return pause;
+            }
+
+            @Override public PathingCommand onTick(boolean calcFailed, boolean safeToCancel) {
+                return new PathingCommand(null, PathingCommandType.REQUEST_PAUSE);
+            }
+
+            @Override public boolean isTemporary() {
+                return true;
+            }
+
+            @Override public void onLostControl() {}
+
+            @Override public double priority() {
+                return 10;
+            }
+
+            @Override public String displayName0() {
+                return "Kyrox Client";
+            }
+        };
+    }
+}

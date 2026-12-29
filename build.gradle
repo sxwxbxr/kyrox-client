@@ -1,6 +1,6 @@
 subprojects {
     version = '0.1.0'
-    group = 'com.sxwxbxr.hausclient'
+    group = 'com.sxwxbxr.kyrox'
     repositories { mavenCentral() }
     tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 }

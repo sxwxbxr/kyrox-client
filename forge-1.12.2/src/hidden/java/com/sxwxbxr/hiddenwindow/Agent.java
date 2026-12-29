@@ -17,7 +17,7 @@ public final class Agent {
     public static void premain(String args) throws Exception {
         Canvas canvas = new Canvas();
         canvas.setPreferredSize(new Dimension(1600, 900));
-        frame = new Frame("hausclient test, never shown");
+        frame = new Frame("kyrox test, never shown");
         frame.setFocusableWindowState(false);
         frame.add(canvas);
         // pack() creates the native windows without showing them.

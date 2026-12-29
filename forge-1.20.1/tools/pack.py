@@ -22,9 +22,9 @@ if target.is_relative_to(launcher.resolve()):
 if not game.exists():
     shutil.copytree(source, game, ignore=shutil.ignore_patterns('saves', 'logs', 'crash-reports', 'screenshots', 'backups', '.mixin.out'))
 mods = game / 'mods'
-for old in [*mods.glob('hausclient*.jar'), *mods.glob('hiddenwindow*.jar')]:
+for old in [*mods.glob('kyrox-client*.jar'), *mods.glob('hiddenwindow*.jar')]:
     old.unlink()
-for pattern in ('hausclient-*-selftest.jar', 'hiddenwindow-*.jar'):
+for pattern in ('kyrox-client-*-selftest.jar', 'hiddenwindow-*.jar'):
     built = list((module / 'build' / 'libs').glob(pattern))
     if len(built) != 1:
         sys.exit(f'expected one {pattern} in build/libs, found {len(built)}; run the build first')
@@ -76,7 +76,7 @@ for pattern in ('net/minecraft/client/1.20.1*/*', 'de/oceanlabs/mcp/mcp_config/1
 values = {'auth_player_name': 'Testspieler', 'version_name': '1.20.1', 'game_directory': game, 'assets_root': launcher / 'assets',
           'assets_index_name': metas[0]['assetIndex']['id'], 'auth_uuid': '0' * 32, 'auth_access_token': '0', 'user_type': 'legacy', 'version_type': 'release'}
 args = [f'-Xmx{heap}G', '-XX:ActiveProcessorCount=8', *metas[0].get('+jvmArgs', []), f'-Dforgewrapper.librariesDir={libs}',
-        f'-Dforgewrapper.installer={installer}', f'-Dforgewrapper.minecraft={client}', f'-Dhausclient.selftest={parts}',
+        f'-Dforgewrapper.installer={installer}', f'-Dforgewrapper.minecraft={client}', f'-Dkyrox.selftest={parts}',
         '-cp', ';'.join(map(str, [*classpath, client])), metas[2]['mainClass']]
 for a in metas[2]['minecraftArguments'].split():
     args.append(str(values[a[2:-1]]) if a.startswith('${') else a)

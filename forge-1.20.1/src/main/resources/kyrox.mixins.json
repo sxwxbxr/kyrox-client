@@ -1,0 +1,20 @@
+{
+  "required": false,
+  "package": "com.sxwxbxr.kyrox.mixin",
+  "plugin": "com.sxwxbxr.kyrox.MixinCheck",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "kyrox.refmap.json",
+  "client": [
+    "CactusMixin",
+    "ChatMixin",
+    "EntityMixin",
+    "LightTextureMixin",
+    "LiquidBlockMixin",
+    "LivingEntityMixin",
+    "LocalPlayerMixin",
+    "MinecraftMixin",
+    "PacketListenerMixin",
+    "PlayerMixin"
+  ],
+  "injectors": {"defaultRequire": 0}
+}

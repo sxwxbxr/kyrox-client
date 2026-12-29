@@ -1,0 +1,479 @@
+package com.sxwxbxr.kyrox.modules;
+
+import com.sxwxbxr.kyrox.BaritoneLink;
+import com.sxwxbxr.kyrox.Control;
+import com.sxwxbxr.kyrox.CuriosLink;
+import com.sxwxbxr.kyrox.Hands;
+import com.sxwxbxr.kyrox.Module;
+import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Targets;
+import com.sxwxbxr.kyrox.Use;
+import com.sxwxbxr.kyrox.Weapons;
+import com.sxwxbxr.kyrox.core.Courage;
+import com.sxwxbxr.kyrox.core.Damage;
+import com.sxwxbxr.kyrox.core.DamageMemory;
+import com.sxwxbxr.kyrox.core.Dodge;
+import com.sxwxbxr.kyrox.core.Fight;
+import com.sxwxbxr.kyrox.core.Fight.Action;
+import com.sxwxbxr.kyrox.core.Fight.Decision;
+import com.sxwxbxr.kyrox.core.Fight.Enemy;
+import com.sxwxbxr.kyrox.core.Fight.Style;
+import com.sxwxbxr.kyrox.core.Guard;
+import com.sxwxbxr.kyrox.core.Kind;
+import com.sxwxbxr.kyrox.core.Reach;
+import com.sxwxbxr.kyrox.core.Setting;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.world.entity.monster.Witch;
+import net.minecraft.world.entity.projectile.Projectile;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.CrossbowItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ProjectileWeaponItem;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLPaths;
+
+/** Turns the decisions of {@link Fight} into movement, look and hits, and pauses Baritone meanwhile. */
+public final class AutoFight extends Module {
+    private static final Path MEMORY = FMLPaths.CONFIGDIR.get().resolve("kyrox-schaden.properties");
+    private static final double SHOOTER_RANGE = 32;
+    private static final double RUN = 0.28;
+    /** Potion of harming, which ignores armour. */
+    private static final double HARMING = 6;
+
+    private final Setting.Bool auto = bool("mutauto", "Mut automatisch", true);
+    private final Setting.Num courage = num("mut", "Vorsichtig (0) bis mutig (1)", 0.5, 0, 1, 0.05);
+    private final Setting.Num radius = num("umkreis", "Eingreifen im Umkreis", 8, 3, 16, 1);
+    private final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
+    private final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", false);
+    private final Setting.Bool shield = bool("schild", "Schild benutzen", true);
+    private final Setting.Bool potions = bool("traenke", "Tränke vor knappen Kämpfen", true);
+    private final Setting.Bool bunker = bool("bunker", "Notbunker bauen", true);
+    private final Setting.Bool show = bool("anzeige", "S, T und Stil beim Ziel zeigen", true);
+
+    private final Guard guard = new Guard();
+    private final Dodge dodge = new Dodge(new Random());
+    private final DamageMemory memory = new DamageMemory();
+    private final Random random = new Random();
+    private Decision last = Decision.NOTHING;
+    private LivingEntity shown;
+    private boolean defending, dirty;
+    private long now, attackedUntil, waysUntil;
+    private int attacker;
+    private Set<Reach.Cell> ways = Set.of();
+    private Courage estimate = new Courage();
+    private double lastHealth, lost, worstHit;
+    private int side = 1, sideUntil, fled;
+
+    public AutoFight() {
+        super(Category.KAMPF, "autofight", "AutoFight");
+        memory.values.putAll(Modules.read(MEMORY));
+        courage.locked = () -> auto.value;
+    }
+
+    /** The job of Baritone has to wait. */
+    public boolean defending() {
+        return active() && defending;
+    }
+
+    /** Target whose numbers belong on the screen, or null. */
+    public LivingEntity shownTarget() {
+        return active() && show.value && shown != null && shown.isAlive() ? shown : null;
+    }
+
+    /** The two largest hits that can land right now, since two enemies may strike before the world is left. */
+    public double worstHit() {
+        return active() ? worstHit : 0;
+    }
+
+    public Fight.Outlook outlook() {
+        return last.outlook();
+    }
+
+    /** What it does and why, for the menu. */
+    public String status() {
+        return active() ? last.reason() + numbers() : "";
+    }
+
+    private String numbers() {
+        var o = last.outlook();
+        if (o.style() == null) return "";
+        String about = o.estimated() ? "~" : "";
+        return "  S " + about + o.hitsToKill() + "  T " + about + o.hitsToDie() + "  " + o.style().label + (o.estimated() ? " (geschätzt)" : "");
+    }
+
+    @Override protected void onEnable(LocalPlayer p) {
+        lastHealth = Weapons.health(p);
+        estimate = new Courage();
+        waysUntil = attackedUntil = 0;
+        guard.reset();
+        last = Decision.NOTHING;
+    }
+
+    @Override protected void onDisable(LocalPlayer p) {
+        defending = false;
+        shown = null;
+        last = Decision.NOTHING;
+        if (p != null) Hands.release(this, p);
+        save();
+    }
+
+    private void save() {
+        if (dirty) Modules.write(MEMORY, memory.values);
+        dirty = false;
+    }
+
+    @Override protected void tick(LocalPlayer p) {
+        now++;
+        worstHit = 0;
+        learn(p);
+        if (now % 1200 == 0) save();
+        Map<Integer, LivingEntity> byId = new HashMap<>();
+        List<Dodge.Shooter> shooters = new ArrayList<>();
+        List<Enemy> enemies = enemies(p, byId, shooters);
+        // Also while the shelter runs: it is open at first and when it is taken down.
+        double second = 0;
+        for (Enemy e : enemies) {
+            double hit = landing(p, byId.get(e.id()), e);
+            second = Math.max(second, Math.min(hit, worstHit));
+            worstHit = Math.max(worstHit, hit);
+        }
+        worstHit += second;
+        if (auto.value) {
+            boolean totem = Items.AutoTotem.totem(p.getOffhandItem()) || CuriosLink.wears(p, Items.AutoTotem::totem);
+            courage.value = estimate.tick(new Courage.Kit(totem, Use.heals(p), shield.value && Hands.isShield(p.getOffhandItem()), bunker.value && Modules.SHELTER.canBuild(p)),
+                    lost, p.getMaxHealth(), Modules.byId("afkmining").active() ? Courage.UNATTENDED : 1);
+        }
+        if (!p.isAlive() || p.isCreative() || p.isSpectator() || Modules.SHELTER.running()) {
+            defending = false;
+            shown = null;
+            fled = 0;
+            return;
+        }
+        List<Dodge.Arrow> arrows = arrows(p);
+        Weapons.Hotbar hotbar = Weapons.hotbar(p);
+        double[] away = flee(p, byId.values());
+        long close = enemies.stream().filter(e -> e.distance() < 3.5).count();
+        boolean cornered = !enemies.isEmpty() && (away == null || close >= 3);
+        var self = new Fight.Self(Weapons.health(p), p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
+                bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18, fled);
+        Decision d = Fight.decide(self, enemies, hotbar.weapons(), last);
+        last = d;
+        fled = enemies.isEmpty() ? 0 : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
+        LivingEntity target = byId.get(d.target());
+
+        // A fight that has begun is finished: judged again with the sword in hand it would count as easy and hand back to the pickaxe.
+        if (!defending && inPassing(p, d, enemies)) {
+            // The pickaxe stays in the hand and Baritone keeps walking.
+            if (target != null && canHit(p, target) && p.getAttackStrengthScale(0) >= 1 && !p.isUsingItem() && Hands.claim(this)) Hands.attack(p, target);
+            defending = false;
+        } else {
+            boolean busy = guard.tick(now, d.action() == Action.NONE ? -1 : target == null ? 0 : target.getId(), target == null ? 0 : target.getHealth(),
+                    target == null || canHit(p, target));
+            defending = busy || !arrows.isEmpty();
+            if (defending) act(p, d, target, hotbar, byId, shooters, arrows, away);
+            else Hands.release(this, p);
+        }
+        shown = target;
+    }
+
+    /** Weak walkers are hit while the job goes on; everything else deserves full attention. */
+    private boolean inPassing(LocalPlayer p, Decision d, List<Enemy> enemies) {
+        if (!BaritoneLink.working() || d.action() != Action.FIGHT || d.outlook().style() != Style.BOLD) return false;
+        if (enemies.size() > 2 || enemies.stream().anyMatch(e -> e.ranged() || e.exploding())) return false;
+        if (enemies.stream().anyMatch(e -> p.level().getEntity(e.id()) instanceof Creeper)) return false;
+        var held = Weapons.melee(p, p.getMainHandItem());
+        return enemies.stream().allMatch(e -> Fight.ticksToKill(held, e) <= 40);
+    }
+
+    private static boolean canHit(LocalPlayer p, LivingEntity e) {
+        return Targets.distance(p, e) <= p.entityInteractionRange() && p.hasLineOfSight(e);
+    }
+
+    // ---- What is going on ----
+
+    /** What this enemy can take within the next moment, 0 when it cannot hit right now. */
+    private double landing(LocalPlayer p, LivingEntity by, Enemy e) {
+        if (by instanceof Creeper c)
+            return c.getSwelling(1) < 0.6 || !p.hasLineOfSight(c) ? 0
+                    : Damage.taken(Damage.scaled(Damage.explosion(c.isPowered() ? 6 : 3, p.position().distanceTo(c.position())), p.level().getDifficulty().getId()), Weapons.defence(p));
+        return e.ranged() || e.distance() < 4 && p.hasLineOfSight(by) ? e.hit() * (e.known() ? 1 : 1.5) : 0;
+    }
+
+    /** Behind walls and in other caves nobody counts, unless a short way leads here. Searched only when somebody unseen is near. */
+    private boolean hasWay(LocalPlayer p, LivingEntity e) {
+        if (now >= waysUntil) {
+            ways = Targets.ways(p, radius.asInt());
+            waysUntil = now + 10;
+        }
+        return Targets.hasWay(ways, e);
+    }
+
+    private List<Enemy> enemies(LocalPlayer p, Map<Integer, LivingEntity> byId, List<Dodge.Shooter> shooters) {
+        List<Enemy> out = new ArrayList<>();
+        Damage.Defence mine = Weapons.defence(p);
+        for (LivingEntity e : Targets.near(p, SHOOTER_RANGE, players.value, animals.value, false)) {
+            double distance = Targets.distance(p, e);
+            boolean sees = p.hasLineOfSight(e), aims = sees && aims(p, e);
+            boolean exploding = e instanceof Creeper c && (c.getSwellDir() > 0 || c.isIgnited());
+            boolean harms = e.getId() == attacker && now < attackedUntil || exploding && distance < 5;
+            if (!aims && !harms && (distance > radius.value || !sees && !hasWay(p, e))) continue;
+            if (guard.ignored(e.getId(), now, canHit(p, e))) continue;
+            if (aims) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
+            byId.put(e.getId(), e);
+
+            String type = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+            double hit = memory.get(type);
+            // Mods and Apotheosis bosses change damage without telling the client: known is only what has really hit or is plain vanilla.
+            boolean known = hit >= 0 || type.startsWith("minecraft:") && !e.hasGlowingTag();
+            if (hit < 0) hit = e instanceof Witch ? HARMING : Damage.taken(e instanceof net.minecraft.world.entity.player.Player ? raw(e, aims) : Damage.scaled(raw(e, aims), p.level().getDifficulty().getId()), mine);
+            boolean reachable = sees && (distance <= p.entityInteractionRange() || Math.abs(e.getY() - p.getY()) <= 2.5);
+            out.add(new Enemy(e.getId(), Weapons.health(e), Weapons.defence(e), hit, e instanceof Creeper ? 60 : aims ? 40 : 20, distance, aims, exploding, reachable, known));
+        }
+        return out;
+    }
+
+    /** Damage per hit before armour, from what the client can know: type defaults and the held weapon. */
+    private static double raw(LivingEntity e, boolean ranged) {
+        if (e instanceof Creeper) return 22;
+        if (ranged) return 4;
+        double base = e.getAttributes().hasAttribute(Attributes.ATTACK_DAMAGE) ? e.getAttributeBaseValue(Attributes.ATTACK_DAMAGE) : 2;
+        return e.getMainHandItem().getAttributeModifiers().compute(Attributes.ATTACK_DAMAGE, base, EquipmentSlot.MAINHAND);
+    }
+
+    private static boolean aims(LocalPlayer p, LivingEntity e) {
+        boolean shoots = e instanceof RangedAttackMob || e.getMainHandItem().getItem() instanceof ProjectileWeaponItem;
+        // A witch shows nothing before she throws.
+        if (e instanceof Witch) return Targets.distance(p, e) < 12;
+        if (!shoots || !(e.isUsingItem() || e instanceof Mob m && m.isAggressive())) return false;
+        Vec3 way = p.getEyePosition().subtract(e.getEyePosition()).normalize();
+        return Vec3.directionFromRotation(e.getXRot(), e.getYHeadRot()).dot(way) > 0.9;
+    }
+
+    /** Projectiles that will pass within a block and a half. */
+    private static List<Dodge.Arrow> arrows(LocalPlayer p) {
+        List<Dodge.Arrow> out = new ArrayList<>();
+        for (Projectile a : p.level().getEntitiesOfClass(Projectile.class, p.getBoundingBox().inflate(30))) {
+            Vec3 v = a.getDeltaMovement(), to = p.getBoundingBox().getCenter().subtract(a.position());
+            if (a.getOwner() == p || v.lengthSqr() < 0.04 || a.onGround()) continue;
+            if (a.getOwner() != null && Targets.kind(a.getOwner()) == Kind.PET) continue;
+            double t = to.dot(v) / v.lengthSqr();
+            if (t > 0 && t < 30 && to.subtract(v.scale(t)).horizontalDistance() < 1.5) out.add(new Dodge.Arrow(a.getX(), a.getZ(), v.x, v.z));
+        }
+        return out;
+    }
+
+    private void learn(LocalPlayer p) {
+        double health = Weapons.health(p);
+        lost = Math.max(0, lastHealth - health);
+        var source = p.getLastDamageSource();
+        if (health < lastHealth && p.hurtTime > 0 && source != null && source.getEntity() instanceof LivingEntity by && by != p) {
+            memory.learn(BuiltInRegistries.ENTITY_TYPE.getKey(by.getType()).toString(), lastHealth - health);
+            dirty = true;
+            attacker = by.getId();
+            attackedUntil = now + 100;
+        }
+        lastHealth = health;
+    }
+
+    // ---- What to do about it ----
+
+    private void act(LocalPlayer p, Decision d, LivingEntity target, Weapons.Hotbar hotbar, Map<Integer, LivingEntity> byId,
+                     List<Dodge.Shooter> shooters, List<Dodge.Arrow> arrows, double[] away) {
+        boolean hands = Hands.claim(this);
+        if (hands) wearShield(p);
+        double aggression = d.outlook().aggression();
+        switch (d.action()) {
+            case BUNKER -> {
+                Vec3 threat = threat(p, byId.values());
+                Modules.SHELTER.start(p, threat.x, threat.z, false);
+            }
+            case FIGHT -> fight(p, target, hotbar.slots().get(d.weapon()), byId, arrows, aggression, d.outlook().style() == Style.BOLD ? null : away, hands);
+            case SHOOT -> {
+                evade(p, shooters, arrows, null, false);
+                if (hands) shoot(p, target, hotbar.slots().get(d.weapon()));
+            }
+            case HEAL -> {
+                evade(p, shooters, arrows, away, !Hands.using(this));
+                if (hands && !Hands.using(this)) Use.start(this, p, Use.healing(p));
+            }
+            case BACK_OFF, RETREAT, NONE -> {
+                boolean moved = evade(p, shooters, arrows, away, true);
+                if (target != null && hands && canHit(p, target) && p.getAttackStrengthScale(0) >= 1 && !Hands.using(this)) Hands.attack(p, target);
+                else if (!moved && target != null) block(p, target, true, hands);
+            }
+        }
+        if (d.action() == Action.FIGHT && potions.value && hands && d.outlook().style() != Style.BOLD && Targets.distance(p, target) > 6)
+            Use.start(this, p, Use.preparation(p));
+    }
+
+    private void fight(LocalPlayer p, LivingEntity t, int slot, Map<Integer, LivingEntity> byId, List<Dodge.Arrow> arrows, double aggression, double[] back, boolean hands) {
+        double distance = Targets.distance(p, t), reach = p.entityInteractionRange();
+        float charge = p.getAttackStrengthScale(0);
+        // With reserve it stays close all the time, in a tight fight it only steps in for the hit.
+        boolean step = charge >= 0.9 - 0.7 * aggression;
+        double wanted = reach * 0.75 + (step ? 0 : (1 - aggression) * 2.5);
+
+        Vec3 to = t.position().subtract(p.position()).horizontal();
+        to = to.lengthSqr() < 1e-4 ? new Vec3(1, 0, 0) : to.normalize();
+        double ahead = distance > wanted + 0.2 ? 1 : distance < wanted - 0.5 ? -1 : 0;
+        if (sideUntil < p.tickCount) {
+            side = random.nextBoolean() ? 1 : -1;
+            sideUntil = p.tickCount + 15 + random.nextInt(25);
+        }
+        double strafe = distance < 6 ? 0.5 * side : 0;
+        double mx = to.x * ahead - to.z * strafe, mz = to.z * ahead + to.x * strafe;
+        if (!clear(p, mx, mz)) {
+            side = -side;
+            mx = to.x * ahead;
+            mz = to.z * ahead;
+            if (!clear(p, mx, mz)) mx = mz = 0;
+        }
+
+        // A second one in reach: step back until they come one after the other again.
+        if (back != null && byId.values().stream().anyMatch(e -> e != t && Targets.distance(p, e) < 3.2)) {
+            mx = back[0];
+            mz = back[1];
+        }
+
+        boolean sweeps = Weapons.melee(p, p.getMainHandItem()).sweep();
+        boolean friendsNear = sweeps && friendsBeside(p, t);
+        boolean single = byId.size() == 1 || friendsNear;
+        // A hit in the air is a critical one and does not sweep.
+        boolean leap = single && (aggression > 0.3 || friendsNear) && p.onGround() && charge > 0.5 && distance < reach + 0.3 && !p.isInWater()
+                && !(!friendsNear && Modules.CRITICALS.replacesLeap(p));
+        boolean climb = p.horizontalCollision && p.onGround();
+        Control.move(mx, mz, leap || climb, distance > 4);
+        if (!hands) return;
+
+        Control.look(p, t.getBoundingBox().getCenter());
+        boolean arrow = !arrows.isEmpty();
+        boolean cover = arrow || charge < 0.75 - 0.6 * aggression && distance < 4;
+        if (cover && block(p, t, arrow, true)) return;
+        Hands.release(this, p);
+        if (Hands.using()) return;
+        if (p.getInventory().getSelectedSlot() != slot) {
+            Hands.select(p, slot);
+            return;
+        }
+        boolean rising = !p.onGround() && p.getDeltaMovement().y > 0 && !p.isInWater();
+        if (charge >= 1 && canHit(p, t) && !rising && !(friendsNear && p.onGround())) Hands.attack(p, t);
+    }
+
+    private boolean friendsBeside(LocalPlayer p, LivingEntity t) {
+        for (LivingEntity e : p.level().getEntitiesOfClass(LivingEntity.class, t.getBoundingBox().inflate(1.2, 0.5, 1.2))) {
+            Kind k = Targets.kind(e);
+            if (e != t && e != p && k != null && !k.isTarget(players.value, animals.value)) return true;
+        }
+        return false;
+    }
+
+    private static boolean clear(LocalPlayer p, double x, double z) {
+        double l = Math.hypot(x, z);
+        return l < 1e-3 || Control.walkable(p, p.getX() + x / l * 1.5, p.getZ() + z / l * 1.5);
+    }
+
+    /** @param always also against an axe, which breaks through a shield */
+    private boolean block(LocalPlayer p, LivingEntity from, boolean always, boolean hands) {
+        if (!shield.value || !hands || !Hands.isShield(p.getOffhandItem()) || p.getCooldowns().isOnCooldown(p.getOffhandItem())) return false;
+        var weapon = from.getMainHandItem().get(DataComponents.WEAPON);
+        if (!always && weapon != null && weapon.disableBlockingForSeconds() > 0) return false;
+        Control.look(p, from.getEyePosition());
+        return Hands.using(this) || Hands.use(this, p, Hands.OFFHAND, 60);
+    }
+
+    private void wearShield(LocalPlayer p) {
+        if (!shield.value || !p.getOffhandItem().isEmpty() || !Hands.inventoryFree(p) || Hands.using()) return;
+        int slot = Use.find(p, s -> Hands.isShield(s) ? 1 : 0);
+        if (slot >= 0) Hands.click(p, slot, Hands.OFFHAND, ContainerInput.SWAP);
+    }
+
+    /** Runs out of the line of fire, or away from melee enemies. @return false when there is no way */
+    private boolean evade(LocalPlayer p, List<Dodge.Shooter> shooters, List<Dodge.Arrow> arrows, double[] away, boolean run) {
+        double x, z;
+        if (!shooters.isEmpty() || !arrows.isEmpty()) {
+            Dodge.Step s = dodge.next(p.getX(), p.getZ(), run ? RUN : 0.1, shooters, arrows, (a, b) -> Control.walkable(p, a, b), (a, b) -> covered(p, shooters, a, b));
+            if (s == null) return false;
+            x = s.dx();
+            z = s.dz();
+        } else if (away != null) {
+            x = away[0];
+            z = away[1];
+        } else {
+            return false;
+        }
+        if (run) Control.look(p, p.getEyePosition().add(x * 5, 0, z * 5));
+        Control.move(x, z, p.horizontalCollision && p.onGround(), run);
+        return true;
+    }
+
+    private static boolean covered(LocalPlayer p, List<Dodge.Shooter> shooters, double x, double z) {
+        Vec3 me = new Vec3(x, p.getEyeY() - 0.4, z);
+        for (Dodge.Shooter s : shooters) {
+            Vec3 eye = new Vec3(s.x(), p.getEyeY(), s.z());
+            if (p.level().clip(new ClipContext(eye, me, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() == HitResult.Type.MISS) return false;
+        }
+        return true;
+    }
+
+    /** Direction that brings the most distance to the nearest enemy, or null when none gains any. */
+    private static double[] flee(LocalPlayer p, Iterable<LivingEntity> enemies) {
+        double best = nearest(enemies, p.getX(), p.getZ()) + 0.5;
+        double[] out = null;
+        for (int i = 0; i < 16; i++) {
+            double x = Math.cos(Math.PI * i / 8), z = Math.sin(Math.PI * i / 8);
+            double tx = p.getX() + x * 2.5, tz = p.getZ() + z * 2.5, d = nearest(enemies, tx, tz);
+            if (d > best && Control.walkable(p, tx, tz)) {
+                best = d;
+                out = new double[] {x, z};
+            }
+        }
+        return out;
+    }
+
+    private static double nearest(Iterable<LivingEntity> enemies, double x, double z) {
+        double d = 99;
+        for (LivingEntity e : enemies) d = Math.min(d, Math.hypot(e.getX() - x, e.getZ() - z));
+        return d;
+    }
+
+    private static Vec3 threat(LocalPlayer p, Iterable<LivingEntity> enemies) {
+        Vec3 sum = Vec3.ZERO;
+        for (Entity e : enemies) {
+            Vec3 to = e.position().subtract(p.position()).horizontal();
+            sum = sum.add(to.normalize().scale(1 / Math.max(1, to.length())));
+        }
+        return sum;
+    }
+
+    private void shoot(LocalPlayer p, LivingEntity t, int slot) {
+        ItemStack s = p.getInventory().getItem(slot);
+        double speed = s.getItem() instanceof CrossbowItem ? 3.15 : 3;
+        double ticks = p.distanceTo(t) / speed;
+        // Arrows lose 0.05 per tick of vertical speed; the target keeps moving meanwhile.
+        Control.look(p, t.getEyePosition().add(t.getDeltaMovement().multiply(ticks, 0, ticks)).add(0, 0.025 * ticks * ticks, 0));
+        if (!Hands.using(this)) {
+            Hands.use(this, p, slot, 80);
+            return;
+        }
+        int needed = s.getItem() instanceof CrossbowItem ? CrossbowItem.getChargeDuration(s, p) + 1 : 21;
+        if (p.getTicksUsingItem() >= needed && p.hasLineOfSight(t)) Hands.release(this, p);
+    }
+}

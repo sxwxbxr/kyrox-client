@@ -13,7 +13,7 @@ $p = Start-Process cmd -ArgumentList "/c ..\gradlew.bat -p . --no-daemon --prior
 $p.PriorityClass = 'BelowNormal'
 $end = (Get-Date).AddMinutes($Minutes); $seen = $false
 while (-not $p.HasExited) {
-    $games = Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -cmatch [regex]::Escape("hausclient.selftest=$Parts") -and $_.CommandLine -cmatch 'launchwrapper' }
+    $games = Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -cmatch [regex]::Escape("kyrox.selftest=$Parts") -and $_.CommandLine -cmatch 'launchwrapper' }
     foreach ($g in $games) {
         $q = Get-Process -Id $g.ProcessId -ErrorAction SilentlyContinue
         if (-not $q) { continue }

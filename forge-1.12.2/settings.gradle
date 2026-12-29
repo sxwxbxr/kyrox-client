@@ -6,4 +6,4 @@ pluginManagement {
         mavenCentral()
     }
 }
-rootProject.name = 'hausclient-forge-1.12.2'
+rootProject.name = 'kyrox-client-forge-1.12.2'

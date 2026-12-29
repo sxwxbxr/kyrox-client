@@ -54,7 +54,7 @@ values = {'auth_player_name': 'Testspieler', 'version_name': '26.1.2', 'game_dir
           'assets_index_name': metas[0]['assetIndex']['id'], 'auth_uuid': '0' * 32, 'auth_access_token': '0', 'user_type': 'legacy', 'version_type': 'release'}
 program = metas[2]['minecraftArguments']
 args = ['-Xmx6G', '-XX:ActiveProcessorCount=8', *metas[0]['+jvmArgs'], f'-Dforgewrapper.librariesDir={libs}', f'-Dforgewrapper.installer={installer}',
-        f'-Dforgewrapper.minecraft={client}', f'-Dhausclient.selftest={parts}', '-cp', ';'.join(map(str, [*classpath, client])), metas[2]['mainClass']]
+        f'-Dforgewrapper.minecraft={client}', f'-Dkyrox.selftest={parts}', '-cp', ';'.join(map(str, [*classpath, client])), metas[2]['mainClass']]
 for a in program.split():
     args.append(str(values[a[2:-1]]) if a.startswith('${') else a)
 out = game / 'launch.args'

@@ -3,34 +3,34 @@ loaderVersion = "[47,)"
 license = "All rights reserved"
 
 [[mods]]
-modId = "hausclient"
+modId = "kyrox"
 version = "${version}"
-displayName = "Hausclient"
+displayName = "Kyrox Client"
 description = "Komfort-Client. Nur im Client nötig."
 displayTest = "IGNORE_ALL_VERSION"
 
-[[dependencies.hausclient]]
+[[dependencies.kyrox]]
 modId = "forge"
 mandatory = true
 versionRange = "[47,)"
 ordering = "NONE"
 side = "CLIENT"
 
-[[dependencies.hausclient]]
+[[dependencies.kyrox]]
 modId = "minecraft"
 mandatory = true
 versionRange = "[1.20.1]"
 ordering = "NONE"
 side = "CLIENT"
 
-[[dependencies.hausclient]]
+[[dependencies.kyrox]]
 modId = "curios"
 mandatory = false
 versionRange = "[5,)"
 ordering = "AFTER"
 side = "CLIENT"
 
-[[dependencies.hausclient]]
+[[dependencies.kyrox]]
 modId = "baritoe"
 mandatory = false
 versionRange = "[1,)"
