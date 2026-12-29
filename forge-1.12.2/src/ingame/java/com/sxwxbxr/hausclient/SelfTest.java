@@ -736,7 +736,7 @@ public final class SelfTest {
             turn("autofight", true);
             boolean won = until(() -> {
                 low[0] = Math.min(low[0], p().getHealth());
-                for (Entity e : MC().world.loadedEntityList) if (e instanceof net.minecraft.entity.monster.EntityCreeper && e.isEntityAlive() && e.ticksExisted < 200)
+                for (Entity e : MC().world.loadedEntityList) if (e instanceof net.minecraft.entity.monster.EntityCreeper && e.isEntityAlive() && (e.ticksExisted % 20 == 0 || ((net.minecraft.entity.monster.EntityCreeper) e).getCreeperFlashIntensity(1) > 0))
                     LOG.info("SELFTEST siege tick {} health {}, creeper {} flash {} sees {}, bunker {} closed {}, {}, hand {}", e.ticksExisted, p().getHealth(), String.format("%.1f", Targets.distance(p(), (EntityLivingBase) e)),
                             ((net.minecraft.entity.monster.EntityCreeper) e).getCreeperFlashIntensity(1), p().canEntityBeSeen(e), Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status(), p().getHeldItemMainhand());
                 return deaths > before || alive0("witch") + alive0("creeper") + alive0("skeleton") == 0;
