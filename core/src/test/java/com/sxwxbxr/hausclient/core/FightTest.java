@@ -18,7 +18,7 @@ class FightTest {
     }
 
     static Self self(double health, boolean canHeal, boolean cornered, boolean canBunker) {
-        return new Self(health, 20, 0.5, canHeal, cornered, canBunker);
+        return new Self(health, 20, 0.5, canHeal, cornered, canBunker, false);
     }
 
     @Test void vanillaFormulas() {
@@ -55,7 +55,7 @@ class FightTest {
     }
 
     static Outlook against(double health, double courage, Style before, Enemy... enemies) {
-        return Fight.decide(new Self(health, 20, courage, false, false, false), List.of(enemies), List.of(SWORD), after(before)).outlook();
+        return Fight.decide(new Self(health, 20, courage, false, false, false, false), List.of(enemies), List.of(SWORD), after(before)).outlook();
     }
 
     /** 20 health, no armour: three sword hits in 37.5 ticks. */
@@ -112,7 +112,7 @@ class FightTest {
     }
 
     @Test void healsEarlierWhenTight() {
-        Self s = new Self(12, 20, 0.5, true, false, false);
+        Self s = new Self(12, 20, 0.5, true, false, false, false);
         Enemy far = new Enemy(1, 20, Defence.NONE, 3.5, 20, 8, false, false, true, true);
         Enemy weak = new Enemy(1, 20, Defence.NONE, 1, 20, 8, false, false, true, true);
         assertEquals(Action.HEAL, Fight.decide(s, List.of(far), List.of(SWORD), Decision.NOTHING).action());
@@ -123,6 +123,14 @@ class FightTest {
         assertEquals(Action.BUNKER, Fight.decide(self(3, true, false, true), List.of(zombie(1, 3)), List.of(SWORD), Decision.NOTHING).action());
         assertNotEquals(Action.BUNKER, Fight.decide(self(3, true, false, true), List.of(zombie(1, 9)), List.of(SWORD), Decision.NOTHING).action());
         assertNotEquals(Action.BUNKER, Fight.decide(self(3, true, false, false), List.of(zombie(1, 3)), List.of(SWORD), Decision.NOTHING).action());
+    }
+
+    @Test void returnsOnlyRecovered() {
+        for (boolean recovers : new boolean[] {true, false}) {
+            Self s = new Self(10, 20, 0.5, false, false, false, recovers);
+            assertEquals(recovers ? Style.BAD : Style.TIGHT, Fight.decide(s, List.of(zombie(1, 3)), List.of(SWORD), after(Style.BAD)).outlook().style() == Style.BAD ? Style.BAD : Style.TIGHT);
+        }
+        assertNotEquals(Style.BAD, Fight.decide(new Self(16, 20, 0.5, false, false, false, true), List.of(zombie(1, 3)), List.of(SWORD), after(Style.BAD)).outlook().style());
     }
 
     @Test void unknownEnemiesCountMore() {

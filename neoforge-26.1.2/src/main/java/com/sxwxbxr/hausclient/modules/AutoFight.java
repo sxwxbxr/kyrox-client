@@ -140,7 +140,7 @@ public final class AutoFight extends Module {
         long close = enemies.stream().filter(e -> e.distance() < 3.5).count();
         boolean cornered = !enemies.isEmpty() && (away == null || close >= 3);
         var self = new Fight.Self(Weapons.health(p), p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
-                bunker.value && Modules.SHELTER.canBuild(p));
+                bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18);
         Decision d = Fight.decide(self, enemies, hotbar.weapons(), last);
         last = d;
         LivingEntity target = byId.get(d.target());

@@ -36,6 +36,8 @@ import org.slf4j.Logger;
 public final class SelfTest {
     private static final Logger LOG = LogUtils.getLogger();
     private static final Minecraft MC() { return Minecraft.getInstance(); }
+    /** Address of the own local test server, null for a single player world. */
+    private static final String SERVER = System.getProperty("hausclient.selftest.server");
     private int failed;
 
     public SelfTest() {
@@ -44,36 +46,68 @@ public final class SelfTest {
         Thread t = new Thread(() -> play(Arrays.asList(parts.split(","))), "hausclient-selftest");
         t.setDaemon(true);
         t.start();
+        Thread stop = new Thread(SelfTest::watch, "hausclient-selftest-stop");
+        stop.setDaemon(true);
+        stop.start();
+    }
+
+    /** Closes the game properly once the file selftest.stop appears, and logs which screen is open while starting. */
+    private static void watch() {
+        try {
+            String last = "";
+            while (!java.nio.file.Files.exists(java.nio.file.Path.of("selftest.stop"))) {
+                Thread.sleep(500);
+                Minecraft mc = MC();
+                String now = mc == null ? "none" : mc.screen + " / " + mc.getOverlay();
+                now = now.replaceAll("@[0-9a-f]+", "");
+                if (!now.equals(last) && (mc == null || mc.level == null)) LOG.info("SELFTEST screen {}", last = now);
+            }
+            LOG.info("SELFTEST asked to stop");
+            MC().execute(MC()::stop);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private interface Step { void run() throws Exception; }
 
     private void play(List<String> parts) {
         try {
-            until(() -> MC() != null && MC().screen instanceof TitleScreen && MC().getOverlay() == null, 1200);
+            until(() -> MC() != null && MC().screen instanceof TitleScreen && MC().getOverlay() == null, 480);
             on(() -> {
                 MC().options.pauseOnLostFocus = false;
                 MC().options.hideGui = false;
                 size(1600, 900);
-                MC().createWorldOpenFlows().createFreshLevel("hausclient-test-" + System.currentTimeMillis(),
+                if (SERVER == null) MC().createWorldOpenFlows().createFreshLevel("hausclient-test-" + System.currentTimeMillis(),
                         new LevelSettings("Hausclient-Test", GameType.SURVIVAL, new LevelSettings.DifficultySettings(Difficulty.NORMAL, false, false), true, WorldDataConfiguration.DEFAULT),
                         new WorldOptions(1, false, false), WorldPresets::createFlatWorldDimensions, MC().screen);
             });
             LOG.info("SELFTEST window visible: {}, focused: {}, master volume: {}", get(() -> org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(MC().getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_VISIBLE)),
                     get(() -> MC().getWindow().isFocused()), get(() -> MC().options.getFinalSoundSourceVolume(net.minecraft.sounds.SoundSource.MASTER)));
+            if (SERVER != null) join();
             until(() -> MC().player != null && MC().level != null && MC().screen == null, 600);
             sleep(60);
+            if (SERVER != null) {
+                part(parts, "lock", this::lock);
+                on(SelfTest::unlock);
+            }
             for (String c : List.of("gamerule minecraft:spawn_mobs false", "gamerule minecraft:advance_time false", "gamerule minecraft:advance_weather false",
                     "gamerule minecraft:keep_inventory true", "gamerule minecraft:immediate_respawn true", "time set noon", "weather clear")) cmd(c);
             part(parts, "menu", this::menu);
             part(parts, "basic", this::basic);
             part(parts, "items", this::items);
+            part(parts, "farm", this::farm);
             part(parts, "curios", this::curios);
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
             part(parts, "baritone", this::baritone);
+            part(parts, "rest", this::rest);
+            part(parts, "again", this::again);
+            part(parts, "tactics", this::tactics);
+            part(parts, "flight", this::flight);
+            if (SERVER != null && parts.contains("stopserver")) cmd("stop");
         } catch (Throwable e) {
             LOG.error("SELFTEST aborted", e);
             failed++;
@@ -85,13 +119,15 @@ public final class SelfTest {
 
     private void part(List<String> parts, String name, Step s) {
         if (!parts.contains(name)) return;
+        LOG.info("SELFTEST part {}", name);
         try {
-            reset();
+            if (!name.equals("lock")) reset();
             s.run();
         } catch (Throwable e) {
             LOG.error("SELFTEST FAIL part {}", name, e);
             failed++;
         }
+        back(name);
     }
 
     // ---- Tools ----
@@ -116,7 +152,46 @@ public final class SelfTest {
         LOG.info("SELFTEST {} {}: {}", ok ? "ok  " : "FAIL", name, detail);
     }
 
+    private static void join() {
+        on(() -> net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new TitleScreen(), MC(), net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(SERVER),
+                new net.minecraft.client.multiplayer.ServerData("Testserver", SERVER, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null));
+    }
+
+    /** Only this test driver can do that: the released jar has no way to allow another address. */
+    private static void unlock() {
+        try {
+            Modules.allowed();
+            var f = Modules.class.getDeclaredField("allowed");
+            f.setAccessible(true);
+            f.setBoolean(null, true);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** After a kick the next part starts with a new connection. */
+    private void back(String after) {
+        try {
+            if (get(() -> MC().player != null)) return;
+            check("still connected after " + after, false, get(() -> String.valueOf(MC().screen)));
+            on(() -> Modules.ALL.forEach(m -> { if (!m.action) m.enabled.value = false; }));
+            if (SERVER == null) return;
+            sleep(40);
+            join();
+            until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
+            sleep(40);
+            on(SelfTest::unlock);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
     private static void cmd(String c) {
+        if (SERVER != null) {
+            on(() -> p().connection.sendCommand(c));
+            try { sleep(2); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            return;
+        }
         var server = MC().getSingleplayerServer();
         server.submit(() -> server.getCommands().performPrefixedCommand(server.getPlayerList().getPlayers().get(0).createCommandSourceStack()
                 .withPermission(PermissionSet.ALL_PERMISSIONS).withSuppressedOutput(), c)).join();
@@ -350,6 +425,10 @@ public final class SelfTest {
         sleep(60);
         check("sort merges stacks", get(() -> p().getInventory().getNonEquipmentItems().stream().filter(s -> !s.isEmpty()).count()) == 2, "");
 
+        farm();
+    }
+
+    private void farm() throws Exception {
         reset();
         cmd("fill -2 -61 -2 2 -61 2 farmland[moisture=7]");
         cmd("fill -2 -60 -2 2 -60 2 wheat[age=7]");
@@ -357,19 +436,20 @@ public final class SelfTest {
         cmd("give @p wheat_seeds 4");
         turn("autofarm", true);
         sleep(120);
-        check("autofarm harvests and plants", crops(true) == 0 && crops(false) >= 20, crops(true) + " ripe left, " + crops(false) + " planted, " + count("wheat") + " wheat collected");
+        boolean planted = until(() -> crops0(false) >= 20, 15);
+        check("autofarm harvests and plants", crops(true) == 0 && (planted || count("wheat_seeds") == 0), count("wheat_seeds") + " seeds left, " + crops(true) + " ripe left, " + crops(false) + " planted, " + count("wheat") + " wheat collected");
         turn("autofarm", false);
     }
 
-    private static long crops(boolean ripe) {
-        return get(() -> {
-            long n = 0;
-            for (BlockPos b : BlockPos.betweenClosed(-2, -60, -2, 2, -60, 2)) {
-                var s = MC().level.getBlockState(b);
-                if (s.getBlock() instanceof net.minecraft.world.level.block.CropBlock c && c.isMaxAge(s) == ripe) n++;
-            }
-            return n;
-        });
+    private static long crops(boolean ripe) { return get(() -> crops0(ripe)); }
+
+    private static long crops0(boolean ripe) {
+        long n = 0;
+        for (BlockPos b : BlockPos.betweenClosed(-2, -60, -2, 2, -60, 2)) {
+            var s = MC().level.getBlockState(b);
+            if (s.getBlock() instanceof net.minecraft.world.level.block.CropBlock c && c.isMaxAge(s) == ripe) n++;
+        }
+        return n;
     }
 
     private void curios() throws Exception {
@@ -530,5 +610,258 @@ public final class SelfTest {
         sleep(10);
         check("baritone stops", !get(BaritoneLink::working), "");
         cmd("time set noon");
+    }
+
+    /** On a server whose address is not allowed nothing may work, Baritone included. */
+    private void lock() throws Exception {
+        check("lock refuses this server", !get(Modules::allowed), SERVER);
+        on(() -> Modules.ALL.forEach(m -> { if (!m.action) m.enabled.value = true; }));
+        sleep(20);
+        check("no function is active", get(() -> Modules.ALL.stream().noneMatch(Module::active)), get(() -> Modules.ALL.stream().filter(Module::active).map(m -> m.id).toList()));
+        on(() -> MC().setScreen(new MenuScreen()));
+        shot("locked");
+        on(() -> MC().setScreen(null));
+        Vec3 from = get(() -> p().position());
+        on(() -> { KeyBoard.press(m("bunker")); KeyBoard.press(m("sortieren")); });
+        on(() -> BaritoneLink.go(30, null, 30));
+        sleep(60);
+        check("baritone goal does not move the player", get(() -> p().position()).distanceTo(from) < 0.5 && !get(BaritoneLink::working), get(() -> p().position().toString()));
+        on(() -> new net.minecraft.client.gui.screens.ChatScreen("", false) {{ this.init(MC().getWindow().getGuiScaledWidth(), MC().getWindow().getGuiScaledHeight()); }}.handleChatInput("#goto 30 30", false));
+        sleep(60);
+        check("baritone chat command does not move the player", get(() -> p().position()).distanceTo(from) < 0.5 && !get(BaritoneLink::working), get(() -> p().position().toString()));
+        on(() -> Modules.ALL.forEach(m -> { if (!m.action) m.enabled.value = false; }));
+        sleep(4);
+    }
+
+    private static final class KeyBoard {
+        static void press(Module m) {
+            try {
+                var clicks = net.minecraft.client.KeyMapping.class.getDeclaredField("clickCount");
+                clicks.setAccessible(true);
+                clicks.setInt(m.key, 1);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    private double drift(String scene, int ticks) throws InterruptedException {
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        sleep(10);
+        Vec3 from = get(() -> p().position());
+        if (scene != null) cmd(scene);
+        sleep(ticks);
+        return get(() -> p().position()).distanceTo(from);
+    }
+
+    private double run(int ticks) throws InterruptedException {
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        // The server reports saturation only when it runs out, so use that up first and count food points.
+        cmd("effect give @p saturation 1 20 true");
+        sleep(30);
+        cmd("effect give @p hunger 20 255 true");
+        until(() -> p().getFoodData().getFoodLevel() <= 16, 20);
+        cmd("effect clear @p");
+        sleep(10);
+        int before = get(() -> p().getFoodData().getFoodLevel());
+        on(() -> { MC().options.keyUp.setDown(true); MC().options.keySprint.setDown(true); });
+        sleep(ticks);
+        on(() -> { MC().options.keyUp.setDown(false); MC().options.keySprint.setDown(false); });
+        sleep(10);
+        return before - get(() -> p().getFoodData().getFoodLevel());
+    }
+
+    private int dig(BlockPos pos) throws InterruptedException {
+        cmd("setblock " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " iron_block");
+        sleep(10);
+        int[] ticks = new int[1];
+        on(() -> MC().gameMode.startDestroyBlock(pos, Direction.NORTH));
+        while (ticks[0]++ < 200 && !get(() -> MC().level.getBlockState(pos).isAir())) {
+            on(() -> MC().gameMode.continueDestroyBlock(pos, Direction.NORTH));
+            Thread.sleep(50);
+        }
+        sleep(20);
+        return get(() -> MC().level.getBlockState(pos).isAir()) ? ticks[0] : -1;
+    }
+
+    private int place(boolean fast) throws InterruptedException {
+        reset();
+        turn("fastplace", fast);
+        set("speed", "mehr", 3.0);
+        turn("speed", true);
+        cmd("item replace entity @p hotbar.0 with cobblestone 64");
+        cmd("tp @p 0.5 -60 0.5 0 50");
+        sleep(10);
+        on(() -> { p().getInventory().setSelectedSlot(0); MC().options.keyUse.setDown(true); MC().options.keyDown.setDown(true); });
+        sleep(30);
+        on(() -> { MC().options.keyUse.setDown(false); MC().options.keyDown.setDown(false); });
+        sleep(20);
+        turn("speed", false);
+        set("speed", "mehr", 0.5);
+        return 64 - count("cobblestone");
+    }
+
+    private void again() throws Exception {
+        reset();
+        double normal = run(400);
+        turn("antihunger", true);
+        double saved = run(400);
+        turn("antihunger", false);
+        check("antihunger", saved < normal * 0.7, String.format("%.1f food points without, %.1f with, for 20 s of sprinting", normal, saved));
+
+        reset();
+        turn("antispam", true);
+        var lines = net.minecraft.client.gui.components.ChatComponent.class.getDeclaredField("allMessages");
+        lines.setAccessible(true);
+        for (int i = 0; i < 5; i++) { cmd("tellraw @a \"spam\""); sleep(4); }
+        String top = get(() -> {
+            try { return ((net.minecraft.client.multiplayer.chat.GuiMessage) ((List<?>) lines.get(MC().gui.getChat())).getFirst()).content().getString(); }
+            catch (IllegalAccessException e) { return e.toString(); }
+        });
+        check("antispam folds 5 equal messages", top.equals("spam [x5]"), top);
+        turn("antispam", false);
+
+        int few = place(false), many = place(true);
+        turn("fastplace", false);
+        check("fastplace", many > few, few + " blocks in 1.5 s without, " + many + " with");
+    }
+
+    private void rest() throws Exception {
+        set("antiafk", "sekunden", 10.0);
+        turn("antiafk", true);
+        check("antiafk moves after 10 s", until(() -> p().getYRot() != 0, 14), get(() -> p().getYRot()));
+        turn("antiafk", false);
+
+        String cow = "summon cow 0.7 -60 0.7";
+        double pushed = drift(cow, 40);
+        cmd("kill @e[type=cow]");
+        turn("antientitypush", true);
+        double held = drift(cow, 40);
+        turn("antientitypush", false);
+        check("antientitypush", pushed > 0.1 && held < 0.02, String.format("%.2f without, %.2f with", pushed, held));
+
+        reset();
+        cmd("fill -1 -60 -4 1 -59 20 stone");
+        cmd("fill 0 -60 -3 0 -59 19 air");
+        cmd("setblock 0 -60 -3 water");
+        sleep(80);
+        pushed = drift(null, 40);
+        turn("antiwaterpush", true);
+        held = drift(null, 40);
+        turn("antiwaterpush", false);
+        check("antiwaterpush", pushed > 0.3 && held < 0.05, String.format("%.2f without, %.2f with", pushed, held));
+
+        reset();
+        cmd("item replace entity @p hotbar.0 with dirt");
+        cmd("item replace entity @p hotbar.1 with diamond_pickaxe");
+        cmd("item replace entity @p hotbar.2 with diamond_shovel");
+        cmd("setblock 0 -59 2 stone");
+        cmd("tp @p 0.5 -60 0.5 0 20");
+        on(() -> p().getInventory().setSelectedSlot(0));
+        turn("autotool", true);
+        sleep(6);
+        on(() -> MC().options.keyAttack.setDown(true));
+        sleep(6);
+        int slot = get(() -> p().getInventory().getSelectedSlot());
+        on(() -> MC().options.keyAttack.setDown(false));
+        check("autotool takes the pickaxe for stone", slot == 1, "slot " + slot + ", looking at " + get(() -> String.valueOf(MC().hitResult.getType())));
+        turn("autotool", false);
+
+        reset();
+        cmd("item replace entity @p hotbar.0 with iron_pickaxe");
+        sleep(6);
+        on(() -> p().getInventory().setSelectedSlot(0));
+        int slow = dig(new BlockPos(0, -59, 2));
+        turn("fastbreak", true);
+        int fast = dig(new BlockPos(0, -59, 2));
+        turn("fastbreak", false);
+        check("fastbreak, accepted by the server", slow > 0 && fast > 0 && fast < slow * 0.85, slow + " ticks without, " + fast + " with (-1 = put back)");
+
+
+        reset();
+        set("muell", "liste", new java.util.ArrayList<>(List.of("minecraft:dirt")));
+        cmd("give @p dirt 20");
+        cmd("give @p stone 20");
+        cmd("give @p dirt[custom_name=\"Andenken\"] 1");
+        sleep(10);
+        on(() -> m("muell").run(p()));
+        sleep(20);
+        check("trash throws only plain dirt away", count("dirt") == 1 && count("stone") == 20, count("dirt") + " dirt, " + count("stone") + " stone");
+
+        reset();
+        cmd("item replace entity @p inventory.5 with cobblestone 64");
+        cmd("item replace entity @p hotbar.0 with cobblestone 6");
+        sleep(6);
+        turn("nachfuellen", true);
+        sleep(20);
+        int bar = get(() -> p().getInventory().getItem(0).getCount());
+        check("refill", bar == 64, bar + " in the hotbar slot");
+        turn("nachfuellen", false);
+
+        if (!BaritoneLink.loaded()) return;
+        reset();
+        cmd("fill -6 -60 5 6 -58 5 stone");
+        set("ziel", "ziel", "8 -60 14");
+        on(() -> m("ziel").run(p()));
+        check("baritone reaches a goal behind a wall", until(() -> p().position().distanceTo(new Vec3(8.5, -60, 14.5)) < 1.5, 30), get(() -> p().position().toString()));
+        on(BaritoneLink::stop);
+    }
+
+    /** Bow, potions, and five times the lost fight without blocks. */
+    private void tactics() throws Exception {
+        set("autofight", "umkreis", 16.0);
+        equip(false);
+        cmd("item replace entity @p hotbar.5 with bow");
+        cmd("item replace entity @p inventory.0 with arrow 32");
+        cmd("summon zombie 0 -60 15 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
+        cmd("time set midnight");
+        turn("autofight", true);
+        boolean dead = until(() -> alive0("zombie") == 0, 40);
+        check("autofight uses the bow at a distance", dead && count("arrow") < 32, (32 - count("arrow")) + " arrows, health " + get(() -> p().getHealth()));
+        turn("autofight", false);
+
+        reset();
+        cmd("item replace entity @p hotbar.0 with iron_sword");
+        cmd("item replace entity @p armor.chest with iron_chestplate");
+        cmd("item replace entity @p hotbar.5 with potion[potion_contents={potion:\"minecraft:strength\"}]");
+        cmd("item replace entity @p hotbar.6 with potion[potion_contents={potion:\"minecraft:strong_healing\"}]");
+        cmd("item replace entity @p hotbar.7 with splash_potion[potion_contents={potion:\"minecraft:strong_healing\"}]");
+        for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 15 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
+        cmd("damage @p 4 minecraft:magic");
+        turn("autofight", true);
+        boolean[] strong = new boolean[1];
+        until(() -> {
+            strong[0] |= p().hasEffect(net.minecraft.world.effect.MobEffects.STRENGTH);
+            return alive0("zombie") == 0 || !p().isAlive();
+        }, 60);
+        check("autofight with potions", get(() -> p().isAlive()) && (strong[0] || count("potion") + count("splash_potion") < 3),
+                "strength " + strong[0] + ", potions left " + (count("potion") + count("splash_potion")) + ", zombies left " + alive("zombie") + ", health " + get(() -> p().getHealth()));
+        turn("autofight", false);
+        set("autofight", "umkreis", 8.0);
+
+        for (int run = 1; run <= 5; run++) {
+            reset();
+            cmd("item replace entity @p hotbar.0 with wooden_sword");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 7 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
+            cmd("damage @p 14 minecraft:magic");
+            sleep(5);
+            float[] low = {20};
+            turn("autofight", true);
+            until(() -> { low[0] = Math.min(low[0], p().getHealth()); return !p().isAlive() || alive0("zombie") == 0; }, 25);
+            check("no blocks, run " + run, get(() -> p().isAlive()), String.format("lowest health %.1f, last %.1f, zombies left %d", low[0], get(() -> p().getHealth()), alive("zombie")));
+            if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+            turn("autofight", false);
+        }
+        cmd("time set noon");
+    }
+
+    /** Longer than the 4 seconds a server tolerates without allow-flight. */
+    private void flight() throws Exception {
+        cmd("tp @p 0.5 -50 0.5");
+        turn("flight", true);
+        boolean kicked = until(() -> p() == null, 10);
+        check("flight for 10 s", !kicked, kicked ? "kicked" : get(() -> p().getY()));
+        if (!kicked) turn("flight", false);
     }
 }

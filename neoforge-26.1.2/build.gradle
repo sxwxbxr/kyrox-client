@@ -26,7 +26,17 @@ neoForge {
             gameDirectory = file('../run/selftest')
             jvmArguments = ['-Xmx3G', '-XX:ActiveProcessorCount=6']
             environment 'ALSOFT_DRIVERS', 'null'
+            programArguments.addAll('--username', 'Testspieler')
+            if (providers.gradleProperty('server').present) systemProperty 'hausclient.selftest.server', providers.gradleProperty('server').get()
             systemProperty 'hausclient.selftest', providers.gradleProperty('parts').getOrElse('menu,basic,items,auras,bunker,fight,baritone')
+        }
+        // Plain dedicated server for the tests, without this mod and without Baritone.
+        testserver {
+            server()
+            loadedMods = []
+            gameDirectory = file('../run/server')
+            jvmArguments = ['-Xmx2G', '-XX:ActiveProcessorCount=4']
+            programArgument '--nogui'
         }
     }
 }

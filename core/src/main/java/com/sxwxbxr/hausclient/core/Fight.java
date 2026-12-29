@@ -27,11 +27,16 @@ public final class Fight {
         }
     }
 
-    /** @param health including absorption @param courage 0 careful to 1 brave, the one slider of the menu */
-    public record Self(double health, double maxHealth, double courage, boolean canHeal, boolean cornered, boolean canBunker) {
+    /** @param health including absorption @param courage 0 careful to 1 brave, the one slider of the menu @param recovers health comes back by itself or by an item */
+    public record Self(double health, double maxHealth, double courage, boolean canHeal, boolean cornered, boolean canBunker, boolean recovers) {
         /** Below this health the fight counts as lost, whatever the numbers say. */
         double lowHealth() {
             return maxHealth * (0.45 - 0.3 * courage);
+        }
+
+        /** Health at which a lost fight is taken up again; two hits above the limit would only repeat it. */
+        double returnHealth() {
+            return recovers ? Math.max(lowHealth() * 1.4, maxHealth * 0.75) : lowHealth() * 1.4;
         }
     }
 
@@ -111,7 +116,7 @@ public final class Fight {
         double bold = BOLD_FROM * (previous == Style.BOLD ? 1 / HYSTERESIS : previous == null ? 1 : HYSTERESIS);
         double tight = TIGHT_FROM * (previous == Style.BAD ? HYSTERESIS : previous == null ? 1 : 1 / HYSTERESIS);
         Style style = seen >= bold ? Style.BOLD : seen >= tight ? Style.TIGHT : Style.BAD;
-        if (self.health <= self.lowHealth() * (previous == Style.BAD ? 1.4 : 1)) style = Style.BAD;
+        if (self.health <= (previous == Style.BAD ? self.returnHealth() : self.lowHealth())) style = Style.BAD;
         return new Outlook(kill, die, margin, style == Style.BAD ? 0 : aggression, style, estimated);
     }
 
@@ -131,7 +136,7 @@ public final class Fight {
         if (self.canBunker && nearest <= MELEE_FROM && self.health <= self.lowHealth() * 0.6)
             return new Decision(Action.BUNKER, -1, -1, o, "Leben sehr niedrig, einmauern");
         if (o.style == Style.BAD) {
-            String why = self.health <= self.lowHealth() * 1.4 ? "Leben niedrig" : "Kampf zu teuer";
+            String why = self.health <= self.returnHealth() ? "Leben niedrig" : "Kampf zu teuer";
             if (self.cornered && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + ", eingekesselt");
             if (self.canHeal && self.health < self.maxHealth * 0.8 && (nearest > 4 || self.cornered))
                 return new Decision(Action.HEAL, -1, -1, o, why + ", heile");
