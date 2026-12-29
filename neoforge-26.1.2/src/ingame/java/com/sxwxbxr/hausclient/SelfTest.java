@@ -88,7 +88,7 @@ public final class SelfTest {
             });
             LOG.info("SELFTEST window visible: {}, focused: {}, master volume: {}", get(() -> org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(MC().getWindow().handle(), org.lwjgl.glfw.GLFW.GLFW_VISIBLE)),
                     get(() -> MC().getWindow().isFocused()), get(() -> MC().options.getFinalSoundSourceVolume(net.minecraft.sounds.SoundSource.MASTER)));
-            if (SERVER != null) join();
+            if (SERVER != null) rejoin();
             until(() -> MC().player != null && MC().level != null && MC().screen == null, 600);
             sleep(60);
             for (String c : List.of("gamerule minecraft:spawn_mobs false", "gamerule minecraft:advance_time false", "gamerule minecraft:advance_weather false",
