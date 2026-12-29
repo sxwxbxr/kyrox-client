@@ -74,14 +74,13 @@ public final class SelfTest {
         // The window is never active, and without focus held keys would not dig. Only the flag, the mouse is not grabbed.
         if (MC().currentScreen == null) MC().inGameHasFocus = true;
         watchHealth();
-        if (p().getHealth() <= 0 && !dead) {
-            deaths++;
-            dead = true;
-        }
-        if (dead) {
+        boolean down = p().getHealth() <= 0;
+        // The health stays at 0 until the server answers, one death is counted once.
+        if (down && !dead) deaths++;
+        dead = down;
+        if (down) {
             p().respawnPlayer();
             MC().displayGuiScreen(null);
-            dead = false;
         }
     }
 
@@ -123,7 +122,7 @@ public final class SelfTest {
             until(() -> MC().player != null && MC().world != null && MC().currentScreen == null, 600);
             sleep(60);
             for (String c : Arrays.asList("difficulty normal", "gamerule doMobSpawning false", "gamerule doDaylightCycle false",
-                    "gamerule doWeatherCycle false", "gamerule keepInventory true", "time set noon", "weather clear")) cmd(c);
+                    "gamerule doWeatherCycle false", "gamerule keepInventory true", "time set 6000", "weather clear")) cmd(c);
             // RLCraft locks good gear behind levels.
             if (net.minecraftforge.fml.common.Loader.isModLoaded("reskillable")) for (String skill : Arrays.asList("mining", "gathering", "attack", "defense", "building", "farming", "agility", "magic"))
                 cmd("reskillable setskilllevel @p reskillable." + skill + " 32");
@@ -143,6 +142,7 @@ public final class SelfTest {
             part(parts, "tactics", this::tactics);
             part(parts, "group", this::group);
             part(parts, "walls", this::walls);
+            part(parts, "through", this::through);
             part(parts, "bridge", this::bridge);
             part(parts, "siege", this::siege);
             part(parts, "flight", this::flight);
@@ -540,7 +540,7 @@ public final class SelfTest {
             slot("hotbar.0", "wooden_sword");
             slot("hotbar.2", "cooked_beef 16");
             if (blocks) slot("hotbar.3", "cobblestone 64");
-            cmd("time set midnight");
+            cmd("time set 18000");
             for (int i = 0; i < 4; i++) summon("zombie", (i * 2 - 3) + " 4 7", "iron_helmet", "");
             hurt(player -> DamageSource.MAGIC, 12);
             sleep(5);
@@ -555,7 +555,7 @@ public final class SelfTest {
                     "health " + health() + ", zombies left " + alive("zombie") + ", status " + get(() -> Modules.AUTO_FIGHT.status()));
             turn("autofight", false);
             on(Modules.SHELTER::reset);
-            cmd("time set noon");
+            cmd("time set 6000");
         }
     }
 
@@ -703,7 +703,8 @@ public final class SelfTest {
             reset();
             equip(false);
             if (hill) cmd("fill -3 4 1 3 6 3 stone");
-            hurt(player -> DamageSource.MAGIC, 14);
+            // First Aid puts magic damage on a random body part and 14 on the head kills. A fall only takes feet and legs.
+            hurt(player -> DamageSource.FALL, 14);
             cmd("effect @p hunger 1 1 true");
             sleep(10);
             int before = count("cobblestone");
@@ -745,7 +746,7 @@ public final class SelfTest {
                 if (mob.equals("zombie") || mob.equals("skeleton")) summon(mob, at, "iron_helmet", mob.equals("skeleton") ? BOW : "");
                 else cmd("summon " + mob + " " + at + " {PersistenceRequired:1b}");
             }
-            cmd("time set midnight");
+            cmd("time set 18000");
             sleep(5);
             long start = System.currentTimeMillis();
             turn("autofight", true);
@@ -762,7 +763,7 @@ public final class SelfTest {
             check("fight " + scene.getKey(), over && deaths == before, String.format("%.1f s, health %.1f, golden apples left %d, status %s",
                     (System.currentTimeMillis() - start) / 1000.0, health(), count("golden_apple"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);
-            cmd("time set noon");
+            cmd("time set 6000");
         }
     }
 
@@ -774,27 +775,38 @@ public final class SelfTest {
         turn("autofight", true);
         on(() -> m("abbauen").run(p()));
         check("baritone starts mining", until(() -> count0(net.minecraft.init.Items.DIAMOND) >= 2, 40), count("diamond") + " diamonds");
-        cmd("time set midnight");
+        cmd("time set 18000");
         cmd("execute @p ~ ~ ~ summon zombie ~4 ~ ~5 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + "}");
         cmd("execute @p ~ ~ ~ summon skeleton ~-5 ~ ~8 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + BOW + "}");
         boolean[] paused = new boolean[1];
+        int[] polls = new int[1];
         boolean won = until(() -> {
             paused[0] |= Modules.AUTO_FIGHT.defending();
+            if (polls[0]++ % 100 == 0) LOG.info("SELFTEST baritone fight: defending {}, {}, job {}, diamonds {}, at {}, attackers {}", Modules.AUTO_FIGHT.defending(),
+                    Modules.AUTO_FIGHT.status(), BaritoneLink.working(), count0(net.minecraft.init.Items.DIAMOND), p().getPosition(), attackers());
             return alive0("zombie") + alive0("skeleton") == 0;
         }, 60);
         int during = count("diamond");
-        check("baritone pauses and the attackers die", won && paused[0], "health " + health() + ", " + during + " diamonds so far");
+        check("baritone pauses and the attackers die", won && paused[0], "won " + won + ", paused " + paused[0] + ", health " + health() + ", " + during + " diamonds so far");
         check("baritone goes on afterwards", until(() -> count0(net.minecraft.init.Items.DIAMOND) >= during + 2, 40), count("diamond") + " diamonds");
         turn("autofight", false);
         on(BaritoneLink::stop);
         sleep(10);
         check("baritone stops", !get(BaritoneLink::working), "");
-        cmd("time set noon");
+        cmd("time set 6000");
+    }
+
+    /** Only on the client thread. */
+    private static String attackers() {
+        return MC().world.loadedEntityList.stream().filter(e -> e instanceof EntityLivingBase && (type(e).equals("zombie") || type(e).equals("skeleton")))
+                .map(e -> String.format("%s %.1f away, health %.1f of %.1f, seen %s, at %s", type(e), Targets.distance(p(), e), ((EntityLivingBase) e).getHealth(),
+                        ((EntityLivingBase) e).getMaxHealth(), p().canEntityBeSeen(e), e.getPosition()))
+                .collect(java.util.stream.Collectors.toList()).toString();
     }
 
     private void walls() throws Exception {
         equip(true);
-        cmd("time set midnight");
+        cmd("time set 18000");
         cmd("fill 3 3 -2 7 7 2 stone 0 hollow");
         cmd("summon zombie 5 4 0 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + "}");
         for (int i = 0; i < 8; i++) cmd("setblock 0 4 " + (5 + 2 * i) + " diamond_ore");
@@ -814,7 +826,30 @@ public final class SelfTest {
         cmd("fill 3 4 0 3 5 0 air");
         check("zombie is fought once the wall is open", until(() -> alive0("zombie") == 0, 20), get(() -> Modules.AUTO_FIGHT.status() + ", me " + p().getPositionVector()));
         turn("autofight", false);
-        cmd("time set noon");
+        cmd("time set 6000");
+    }
+
+    /** Out of sight still counts whoever harms through the wall: a lit creeper close by, a witch whose potion has just hit. */
+    private void through() throws Exception {
+        equip(true);
+        cmd("time set 18000");
+        cmd("gamerule mobGriefing false");
+        for (String mob : Arrays.asList("creeper", "witch")) {
+            cmd("fill 3 3 -2 7 7 2 stone 0 hollow");
+            cmd("summon " + mob + " 4.5 4 0.5 {PersistenceRequired:1b,NoAI:1b" + (mob.equals("creeper") ? ",Fuse:80s" : "") + "}");
+            turn("autofight", true);
+            sleep(30);
+            boolean before = get(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner"));
+            if (mob.equals("creeper")) cmd("entitydata @e[type=creeper] {ignited:1b}");
+            else cmd("effect @p minecraft:instant_damage 1 0");
+            boolean seen = until(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner") || Modules.SHELTER.running(), 3);
+            check(mob + " behind a wall counts once it can harm", !before && seen, "before " + before + ", then " + seen + ", " + get(() -> Modules.AUTO_FIGHT.status()));
+            turn("autofight", false);
+            on(() -> Modules.SHELTER.reset());
+            cmd("kill @e[type=" + mob + "]");
+            sleep(20);
+        }
+        cmd("time set 6000");
     }
 
     /** A gorge six blocks wide between stone and the only diamond, without a way around it. */
@@ -851,7 +886,7 @@ public final class SelfTest {
 
     /** A witch, a creeper and a skeleton around somebody who is hurt already. */
     private void siege() throws Exception {
-        cmd("time set midnight");
+        cmd("time set 18000");
         for (int run = 1; run <= 5; run++) {
             reset();
             equip(true);
@@ -875,7 +910,7 @@ public final class SelfTest {
                     deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);
         }
-        cmd("time set noon");
+        cmd("time set 6000");
     }
 
     private static int count0(Item item) {
@@ -1202,7 +1237,7 @@ public final class SelfTest {
         slot("hotbar.5", "bow");
         slot("inventory.0", "arrow 32");
         summon("zombie", "0 4 15", "iron_helmet", "");
-        cmd("time set midnight");
+        cmd("time set 18000");
         turn("autofight", true);
         boolean gone = until(() -> alive0("zombie") == 0, 40);
         check("autofight uses the bow at a distance", gone && count("arrow") < 32, (32 - count("arrow")) + " arrows, health " + health());
@@ -1227,12 +1262,12 @@ public final class SelfTest {
                 "strength " + strong[0] + ", potions left " + (count("potion") + count("splash_potion")) + ", zombies left " + alive("zombie") + ", health " + health());
         turn("autofight", false);
         set("autofight", "umkreis", 8.0);
-        cmd("time set noon");
+        cmd("time set 6000");
     }
 
     /** Three zombies: a sword and a chest plate have to win, nearly dead without blocks only shows how it ends. */
     private void group() throws Exception {
-        cmd("time set midnight");
+        cmd("time set 18000");
         for (int run = 1; run <= 7; run++) {
             boolean weak = run > 4;
             reset();
@@ -1251,7 +1286,7 @@ public final class SelfTest {
                     String.format("%.0f s, lowest health %.1f, zombies left %d", (System.currentTimeMillis() - start) / 1000.0, low[0], alive("zombie")));
             turn("autofight", false);
         }
-        cmd("time set noon");
+        cmd("time set 6000");
     }
 
     /** Longer than the 4 seconds a server tolerates without allow-flight. */
