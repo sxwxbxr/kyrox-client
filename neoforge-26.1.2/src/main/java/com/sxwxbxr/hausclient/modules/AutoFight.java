@@ -2,12 +2,14 @@ package com.sxwxbxr.hausclient.modules;
 
 import com.sxwxbxr.hausclient.BaritoneLink;
 import com.sxwxbxr.hausclient.Control;
+import com.sxwxbxr.hausclient.CuriosLink;
 import com.sxwxbxr.hausclient.Hands;
 import com.sxwxbxr.hausclient.Module;
 import com.sxwxbxr.hausclient.Modules;
 import com.sxwxbxr.hausclient.Targets;
 import com.sxwxbxr.hausclient.Use;
 import com.sxwxbxr.hausclient.Weapons;
+import com.sxwxbxr.hausclient.core.Courage;
 import com.sxwxbxr.hausclient.core.Damage;
 import com.sxwxbxr.hausclient.core.DamageMemory;
 import com.sxwxbxr.hausclient.core.Dodge;
@@ -18,6 +20,7 @@ import com.sxwxbxr.hausclient.core.Fight.Enemy;
 import com.sxwxbxr.hausclient.core.Fight.Style;
 import com.sxwxbxr.hausclient.core.Guard;
 import com.sxwxbxr.hausclient.core.Kind;
+import com.sxwxbxr.hausclient.core.Reach;
 import com.sxwxbxr.hausclient.core.Setting;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -25,6 +28,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -35,6 +39,7 @@ import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.world.entity.monster.Witch;
 import net.minecraft.world.entity.projectile.Projectile;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.CrossbowItem;
@@ -50,7 +55,10 @@ public final class AutoFight extends Module {
     private static final Path MEMORY = FMLPaths.CONFIGDIR.get().resolve("hausclient-schaden.properties");
     private static final double SHOOTER_RANGE = 32;
     private static final double RUN = 0.28;
+    /** Potion of harming, which ignores armour. */
+    private static final double HARMING = 6;
 
+    private final Setting.Bool auto = bool("mutauto", "Mut automatisch", true);
     private final Setting.Num courage = num("mut", "Vorsichtig (0) bis mutig (1)", 0.5, 0, 1, 0.05);
     private final Setting.Num radius = num("umkreis", "Eingreifen im Umkreis", 8, 3, 16, 1);
     private final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
@@ -67,13 +75,17 @@ public final class AutoFight extends Module {
     private Decision last = Decision.NOTHING;
     private LivingEntity shown;
     private boolean defending, dirty;
-    private long now;
-    private double lastHealth, worstHit;
+    private long now, attackedUntil, waysUntil;
+    private int attacker;
+    private Set<Reach.Cell> ways = Set.of();
+    private Courage estimate = new Courage();
+    private double lastHealth, lost, worstHit;
     private int side = 1, sideUntil, fled;
 
     public AutoFight() {
         super(Category.KAMPF, "autofight", "AutoFight");
         memory.values.putAll(Modules.read(MEMORY));
+        courage.locked = () -> auto.value;
     }
 
     /** The job of Baritone has to wait. */
@@ -86,7 +98,7 @@ public final class AutoFight extends Module {
         return active() && show.value && shown != null && shown.isAlive() ? shown : null;
     }
 
-    /** Largest hit that can land right now: melee in reach, a creeper about to blow up, or a shooter that aims. */
+    /** The two largest hits that can land right now, since two enemies may strike before the world is left. */
     public double worstHit() {
         return active() ? worstHit : 0;
     }
@@ -109,6 +121,8 @@ public final class AutoFight extends Module {
 
     @Override protected void onEnable(LocalPlayer p) {
         lastHealth = Weapons.health(p);
+        estimate = new Courage();
+        waysUntil = attackedUntil = 0;
         guard.reset();
         last = Decision.NOTHING;
     }
@@ -131,6 +145,22 @@ public final class AutoFight extends Module {
         worstHit = 0;
         learn(p);
         if (now % 1200 == 0) save();
+        Map<Integer, LivingEntity> byId = new HashMap<>();
+        List<Dodge.Shooter> shooters = new ArrayList<>();
+        List<Enemy> enemies = enemies(p, byId, shooters);
+        // Also while the shelter runs: it is open at first and when it is taken down.
+        double second = 0;
+        for (Enemy e : enemies) {
+            double hit = landing(p, byId.get(e.id()), e);
+            second = Math.max(second, Math.min(hit, worstHit));
+            worstHit = Math.max(worstHit, hit);
+        }
+        worstHit += second;
+        if (auto.value) {
+            boolean totem = Items.AutoTotem.totem(p.getOffhandItem()) || CuriosLink.wears(p, Items.AutoTotem::totem);
+            courage.value = estimate.tick(new Courage.Kit(totem, Use.heals(p), shield.value && Hands.isShield(p.getOffhandItem()), bunker.value && Modules.SHELTER.canBuild(p)),
+                    lost, p.getMaxHealth(), Modules.byId("afkmining").active() ? Courage.UNATTENDED : 1);
+        }
         if (!p.isAlive() || p.isCreative() || p.isSpectator() || Modules.SHELTER.running()) {
             defending = false;
             shown = null;
@@ -138,14 +168,6 @@ public final class AutoFight extends Module {
             return;
         }
         List<Dodge.Arrow> arrows = arrows(p);
-        Map<Integer, LivingEntity> byId = new HashMap<>();
-        List<Dodge.Shooter> shooters = new ArrayList<>();
-        List<Enemy> enemies = enemies(p, byId, shooters);
-
-        for (Enemy e : enemies)
-            if (e.ranged() || e.exploding() && e.distance() < 5 || e.distance() < 4 && !(byId.get(e.id()) instanceof Creeper))
-                worstHit = Math.max(worstHit, e.hit() * (e.known() ? 1 : 1.5));
-
         Weapons.Hotbar hotbar = Weapons.hotbar(p);
         double[] away = flee(p, byId.values());
         long close = enemies.stream().filter(e -> e.distance() < 3.5).count();
@@ -187,13 +209,32 @@ public final class AutoFight extends Module {
 
     // ---- What is going on ----
 
+    /** What this enemy can take within the next moment, 0 when it cannot hit right now. */
+    private double landing(LocalPlayer p, LivingEntity by, Enemy e) {
+        if (by instanceof Creeper c)
+            return c.getSwelling(1) < 0.6 || !p.hasLineOfSight(c) ? 0
+                    : Damage.taken(Damage.scaled(Damage.explosion(c.isPowered() ? 6 : 3, p.position().distanceTo(c.position())), p.level().getDifficulty().getId()), Weapons.defence(p));
+        return e.ranged() || e.distance() < 4 && p.hasLineOfSight(by) ? e.hit() * (e.known() ? 1 : 1.5) : 0;
+    }
+
+    /** Behind walls and in other caves nobody counts, unless a short way leads here. Searched only when somebody unseen is near. */
+    private boolean hasWay(LocalPlayer p, LivingEntity e) {
+        if (now >= waysUntil) {
+            ways = Targets.ways(p, radius.asInt());
+            waysUntil = now + 10;
+        }
+        return Targets.hasWay(ways, e);
+    }
+
     private List<Enemy> enemies(LocalPlayer p, Map<Integer, LivingEntity> byId, List<Dodge.Shooter> shooters) {
         List<Enemy> out = new ArrayList<>();
         Damage.Defence mine = Weapons.defence(p);
         for (LivingEntity e : Targets.near(p, SHOOTER_RANGE, players.value, animals.value, false)) {
             double distance = Targets.distance(p, e);
             boolean sees = p.hasLineOfSight(e), aims = sees && aims(p, e);
-            if (!aims && (distance > radius.value || !sees && distance > 3)) continue;
+            boolean exploding = e instanceof Creeper c && (c.getSwellDir() > 0 || c.isIgnited());
+            boolean harms = e.getId() == attacker && now < attackedUntil || exploding && distance < 5;
+            if (!aims && !harms && (distance > radius.value || !sees && !hasWay(p, e))) continue;
             if (guard.ignored(e.getId(), now, canHit(p, e))) continue;
             if (aims) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
             byId.put(e.getId(), e);
@@ -202,9 +243,8 @@ public final class AutoFight extends Module {
             double hit = memory.get(type);
             // Mods and Apotheosis bosses change damage without telling the client: known is only what has really hit or is plain vanilla.
             boolean known = hit >= 0 || type.startsWith("minecraft:") && !e.hasGlowingTag();
-            if (hit < 0) hit = Damage.taken(e instanceof net.minecraft.world.entity.player.Player ? raw(e, aims) : Damage.scaled(raw(e, aims), p.level().getDifficulty().getId()), mine);
-            boolean exploding = e instanceof Creeper c && (c.getSwellDir() > 0 || c.isIgnited());
-            boolean reachable = distance <= p.entityInteractionRange() || sees && Math.abs(e.getY() - p.getY()) <= 2.5;
+            if (hit < 0) hit = e instanceof Witch ? HARMING : Damage.taken(e instanceof net.minecraft.world.entity.player.Player ? raw(e, aims) : Damage.scaled(raw(e, aims), p.level().getDifficulty().getId()), mine);
+            boolean reachable = sees && (distance <= p.entityInteractionRange() || Math.abs(e.getY() - p.getY()) <= 2.5);
             out.add(new Enemy(e.getId(), Weapons.health(e), Weapons.defence(e), hit, e instanceof Creeper ? 60 : aims ? 40 : 20, distance, aims, exploding, reachable, known));
         }
         return out;
@@ -220,6 +260,8 @@ public final class AutoFight extends Module {
 
     private static boolean aims(LocalPlayer p, LivingEntity e) {
         boolean shoots = e instanceof RangedAttackMob || e.getMainHandItem().getItem() instanceof ProjectileWeaponItem;
+        // A witch shows nothing before she throws.
+        if (e instanceof Witch) return Targets.distance(p, e) < 12;
         if (!shoots || !(e.isUsingItem() || e instanceof Mob m && m.isAggressive())) return false;
         Vec3 way = p.getEyePosition().subtract(e.getEyePosition()).normalize();
         return Vec3.directionFromRotation(e.getXRot(), e.getYHeadRot()).dot(way) > 0.9;
@@ -240,10 +282,13 @@ public final class AutoFight extends Module {
 
     private void learn(LocalPlayer p) {
         double health = Weapons.health(p);
+        lost = Math.max(0, lastHealth - health);
         var source = p.getLastDamageSource();
         if (health < lastHealth && p.hurtTime > 0 && source != null && source.getEntity() instanceof LivingEntity by && by != p) {
             memory.learn(BuiltInRegistries.ENTITY_TYPE.getKey(by.getType()).toString(), lastHealth - health);
             dirty = true;
+            attacker = by.getId();
+            attackedUntil = now + 100;
         }
         lastHealth = health;
     }

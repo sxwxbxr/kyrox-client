@@ -95,6 +95,16 @@ public final class Use {
         });
     }
 
+    /** Healing potions and golden apples in the inventory. */
+    public static int heals(LocalPlayer p) {
+        int n = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (harmless(s) && (has(s, MobEffects.INSTANT_HEALTH) || has(s, MobEffects.REGENERATION))) n += s.getCount();
+        }
+        return n;
+    }
+
     /** Strength, speed or fire resistance that is not running yet. */
     public static int preparation(LocalPlayer p) {
         return find(p, s -> {

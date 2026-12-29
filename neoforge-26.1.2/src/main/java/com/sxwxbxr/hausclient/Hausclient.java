@@ -17,7 +17,7 @@ import org.slf4j.Logger;
 @Mod(value = "hausclient", dist = Dist.CLIENT)
 public final class Hausclient {
     public static final Logger LOG = LogUtils.getLogger();
-    private static final KeyMapping MENU = new KeyMapping("key.hausclient.menu", GLFW.GLFW_KEY_INSERT, Modules.KEYS);
+    static final KeyMapping MENU = new KeyMapping("key.hausclient.menu", GLFW.GLFW_KEY_INSERT, Modules.KEYS);
 
     public Hausclient(IEventBus modBus) {
         Modules.load();

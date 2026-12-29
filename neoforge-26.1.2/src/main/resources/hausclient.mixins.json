@@ -1,6 +1,7 @@
 {
-  "required": true,
+  "required": false,
   "package": "com.sxwxbxr.hausclient.mixin",
+  "plugin": "com.sxwxbxr.hausclient.MixinCheck",
   "compatibilityLevel": "JAVA_25",
   "client": [
     "CactusMixin",
@@ -13,5 +14,5 @@
     "PacketListenerMixin",
     "PlayerMixin"
   ],
-  "injectors": {"defaultRequire": 1}
+  "injectors": {"defaultRequire": 0}
 }

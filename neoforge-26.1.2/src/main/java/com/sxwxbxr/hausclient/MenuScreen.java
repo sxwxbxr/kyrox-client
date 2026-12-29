@@ -182,6 +182,7 @@ final class MenuScreen extends Screen {
         String state = m.action ? "AKTION" : m.enabled.value ? "AN" : "AUS";
         ui.text(Type.BUTTON, state, x + pad, y, 0, head, 0, !m.action && m.enabled.value ? area.text : Ui.FAINT);
         String key = m == waitingForKey ? "TASTE DRÜCKEN" : m.key.isUnbound() ? "KEINE TASTE" : m.key.getTranslatedKeyMessage().getString().toUpperCase(Locale.GERMAN);
+        if (m != waitingForKey && shared(m.key) != null) key += " (DOPPELT)";
         int kw = ui.width(Type.LABEL, key);
         float kh = hover(ui, "key." + m.id, x + w - pad - kw - ui.px(8), y, kw + ui.px(16), head, () -> waitingForKey = m);
         ui.text(Type.LABEL, key, x + w - pad - kw, y, 0, head, 0, m == waitingForKey ? area.text : Ui.mix(Ui.MUTED, Ui.STRONG, kh));
@@ -189,7 +190,7 @@ final class MenuScreen extends Screen {
         int baseline = y + head + pad + ui.px(17);
         name(ui, Type.NAME, m, x + pad, baseline);
         if (m.action) button(ui, "run." + m.id, "START", x + w - pad - ui.px(74), y + head + ui.px(12), ui.px(74), ui.px(28), true, () -> run(m));
-        else toggle(ui, "on." + m.id, x + w - pad - ui.px(36), y + head + pad - ui.px(1), m.enabled.value, true, area, () -> m.enabled.value = !m.enabled.value);
+        else toggle(ui, "on." + m.id, x + w - pad - ui.px(36), y + head + pad - ui.px(1), m.enabled.value, m.broken == null, area, () -> m.enabled.value = !m.enabled.value);
         String info = m == Modules.AUTO_FIGHT && m.active() ? Modules.AUTO_FIGHT.status() : info(m);
         ui.paragraph(Type.BODY, info, x + pad, baseline + ui.px(27), w - 2 * pad, 2, ui.px(18), Ui.MUTED);
     }
@@ -210,7 +211,14 @@ final class MenuScreen extends Screen {
     }
 
     private static String info(Module m) {
-        return I18n.get("hausclient.info." + m.id);
+        return m.broken != null ? m.broken : I18n.get("hausclient.info." + m.id);
+    }
+
+    /** Name of another function on the same key, or null. */
+    private String shared(KeyMapping key) {
+        for (KeyMapping k : minecraft.options.keyMappings)
+            if (k != key && !key.isUnbound() && k.same(key)) return I18n.get(k.getName());
+        return null;
     }
 
     private void statusBar(Ui ui, int y, int h) {
@@ -220,6 +228,8 @@ final class MenuScreen extends Screen {
         var local = minecraft.getSingleplayerServer();
         if (local != null) where = "EINZELSPIELER · " + local.getWorldData().getLevelName();
         else where = "SERVER · " + (minecraft.getCurrentServer() == null ? "?" : minecraft.getCurrentServer().name);
+        String other = shared(Hausclient.MENU);
+        where += " · MENÜTASTE " + Hausclient.MENU.getTranslatedKeyMessage().getString() + (other == null ? "" : ", AUCH BENUTZT VON " + other);
         int x = ui.px(20);
         int right = ui.width - ui.px(20 + 36);
         toggle(ui, "calm", right, y + (h - ui.px(20)) / 2, Ui.calm, true, Area.of(category), () -> Ui.calm = !Ui.calm);
@@ -290,8 +300,9 @@ final class MenuScreen extends Screen {
         panelScrollMax = Math.max(0, (open.settings.size() + 1) * row + ui.px(16) - visible);
         panelScroll = Mth.clamp(panelScroll, 0, panelScrollMax);
         y -= (int) panelScroll;
-        ui.text(Type.BODY, "Taste (Esc löscht)", x, y, 0, row, 0, Ui.TEXT);
         Module m = open;
+        String other = shared(m.key);
+        ui.text(Type.BODY, other == null ? "Taste (Esc löscht)" : "Taste, auch benutzt von: " + other, x, y, 0, row, 0, Ui.TEXT);
         String key = m == waitingForKey ? "DRÜCKEN" : m.key.isUnbound() ? "KEINE" : m.key.getTranslatedKeyMessage().getString().toUpperCase(Locale.GERMAN);
         int kw = Math.max(ui.px(120), ui.width(Type.BUTTON, key) + ui.px(24));
         button(ui, "panel.key", key, x + w - kw, y + ui.px(4), kw, ui.px(34), true, () -> waitingForKey = m);
@@ -331,14 +342,14 @@ final class MenuScreen extends Screen {
         int at = (int) Math.round(part * (track - knob));
         ui.fill(x, mid - ui.line(), track, 2 * ui.line(), Ui.BORDER_STRONG);
         ui.fill(x, mid - ui.line(), at, 2 * ui.line(), area.solid);
-        ui.fill(x + at, mid - knob, knob, 2 * knob, Ui.mix(Ui.TEXT, Ui.STRONG, hover));
+        ui.fill(x + at, mid - knob, knob, 2 * knob, n.locked.getAsBoolean() ? Ui.FAINT : Ui.mix(Ui.TEXT, Ui.STRONG, hover));
         if (id.equals(focus)) ui.border(x - ui.px(4), mid - knob - ui.px(4), track + ui.px(8), 2 * knob + ui.px(8), area.text);
         String text = n.step >= 1 ? String.valueOf(n.asInt()) : String.format(Locale.GERMANY, "%.2f", n.value);
         ui.text(Type.BUTTON, text, x + track, y, label, h, 1, Ui.STRONG);
     }
 
     private static void set(Setting.Num n, double v) {
-        n.value = Mth.clamp(n.min + Math.round((v - n.min) / n.step) * n.step, n.min, n.max);
+        if (!n.locked.getAsBoolean()) n.value = Mth.clamp(n.min + Math.round((v - n.min) / n.step) * n.step, n.min, n.max);
     }
 
     private void picker(Ui ui, Area area, int x, int y, int w, int visible) {

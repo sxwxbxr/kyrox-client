@@ -3,7 +3,10 @@ param([string]$Parts = 'menu', [string]$Log = 'run/selftest.log', [int]$Minutes 
 Set-Location (Split-Path $PSScriptRoot)
 $free = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
 if ($free -lt 8000) { "only $free MB free, not started"; exit 1 }
-$env:JAVA_HOME = (Resolve-Path '.jdk/jdk-25*').Path
+# A worktree has no JDK of its own.
+$jdk = if (Test-Path '.jdk') { '.jdk' } else { '../../.jdk' }
+$env:JAVA_HOME = (Resolve-Path "$jdk/jdk-25*").Path
+$own = [regex]::Escape("$(Get-Location)\neoforge-26.1.2")
 $env:ALSOFT_DRIVERS = 'null'
 $stop = if ($Game) { "$Game/selftest.stop" } else { 'run/selftest/selftest.stop' }
 if (Test-Path $stop) { Remove-Item $stop }
@@ -17,7 +20,7 @@ if ($Game) {
 $p.PriorityClass = 'BelowNormal'
 $end = (Get-Date).AddMinutes($Minutes); $seen = $false
 while (-not $p.HasExited) {
-    $games = Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -cmatch 'selftestRunVmArgs' -or ($Game -and $_.ProcessId -eq $p.Id) }
+    $games = Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { ($_.CommandLine -cmatch 'selftestRunVmArgs' -and $_.CommandLine.Replace('\\','\') -match $own) -or ($Game -and $_.ProcessId -eq $p.Id) }
     foreach ($g in $games) {
         $q = Get-Process -Id $g.ProcessId -ErrorAction SilentlyContinue
         if (-not $q) { continue }

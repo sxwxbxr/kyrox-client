@@ -14,7 +14,7 @@ config = "hausclient.mixins.json"
 [[dependencies.hausclient]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.1.2.109,)"
+versionRange = "[26.1.2,)"
 side = "CLIENT"
 
 [[dependencies.hausclient]]
@@ -26,13 +26,13 @@ side = "CLIENT"
 [[dependencies.hausclient]]
 modId = "curios"
 type = "optional"
-versionRange = "[15,)"
+versionRange = "[1,)"
 ordering = "AFTER"
 side = "CLIENT"
 
 [[dependencies.hausclient]]
 modId = "baritoe"
 type = "optional"
-versionRange = "[1.18.0,)"
+versionRange = "[1,)"
 ordering = "AFTER"
 side = "CLIENT"
