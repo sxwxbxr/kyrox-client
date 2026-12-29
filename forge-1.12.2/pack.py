@@ -18,6 +18,11 @@ if not game.exists():
 mods = game / 'mods'
 for old in [*mods.glob('hausclient*.jar'), *mods.glob('baritone*.jar')]:
     old.unlink()
+# Mod Director opens a window that offers OptiFine for download, itlt may open one with warnings.
+for name in ('*mod-director*.jar', 'itlt*.jar'):
+    for jar in mods.glob(name):
+        (target / 'entfernt').mkdir(exist_ok=True)
+        jar.rename(target / 'entfernt' / jar.name)
 built = module / 'build' / 'libs' / 'hausclient-forge-1.12.2-0.1.0'
 for jar in (f'{built}.jar', f'{built}-selftest.jar', *([] if baritone == '-' else [baritone])):
     shutil.copy2(jar, mods)
