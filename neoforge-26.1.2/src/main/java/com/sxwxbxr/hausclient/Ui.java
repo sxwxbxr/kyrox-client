@@ -104,7 +104,8 @@ final class Ui {
     }
 
     int width(Type type, String text) {
-        int w = font.width(styled(type, text));
+        // Not Font.width: Emojiful replaces it and forgets the typeface.
+        int w = net.minecraft.util.Mth.ceil(font.getSplitter().stringWidth(styled(type, text)));
         // The last letter carries its spacing too.
         return type == Type.LABEL || type == Type.BUTTON ? Math.max(0, w - px(1.8)) : w;
     }
