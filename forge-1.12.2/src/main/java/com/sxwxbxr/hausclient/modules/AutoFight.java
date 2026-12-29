@@ -311,6 +311,12 @@ public final class AutoFight extends Module {
                 attacker = near.get(0).getEntityId();
                 attackedUntil = now + 100;
             }
+            // Splash potions also hurt through a wall, from further away.
+            for (EntityLivingBase e : Targets.near(p, 8, false, false, false)) if (e instanceof EntityWitch) {
+                attacker = e.getEntityId();
+                attackedUntil = now + 100;
+                break;
+            }
         }
         lastHealth = health;
     }
