@@ -394,9 +394,12 @@ public final class SelfTest {
         cmd("setblock 1 -60 0 cactus");
         cmd("effect give @p instant_health 1 5 true");
         sleep(10);
-        on(() -> p().setPos(0.8, -60, 0.5));
+        // Walked into, because the game itself pushes out whoever is set down inside.
+        cmd("tp @p 0.5 -60 0.5 -90 0");
+        on(() -> MC().options.keyUp.setDown(true));
         sleep(40);
-        check("anticactus", get(() -> p().getHealth()) >= 20, get(() -> p().getHealth()));
+        on(() -> MC().options.keyUp.setDown(false));
+        check("anticactus", get(() -> p().getHealth() >= 20 && p().getX() > 0.6 && p().getX() < 1), get(() -> p().getHealth() + " at " + p().position()));
         turn("anticactus", false);
         cmd("setblock 1 -60 0 air");
 
@@ -1118,17 +1121,18 @@ public final class SelfTest {
         double before = range.value;
         on(() -> {
             ((Setting.Bool) m("autofight").settings.stream().filter(v -> v.key.equals("mutauto")).findFirst().orElseThrow()).value = false;
-            // The game only passes drags on while it has the focus, which the hidden window never gets.
-            handler(MC().getWindow(), "onFocus", new Class<?>[] {long.class, boolean.class}, MC().getWindow().handle(), true);
         });
         int[] z = zone("set." + range.key);
         on(() -> { mouse(z[0] + z[2] * 0.5, z[1] + z[3] / 2.0); button(true); });
         sleep(3);
-        on(() -> mouse(z[0] + z[2] * 0.95, z[1] + z[3] / 2.0));
+        // The game only passes drags on while it has the focus, which the hidden window never gets.
+        on(() -> {
+            double scale = MC().getWindow().getGuiScale();
+            MC().screen.mouseDragged(new net.minecraft.client.input.MouseButtonEvent((z[0] + z[2] * 0.95) / scale, (z[1] + z[3] / 2.0) / scale, new net.minecraft.client.input.MouseButtonInfo(0, 0)), 1, 0);
+        });
         sleep(20);
         on(() -> button(false));
         check("the slider follows the mouse", range.value > before + (range.max - before) * 0.5, range.key + " " + before + " -> " + range.value);
-        on(() -> handler(MC().getWindow(), "onFocus", new Class<?>[] {long.class, boolean.class}, MC().getWindow().handle(), false));
         range.value = before;
         key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
         check("escape closes only the panel", get(() -> MC().screen instanceof MenuScreen), "");

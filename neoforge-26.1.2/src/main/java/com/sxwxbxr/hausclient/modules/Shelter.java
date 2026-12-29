@@ -262,7 +262,7 @@ public final class Shelter extends Module {
         boolean hopeless = slot < 0 && p.getFoodData().getFoodLevel() < 18 && !Hands.using();
         // Mobs need to see their victim to hit, the player does not: whoever waits outside is beaten through the wall first.
         List<LivingEntity> siege = Targets.near(p, 3, false, false, false);
-        if (healthy || hopeless || leaky) strike(p, siege);
+        if (slot < 0 || healthy || leaky) strike(p, siege);
         // A creeper lights up as soon as it sees the player again.
         boolean creeper = !p.level().getEntitiesOfClass(Creeper.class, p.getBoundingBox().inflate(8), Creeper::isAlive).isEmpty();
         if (siege.isEmpty() && !creeper && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY || Control.playerSteers()) {
