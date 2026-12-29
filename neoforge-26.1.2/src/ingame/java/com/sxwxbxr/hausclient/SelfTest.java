@@ -46,6 +46,7 @@ public final class SelfTest {
         String parts = System.getProperty("hausclient.selftest");
         if (parts == null) return;
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.Clone.class, e -> deaths++);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> watchHealth());
         Thread t = new Thread(() -> play(Arrays.asList(parts.split(","))), "hausclient-selftest");
         t.setDaemon(true);
         t.start();
@@ -108,6 +109,7 @@ public final class SelfTest {
             part(parts, "group", this::group);
             part(parts, "flight", this::flight);
             part(parts, "afkshort", () -> afk(1, 2));
+            part(parts, "afkcheck", () -> afk(4, 3));
             part(parts, "afk", () -> afk(4, 30));
             if (SERVER != null && parts.contains("stopserver")) cmd("stop");
         } catch (Throwable e) {
@@ -136,8 +138,37 @@ public final class SelfTest {
 
     // ---- Tools ----
 
-    private static <T> T get(Supplier<T> s) { return MC().submit(s).join(); }
-    private static void on(Runnable r) { MC().submit(r).join(); }
+    /** Leaving a world drops every waiting task, so a lost one is asked again. */
+    private static <T> T get(Supplier<T> s) {
+        while (true) {
+            var f = MC().submit(s);
+            try {
+                return f.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            } catch (java.util.concurrent.TimeoutException e) {
+                if (f.cancel(false)) continue;
+            } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    private static void on(Runnable r) { get(() -> { r.run(); return true; }); }
+
+    private static float seen = 20;
+
+    /** Every loss of health with its cause while mining unattended. */
+    private static void watchHealth() {
+        LocalPlayer p = p();
+        if (p == null || !m("afkmining").active()) return;
+        float now = p.getHealth();
+        if (now < seen) {
+            var by = p.getLastDamageSource();
+            LOG.info("SELFTEST hurt {} -> {} by {}{}, bunker {} closed {}, fight: {}, near {}, at {}", seen, now, by == null ? "?" : by.getMsgId(), by == null || by.getEntity() == null ? "" : " of " + by.getEntity().getType().toShortString(),
+                    Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status(),
+                    Targets.near(p, 10, false, false, false).stream().map(e -> e.getType().toShortString() + String.format(" %.1f", Targets.distance(p, e))).toList(), p.blockPosition().toShortString());
+        }
+        seen = now;
+    }
     private static void sleep(int ticks) throws InterruptedException { Thread.sleep(ticks * 50L); }
     private static void size(int w, int h) { org.lwjgl.glfw.GLFW.glfwSetWindowSize(MC().getWindow().handle(), w, h); }
     private static LocalPlayer p() { return MC().player; }
@@ -679,6 +710,8 @@ public final class SelfTest {
         cmd("effect give @p saturation 1 10 true");
         int x = 400 + place * 300, y = deep ? -50 : 30;
         cmd("tp @p " + x + " " + y + " 0");
+        // The area has to be loaded before it can be filled.
+        sleep(100);
         cmd("fill " + (x - 2) + " " + (y - 1) + " -2 " + (x + 2) + " " + (y + 3) + " 2 stone");
         cmd("fill " + (x - 1) + " " + y + " -1 " + (x + 1) + " " + (y + 1) + " 1 air");
         cmd("tp @p " + x + " " + y + " 0");
