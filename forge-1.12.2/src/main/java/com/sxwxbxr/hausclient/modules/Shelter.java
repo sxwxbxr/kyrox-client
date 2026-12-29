@@ -7,6 +7,7 @@ import com.sxwxbxr.hausclient.Module;
 import com.sxwxbxr.hausclient.Modules;
 import com.sxwxbxr.hausclient.Targets;
 import com.sxwxbxr.hausclient.Use;
+import com.sxwxbxr.hausclient.Weapons;
 import com.sxwxbxr.hausclient.core.Bunker;
 import com.sxwxbxr.hausclient.core.Setting;
 import java.util.ArrayList;
@@ -21,6 +22,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockFalling;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.monster.EntityCreeper;
 import net.minecraft.item.ItemBlock;
@@ -28,6 +30,7 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.network.play.client.CPacketPlayerDigging;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
+import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
@@ -44,7 +47,7 @@ public final class Shelter extends Module {
     private Phase phase = Phase.OFF;
     private BlockPos feet, digging;
     private double dx, dz;
-    private boolean byKey;
+    private boolean byKey, breached;
     private int age, closed, dug;
     private final Map<BlockPos, Block> placed = new LinkedHashMap<>();
     private final Set<Block> used = new HashSet<>();
@@ -77,6 +80,7 @@ public final class Shelter extends Module {
         byKey = key;
         age = closed = 0;
         digging = null;
+        breached = false;
         placed.clear();
         used.clear();
     }
@@ -108,9 +112,9 @@ public final class Shelter extends Module {
         return out;
     }
 
-    /** The walls stand, so nothing reaches the player. */
+    /** The walls stand and nothing hits through them. */
     public boolean closed() {
-        return phase == Phase.INSIDE;
+        return phase == Phase.INSIDE && !breached;
     }
 
     public int stock(EntityPlayerSP p) {
@@ -178,11 +182,23 @@ public final class Shelter extends Module {
             if (left == 0) break;
             if (place(p, feet.add(at.x(), at.y(), at.z()))) left--;
         }
-        if (left == rate.asInt() && p.getCooledAttackStrength(0) >= 1) {
-            // Nothing could be placed: a mob stands in the way.
-            var near = Targets.near(p, 3, false, true, false);
-            if (!near.isEmpty()) Hands.attack(p, near.get(0));
-        }
+        // Nothing could be placed: a mob stands in the way.
+        if (left == rate.asInt()) strike(p, Targets.near(p, 3, false, true, false));
+    }
+
+    private static void strike(EntityPlayerSP p, List<EntityLivingBase> near) {
+        if (near.isEmpty() || Hands.using()) return;
+        int slot = Weapons.best(p, near.get(0), near.size());
+        if (slot != p.inventory.currentItem) Hands.select(p, slot);
+        else if (p.getCooledAttackStrength(0) >= 1) Hands.attack(p, near.get(0));
+    }
+
+    /**
+     * The melee reach of 1.12 (EntityAIAttackMelee) is a distance only, without line of sight: mobs wider than about 0.9
+     * blocks, spiders among them, hit through a wall of one block.
+     */
+    private static boolean hitsThrough(EntityLivingBase mob, EntityPlayerSP p) {
+        return mob.getDistanceSq(p.posX, p.getEntityBoundingBox().minY, p.posZ) <= 4 * mob.width * mob.width + p.width;
     }
 
     private static double clamp(double v) {
@@ -194,6 +210,8 @@ public final class Shelter extends Module {
             MC.playerController.clickBlock(pos, EnumFacing.UP);
             return false;
         }
+        // Asked before the block is taken in hand, or the weapon would never charge.
+        if (!p.world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(pos), EntityLivingBase::isEntityAlive).isEmpty()) return false;
         List<Integer> slots = materials(p);
         if (slots.isEmpty()) return false;
         for (EnumFacing d : EnumFacing.values()) {
@@ -222,12 +240,16 @@ public final class Shelter extends Module {
             age = closed = 0;
             return;
         }
-        boolean healthy = com.sxwxbxr.hausclient.Weapons.health(p) >= p.getMaxHealth() * 0.9;
+        // The player needs no line of sight either, so whoever waits outside is beaten through the wall.
+        List<EntityLivingBase> siege = Targets.near(p, 3, false, false, false);
+        breached = siege.stream().anyMatch(mob -> hitsThrough(mob, p));
+        boolean healthy = Weapons.health(p) >= p.getMaxHealth() * 0.9;
         int slot = healthy ? -1 : Use.healing(p);
         if (slot < 0 && p.getFoodStats().getFoodLevel() < 18) slot = Use.food(p);
         if (slot >= 0) Use.start(this, p, slot);
         boolean hopeless = slot < 0 && p.getFoodStats().getFoodLevel() < 18 && !Hands.using();
-        if (healthy && !Hands.using() || hopeless || age > LONGEST_STAY || Control.playerSteers()) {
+        if (healthy || hopeless || breached) strike(p, siege);
+        if (siege.isEmpty() && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY || Control.playerSteers()) {
             phase = Phase.OPEN;
             age = 0;
         }
