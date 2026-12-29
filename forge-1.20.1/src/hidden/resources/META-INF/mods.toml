@@ -1,0 +1,9 @@
+modLoader = "lowcodefml"
+loaderVersion = "[47,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "hiddenwindow"
+version = "1.0.0"
+displayName = "Hidden window (test only)"
+displayTest = "IGNORE_ALL_VERSION"
