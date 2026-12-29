@@ -192,7 +192,7 @@ public final class AutoFight extends Module {
             double distance = Targets.distance(p, e);
             boolean sees = p.hasLineOfSight(e), aims = sees && aims(p, e);
             if (!aims && (distance > radius.value || !sees && distance > 3)) continue;
-            if (guard.ignored(e.getId(), now)) continue;
+            if (guard.ignored(e.getId(), now, canHit(p, e))) continue;
             if (aims) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
             byId.put(e.getId(), e);
 

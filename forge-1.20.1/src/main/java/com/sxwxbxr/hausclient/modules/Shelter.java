@@ -7,6 +7,7 @@ import com.sxwxbxr.hausclient.Module;
 import com.sxwxbxr.hausclient.Modules;
 import com.sxwxbxr.hausclient.Targets;
 import com.sxwxbxr.hausclient.Use;
+import com.sxwxbxr.hausclient.Weapons;
 import com.sxwxbxr.hausclient.core.Bunker;
 import com.sxwxbxr.hausclient.core.Setting;
 import java.util.ArrayList;
@@ -22,6 +23,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.item.BlockItem;
@@ -29,6 +31,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
@@ -179,11 +182,15 @@ public final class Shelter extends Module {
             if (left == 0) break;
             if (place(p, feet.offset(at.x(), at.y(), at.z()))) left--;
         }
-        if (left == rate.asInt() && p.getAttackStrengthScale(0) >= 1) {
-            // Nothing could be placed: a mob stands in the way.
-            var near = Targets.near(p, 3, false, true, false);
-            if (!near.isEmpty()) Hands.attack(p, near.get(0));
-        }
+        // Nothing could be placed: a mob stands in the way.
+        if (left == rate.asInt()) strike(p, Targets.near(p, 3, false, true, false));
+    }
+
+    private static void strike(LocalPlayer p, List<LivingEntity> near) {
+        if (near.isEmpty() || Hands.using()) return;
+        int slot = Weapons.best(p, near.get(0), near.size());
+        if (slot != p.getInventory().selected) Hands.select(p, slot);
+        else if (p.getAttackStrengthScale(0) >= 1) Hands.attack(p, near.get(0));
     }
 
     private static double clamp(double v) {
@@ -196,6 +203,8 @@ public final class Shelter extends Module {
             MC.gameMode.startDestroyBlock(pos, Direction.UP);
             return false;
         }
+        // Asked before the block is taken in hand, or the weapon would never charge.
+        if (!p.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) return false;
         List<Integer> slots = materials(p);
         if (slots.isEmpty()) return false;
         for (Direction d : Direction.values()) {
@@ -228,7 +237,10 @@ public final class Shelter extends Module {
         if (slot < 0 && p.getFoodData().getFoodLevel() < 18) slot = Use.food(p);
         if (slot >= 0) Use.start(this, p, slot);
         boolean hopeless = slot < 0 && p.getFoodData().getFoodLevel() < 18 && !Hands.using();
-        if (healthy && !Hands.using() || hopeless || age > LONGEST_STAY || Control.playerSteers()) {
+        // Mobs need to see their victim to hit, the player does not: whoever waits outside is beaten through the wall first.
+        List<LivingEntity> siege = Targets.near(p, 3, false, false, false);
+        if (healthy || hopeless) strike(p, siege);
+        if (siege.isEmpty() && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY || Control.playerSteers()) {
             phase = Phase.OPEN;
             age = 0;
         }
