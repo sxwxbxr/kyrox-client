@@ -165,9 +165,10 @@ public final class SelfTest {
 
     // ---- Tools ----
 
+    /** Waits long, because a big pack loads for minutes without a tick. */
     private static <T> T get(Callable<T> s) {
         try {
-            return MC().addScheduledTask(s).get(60, java.util.concurrent.TimeUnit.SECONDS);
+            return MC().addScheduledTask(s).get(600, java.util.concurrent.TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
