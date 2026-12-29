@@ -392,7 +392,7 @@ public final class SelfTest {
 
         turn("anticactus", true);
         cmd("setblock 1 -61 0 sand");
-        cmd("setblock 1 -60 0 cactus");
+        for (int h = -60; h < -57; h++) cmd("setblock 1 " + h + " 0 cactus");
         cmd("effect give @p instant_health 1 5 true");
         sleep(10);
         // Walked into, because the game itself pushes out whoever is set down inside.
@@ -402,7 +402,7 @@ public final class SelfTest {
         on(() -> MC().options.keyUp.setDown(false));
         check("anticactus", get(() -> p().getHealth() >= 20 && p().getX() > 0.6 && p().getX() < 1), get(() -> p().getHealth() + " at " + p().position()));
         turn("anticactus", false);
-        cmd("setblock 1 -60 0 air");
+        cmd("fill 1 -60 0 1 -58 0 air");
 
         cmd("fill -4 -61 3 4 -61 12 water");
         cmd("tp @p 0.5 -60 1.5 0 0");
