@@ -693,8 +693,10 @@ public final class SelfTest {
             cmd("fill -3 -40 -2 10 -30 2 air");
             cmd("fill -3 -44 -2 10 -41 2 stone");
             cmd("fill 1 -44 -2 6 -41 2 air");
+            // No way around it.
+            for (int side : new int[] {-3, 3}) cmd("fill -3 -44 " + side + " 10 -30 " + side + " barrier");
             if (below.equals("lava")) {
-                cmd("fill 0 -44 -3 7 -43 3 stone");
+                cmd("fill 0 -44 -2 7 -43 2 stone");
                 cmd("fill 1 -43 -2 6 -43 2 lava");
             }
             cmd("setblock 9 -40 0 diamond_ore");
@@ -707,9 +709,9 @@ public final class SelfTest {
             sleep(20);
             int before = deaths;
             turn("afkmining", true);
-            boolean there = until(() -> p() == null || p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 1, blocks > 20 ? 40 : 15);
+            boolean there = until(() -> p() == null || p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 1, blocks > 30 ? 40 : 15);
             int left = count("cobbled_deepslate");
-            check("bridge over " + below + " with " + blocks + " blocks", deaths == before && left >= 16 && there == blocks > 20, "diamond " + there + ", blocks left " + left);
+            check("bridge over " + below + " with " + blocks + " blocks", deaths == before && left >= 16 && there == blocks > 30, "diamond " + there + ", blocks left " + left);
             turn("afkmining", false);
             check("baritone settings are back", get(() -> baritone.api.BaritoneAPI.getSettings().allowPlace.value && baritone.api.BaritoneAPI.getSettings().acceptableThrowawayItems.value.size() < 6), "");
             cmd("fill -3 -44 -3 10 -30 3 air");
