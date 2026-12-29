@@ -24,3 +24,21 @@ Modul-Ids (`autofight`, `afkmining`, `muell` …), gleiche deutschen Texte, glei
   bekommt jede aktive Funktion `onDisable(null)`.
 - Nichts registrieren, keine Netzwerkkanäle, kein Zugriff auf einen Server: die Mod muss nur im Client liegen.
 - Mods wie Curios, Baubles und Baritone sind freiwillig und liegen hinter einer eigenen Link-Klasse.
+
+## Möglichst viele Packs
+
+- Kleinste Versionen in den Metadaten: NeoForge 26.1.2, Forge 47, Forge 14.23.5. Andere Mods sind nie Pflicht.
+- Mixins sind nicht Pflicht (`"required": false`, `defaultRequire: 0`). `MixinCheck` merkt sich, welche wirklich greifen;
+  `Modules.NEEDS` sagt, welche Funktion daran hängt. Fehlt eines, ist nur diese Funktion aus, mit Grund im Menü und im Log.
+- Wirft eine Funktion beim Laufen einen Fehler, geht nur sie aus (`Modules.failed`).
+- AFK-Mining startet nicht, wenn eine Schutzfunktion fehlt, und verlässt die Welt, wenn eine ausfällt.
+- Erkannt wird über Tags oder das Erzwörterbuch, Block-Entitys, Menü-Slots und Attribute, nicht über Mod-Ids.
+
+## AutoFight und AFK-Mining
+
+- «Mut automatisch» (`Courage`): aus Rüstung, Waffe und erlittenem Schaden. Der Regler zeigt den Wert und lässt sich nur
+  von Hand stellen, wenn die Automatik aus ist. Beim AFK-Mining gibt es eine Obergrenze.
+- «Eingreifen im Umkreis» (`Reach`): nur mit Sicht oder kurzem begehbarem Weg. Gegner hinter Wänden zählen nicht, ausser
+  sie treffen trotzdem.
+- Brücken: Baritone darf Bruchstein und Ähnliches setzen, solange genug für einen Bunker übrig bleibt. Beim Ausschalten
+  gelten Baritones alte Einstellungen wieder.
