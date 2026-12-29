@@ -94,6 +94,8 @@ public final class SelfTest {
             for (String c : List.of("gamerule minecraft:spawn_mobs false", "gamerule minecraft:advance_time false", "gamerule minecraft:advance_weather false",
                     "gamerule minecraft:keep_inventory true", "gamerule minecraft:immediate_respawn true", "time set noon", "weather clear")) cmd(c);
             check("every function is available", Modules.ALL.stream().allMatch(m -> m.broken == null), Modules.ALL.stream().filter(m -> m.broken != null).map(m -> m.id).toList() + " " + System.getProperty("hausclient.mixins"));
+            part(parts, "replay", this::replay);
+            part(parts, "witchdeath", this::witchdeath);
             part(parts, "menu", this::menu);
             part(parts, "basic", this::basic);
             part(parts, "items", this::items);
@@ -173,7 +175,7 @@ public final class SelfTest {
     /** Every loss of health with its cause while mining unattended. */
     private static void watchHealth() {
         LocalPlayer p = p();
-        if (p == null || !m("afkmining").active()) return;
+        if (p == null || !m("afkmining").active() && !m("autofight").active()) return;
         TIME.merge(Modules.SHELTER.running() ? "bunker" : Modules.AUTO_FIGHT.defending() ? Modules.AUTO_FIGHT.status().replaceAll("  S .*", "")
                 : Hands.using() ? "eating" : baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getPathingBehavior().isPathing() ? "mining" : "thinking", 1, Integer::sum);
         float now = p.getHealth();
@@ -745,6 +747,81 @@ public final class SelfTest {
             check("siege, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
                     deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);
+        }
+        cmd("time set noon");
+    }
+
+    /** Both deaths of the first long run again: a creeper waits outside while the shelter opens, and a siege with the blocks in the backpack. */
+    private void replay() throws Exception {
+        cmd("time set midnight");
+        for (String scene : List.of("creeper", "witch")) for (int run = 1; run <= 5; run++) {
+            reset();
+            equip(true);
+            cmd("item replace entity @p hotbar.3 with air");
+            cmd("item replace entity @p inventory.0 with cobblestone 64");
+            cmd("fill -5 -60 -5 5 -57 5 stone outline");
+            cmd("fill -4 -60 -4 4 -57 4 air");
+            on(() -> p().getInventory().setSelectedSlot(0));
+            float[] low = {20};
+            int before = deaths;
+            if (scene.equals("creeper")) {
+                cmd("damage @p 6 minecraft:magic");
+                on(() -> m("bunker").run(p()));
+                until(() -> Modules.SHELTER.closed(), 5);
+                cmd("summon creeper 4 -60 4 {PersistenceRequired:1b}");
+            } else {
+                cmd("damage @p 4 minecraft:magic");
+                cmd("summon witch 3 -60 3 {PersistenceRequired:1b}");
+                cmd("summon zombie -3 -60 3 {PersistenceRequired:1b}");
+                cmd("summon skeleton 3 -60 -4 {PersistenceRequired:1b,equipment:{mainhand:{id:\"minecraft:bow\"}}}");
+            }
+            turn("autofight", true);
+            long start = System.currentTimeMillis();
+            until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0(scene) == 0; }, 80);
+            boolean sword = deaths > before || get(() -> {
+                for (int i = 0; i < 9; i++) if (p().getInventory().getItem(i).is(net.minecraft.world.item.Items.DIAMOND_SWORD)) return true;
+                return false;
+            });
+            check("replay " + scene + ", run " + run, deaths == before && sword, String.format("%.0f s, lowest health %.1f, deaths %d, sword in the hotbar %b, enemy left %d", (System.currentTimeMillis() - start) / 1000.0,
+                    low[0], deaths - before, sword, alive(scene)));
+            turn("autofight", false);
+            on(() -> Modules.SHELTER.reset());
+        }
+        cmd("time set noon");
+    }
+
+    /** The first death of the first long run, from 20:34:50 on: twelve blocks of deepslate around, being taken down beside a witch and a skeleton, without a sword. */
+    private void witchdeath() throws Exception {
+        cmd("time set midnight");
+        for (int run = 1; run <= 5; run++) {
+            reset();
+            equip(true);
+            cmd("item replace entity @p hotbar.0 with cobbled_deepslate 64");
+            for (int i = 1; i < 5; i++) cmd("item replace entity @p hotbar." + i + " with iron_pickaxe");
+            cmd("item replace entity @p hotbar.5 with cooked_beef 16");
+            cmd("fill -5 -60 -5 5 -57 5 stone outline");
+            cmd("fill -4 -60 -4 4 -57 4 air");
+            sleep(10);
+            on(() -> m("bunker").run(p()));
+            until(() -> Modules.SHELTER.closed(), 5);
+            cmd("effect clear @p");
+            cmd("damage @p 7 minecraft:magic");
+            cmd("effect give @p poison 12 0");
+            cmd("summon witch 0.5 -60 3.0 {PersistenceRequired:1b}");
+            cmd("summon skeleton 3.2 -60 0.5 {PersistenceRequired:1b,equipment:{mainhand:{id:\"minecraft:bow\"}}}");
+            on(() -> p().getInventory().setSelectedSlot(3));
+            float[] low = {20};
+            int before = deaths;
+            long start = System.currentTimeMillis();
+            // The key opens a closed shelter.
+            on(() -> { if (Modules.SHELTER.closed()) m("bunker").run(p()); });
+            turn("autofight", true);
+            until(() -> { low[0] = Math.min(low[0], p().getHealth()); return low[0] <= 0 || deaths > before || alive0("witch") + alive0("skeleton") == 0; }, 60);
+            sleep(5);
+            check("witch at the open shelter, run " + run, deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d skeleton %d", (System.currentTimeMillis() - start) / 1000.0, low[0],
+                    deaths - before, alive("witch"), alive("skeleton")));
+            turn("autofight", false);
+            on(() -> Modules.SHELTER.reset());
         }
         cmd("time set noon");
     }
