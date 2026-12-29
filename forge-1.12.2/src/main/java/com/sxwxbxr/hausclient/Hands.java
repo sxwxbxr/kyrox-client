@@ -59,6 +59,8 @@ public final class Hands {
             return true;
         }
         if (!inventoryFree(p)) return false;
+        // Never swaps a weapon or tool into the backpack, where nothing would look for it again.
+        for (int i = 8; i >= 0 && p.inventory.getCurrentItem().isItemStackDamageable(); i--) if (!p.inventory.getStackInSlot(i).isItemStackDamageable()) p.inventory.currentItem = i;
         click(p, slot, p.inventory.currentItem, ClickType.SWAP);
         return true;
     }
