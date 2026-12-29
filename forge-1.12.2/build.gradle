@@ -120,3 +120,68 @@ def checkJar = tasks.register('checkJar', JavaExec) {
     argumentProviders.add({ [release.get().asFile.path] } as CommandLineArgumentProvider)
 }
 tasks.named('check') { dependsOn checkJar }
+
+// ---- Test driver and hidden window: separate jars, never part of the release ----
+sourceSets {
+    ingame {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+    hidden {
+        compileClasspath += sourceSets.main.compileClasspath
+    }
+}
+tasks.named('compileIngameJava') {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    sourceCompatibility = '17'
+    targetCompatibility = '17'
+}
+def ingame17 = tasks.register('ingame17', Jar) {
+    archiveClassifier = 'selftest17'
+    from(sourceSets.ingame.output)
+}
+def ingame8 = tasks.register('ingame8', xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar) {
+    inputFile = ingame17.flatMap { it.archiveFile }
+    classpath = sourceSets.ingame.compileClasspath
+    archiveClassifier = 'selftest8'
+}
+def ingameShaded = tasks.register('ingameShaded', xyz.wagyourtail.jvmdg.gradle.task.ShadeJar) {
+    inputFile = ingame8.flatMap { it.archiveFile }
+    archiveClassifier = 'selftest-dev'
+    shadeInlining = false
+}
+def selftestJar = tasks.register('selftestJar', com.gtnewhorizons.retrofuturagradle.mcp.ReobfuscatedJar) {
+    def release8 = tasks.named('reobfJar').get()
+    ['mcVersion', 'srg', 'fieldCsv', 'methodCsv', 'exceptorCfg', 'recompMcJar'].each { getProperty(it).set(release8.getProperty(it)) }
+    extraSrgFiles.from(release8.extraSrgFiles)
+    referenceClasspath.from(release8.referenceClasspath, sourceSets.main.output)
+    inputJar = ingameShaded.flatMap { it.archiveFile }
+    archiveClassifier = 'selftest'
+}
+tasks.named('compileHiddenJava') {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(8) }
+}
+def hiddenJar = tasks.register('hiddenJar', Jar) {
+    archiveClassifier = 'hiddenwindow'
+    from(sourceSets.hidden.output)
+    manifest { attributes('Premain-Class': 'com.sxwxbxr.hiddenwindow.Agent') }
+}
+tasks.named('assemble') { dependsOn selftestJar, hiddenJar }
+
+// -Pselftest=menu,basic,... turns runObfClient (real obfuscated game, the release jar) into the hidden self test.
+if (project.hasProperty('selftest')) {
+    tasks.named('runObfClient') {
+        dependsOn selftestJar, hiddenJar
+        extraJvmArgs.addAll('-Xmx2G', '-javaagent:' + hiddenJar.get().archiveFile.get().asFile.path, '-Dhausclient.selftest=' + project.property('selftest'))
+        def game = file('run/obfuscated')
+        def driver = selftestJar.flatMap { it.archiveFile }
+        def baritone = file('libs/baritone-api-forge-1.2.19.jar')
+        doFirst {
+            copy { from driver, baritone; into new File(game, 'mods') }
+            new File(game, 'config').mkdirs()
+            // The splash screen would only draw into the hidden canvas.
+            new File(game, 'config/splash.properties').text = 'enabled=false\n'
+            def options = new File(game, 'options.txt')
+            if (!options.exists()) options.text = 'soundCategory_master:0.0\nmaxFps:30\npauseOnLostFocus:false\n'
+        }
+    }
+}

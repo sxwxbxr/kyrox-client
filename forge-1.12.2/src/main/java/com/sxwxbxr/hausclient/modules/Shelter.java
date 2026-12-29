@@ -194,8 +194,8 @@ public final class Shelter extends Module {
     }
 
     /**
-     * The melee reach of 1.12 (EntityAIAttackMelee) is a distance only, without line of sight: mobs wider than about 0.9
-     * blocks, spiders among them, hit through a wall of one block.
+     * The melee reach of 1.12 (EntityAIAttackMelee) is a distance only, without line of sight: mobs wider than about 0.8
+     * blocks, spiders among them, can hit through a wall of one block.
      */
     private static boolean hitsThrough(EntityLivingBase mob, EntityPlayerSP p) {
         return mob.getDistanceSq(p.posX, p.getEntityBoundingBox().minY, p.posZ) <= 4 * mob.width * mob.width + p.width;
