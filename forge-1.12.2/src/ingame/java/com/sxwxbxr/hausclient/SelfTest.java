@@ -72,14 +72,13 @@ public final class SelfTest {
         // The window is never active, and without focus held keys would not dig. Only the flag, the mouse is not grabbed.
         if (MC().currentScreen == null) MC().inGameHasFocus = true;
         watchHealth();
-        if (p().getHealth() <= 0 && !dead) {
-            deaths++;
-            dead = true;
-        }
-        if (dead) {
+        boolean down = p().getHealth() <= 0;
+        // The health stays at 0 until the server answers, one death is counted once.
+        if (down && !dead) deaths++;
+        dead = down;
+        if (down) {
             p().respawnPlayer();
             MC().displayGuiScreen(null);
-            dead = false;
         }
     }
 
@@ -573,7 +572,8 @@ public final class SelfTest {
             reset();
             equip(false);
             if (hill) cmd("fill -3 4 1 3 6 3 stone");
-            hurt(player -> DamageSource.MAGIC, 14);
+            // First Aid puts magic damage on a random body part and 14 on the head kills. A fall only takes feet and legs.
+            hurt(player -> DamageSource.FALL, 14);
             cmd("effect @p hunger 1 1 true");
             sleep(10);
             int before = count("cobblestone");
@@ -648,18 +648,29 @@ public final class SelfTest {
         cmd("execute @p ~ ~ ~ summon zombie ~4 ~ ~5 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + "}");
         cmd("execute @p ~ ~ ~ summon skeleton ~-5 ~ ~8 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + BOW + "}");
         boolean[] paused = new boolean[1];
+        int[] polls = new int[1];
         boolean won = until(() -> {
             paused[0] |= Modules.AUTO_FIGHT.defending();
+            if (polls[0]++ % 100 == 0) LOG.info("SELFTEST baritone fight: defending {}, {}, job {}, diamonds {}, at {}, attackers {}", Modules.AUTO_FIGHT.defending(),
+                    Modules.AUTO_FIGHT.status(), BaritoneLink.working(), count0(net.minecraft.init.Items.DIAMOND), p().getPosition(), attackers());
             return alive0("zombie") + alive0("skeleton") == 0;
         }, 60);
         int during = count("diamond");
-        check("baritone pauses and the attackers die", won && paused[0], "health " + health() + ", " + during + " diamonds so far");
+        check("baritone pauses and the attackers die", won && paused[0], "won " + won + ", paused " + paused[0] + ", health " + health() + ", " + during + " diamonds so far");
         check("baritone goes on afterwards", until(() -> count0(net.minecraft.init.Items.DIAMOND) >= during + 2, 40), count("diamond") + " diamonds");
         turn("autofight", false);
         on(BaritoneLink::stop);
         sleep(10);
         check("baritone stops", !get(BaritoneLink::working), "");
         cmd("time set noon");
+    }
+
+    /** Only on the client thread. */
+    private static String attackers() {
+        return MC().world.loadedEntityList.stream().filter(e -> e instanceof EntityLivingBase && (type(e).equals("zombie") || type(e).equals("skeleton")))
+                .map(e -> String.format("%s %.1f away, health %.1f of %.1f, seen %s, at %s", type(e), Targets.distance(p(), e), ((EntityLivingBase) e).getHealth(),
+                        ((EntityLivingBase) e).getMaxHealth(), p().canEntityBeSeen(e), e.getPosition()))
+                .collect(java.util.stream.Collectors.toList()).toString();
     }
 
     private void walls() throws Exception {
