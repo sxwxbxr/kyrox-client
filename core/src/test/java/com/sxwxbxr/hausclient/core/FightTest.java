@@ -145,6 +145,9 @@ class FightTest {
 
     @Test void retreatEnds() {
         var strong = List.of(dummy(12, 20, true));
+        var shooter = List.of(new Enemy(1, 200, Defence.NONE, 6, 40, 5, true, false, true, true));
+        for (int fled : new int[] {39, 40}) assertEquals(fled < 40 ? Action.RETREAT : Action.BUNKER,
+                Fight.decide(new Self(20, 20, 0.5, false, false, true, false, fled), shooter, List.of(SWORD), Decision.NOTHING).action());
         for (int fled : new int[] {0, 199}) assertEquals(Action.RETREAT, Fight.decide(new Self(20, 20, 0.5, false, false, true, false, fled), strong, List.of(SWORD), Decision.NOTHING).action());
         assertEquals(Action.BUNKER, Fight.decide(new Self(20, 20, 0.5, false, false, true, false, 200), strong, List.of(SWORD), Decision.NOTHING).action());
         assertEquals(Action.FIGHT, Fight.decide(new Self(20, 20, 0.5, false, false, false, false, 200), strong, List.of(SWORD), Decision.NOTHING).action());
