@@ -809,6 +809,7 @@ public final class SelfTest {
                     if (now[2] == 0) { why = "switched itself off"; break; }
                     if (System.currentTimeMillis() - noted > 120000) {
                         noted = System.currentTimeMillis();
+                        shot("afk-" + name.replace(' ', '-'));
                         note(String.format("%s: %d min left, health %.1f, lowest %.1f, ores %d, deaths %d, disconnects %d", name, (end - noted) / 60000, now[0], Math.min(low, runLow), total + have - had, deaths - died, left));
                     }
                     Thread.sleep(200);
