@@ -2,6 +2,7 @@ package com.sxwxbxr.hausclient;
 
 import com.sxwxbxr.hausclient.core.ServerLock;
 import com.sxwxbxr.hausclient.core.Setting;
+import com.sxwxbxr.hausclient.modules.Render;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,7 +21,12 @@ public final class Modules {
     static final KeyMapping.Category KEYS = new KeyMapping.Category(Identifier.fromNamespaceAndPath("hausclient", "main"));
     static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("hausclient.properties");
 
+    public static final Render.Xray XRAY = new Render.Xray();
+    public static final Render.Esp ESP = new Render.Esp();
+    public static final Render.Fullbright FULLBRIGHT = new Render.Fullbright();
+
     public static final List<Module> ALL = List.of(
+            XRAY, ESP, FULLBRIGHT
     );
 
     private static Connection checked;

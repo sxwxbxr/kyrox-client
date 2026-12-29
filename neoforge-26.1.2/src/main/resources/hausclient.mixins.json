@@ -1,1 +1,9 @@
-{"required":true,"package":"com.sxwxbxr.hausclient.mixin","compatibilityLevel":"JAVA_25","client":[],"injectors":{"defaultRequire":1}}
+{
+  "required": true,
+  "package": "com.sxwxbxr.hausclient.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "LightmapMixin"
+  ],
+  "injectors": {"defaultRequire": 1}
+}
