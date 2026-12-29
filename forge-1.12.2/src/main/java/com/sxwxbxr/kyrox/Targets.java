@@ -34,7 +34,8 @@ public final class Targets {
         if (e instanceof EntityPlayer) return Kind.PLAYER;
         if (!(e instanceof EntityLiving)) return null;
         EntityLiving mob = (EntityLiving) e;
-        if (mob.hasCustomName() || mob.getLeashed() || mob instanceof IEntityOwnable && ((IEntityOwnable) mob).getOwnerId() != null
+        // Packs give monsters names of their own, so a name protects only the others.
+        if (mob.hasCustomName() && !(mob instanceof IMob) || mob.getLeashed() || mob instanceof IEntityOwnable && ((IEntityOwnable) mob).getOwnerId() != null
                 || mob instanceof AbstractHorse && ((AbstractHorse) mob).isTame()) return Kind.PET;
         // Shulkers extend EntityGolem too, so an IMob is never a helper.
         if (mob instanceof INpc || mob instanceof EntityGolem && !(mob instanceof IMob)) return Kind.VILLAGER;

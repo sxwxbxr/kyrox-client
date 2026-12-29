@@ -837,7 +837,7 @@ public final class SelfTest {
     private void fight() throws Exception {
         for (var scene : new java.util.TreeMap<>(Map.of("1 zombie", List.of("zombie"), "2 skeleton", List.of("skeleton"), "3 zombie and skeleton", List.of("zombie", "skeleton"),
                 "4 three zombies", List.of("zombie", "zombie", "zombie"), "5 creeper", List.of("creeper"), "6 spider and witch", List.of("spider", "witch"),
-                "7 two skeletons", List.of("skeleton", "skeleton"))).entrySet()) {
+                "7 two skeletons", List.of("skeleton", "skeleton"), "8 creeper with a name", List.of("creeper"))).entrySet()) {
             reset();
             equip(true);
             int i = 0;
@@ -845,6 +845,7 @@ public final class SelfTest {
             cmd("time set midnight");
             sleep(5);
             long start = System.currentTimeMillis();
+            if (scene.getKey().contains("name")) cmd("data merge entity @e[type=creeper,limit=1] {CustomName:\"John\"}");
             turn("autofight", true);
             boolean[] taken = new boolean[1];
             boolean won = until(() -> {

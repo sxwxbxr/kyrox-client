@@ -810,6 +810,7 @@ public final class SelfTest {
         scenes.put("5 creeper", Arrays.asList("creeper"));
         scenes.put("6 spider and witch", Arrays.asList("spider", "witch"));
         scenes.put("7 two skeletons", Arrays.asList("skeleton", "skeleton"));
+        scenes.put("8 creeper with a name", Arrays.asList("creeper"));
         for (java.util.Map.Entry<String, List<String>> scene : scenes.entrySet()) {
             reset();
             equip(true);
@@ -822,6 +823,7 @@ public final class SelfTest {
             cmd("time set 18000");
             sleep(5);
             long start = System.currentTimeMillis();
+            if (scene.getKey().contains("name")) cmd("entitydata @e[type=creeper] {CustomName:\"John\"}");
             turn("autofight", true);
             boolean[] taken = new boolean[1];
             int before = deaths;

@@ -35,7 +35,8 @@ public final class Targets {
     public static Kind kind(Entity e) {
         if (e instanceof Player) return Kind.PLAYER;
         if (!(e instanceof Mob mob)) return null;
-        if (mob.hasCustomName() || mob.isLeashed() || mob instanceof OwnableEntity o && o.getOwnerUUID() != null
+        // Packs give monsters names of their own, so a name protects only the others.
+        if (mob.hasCustomName() && !(mob instanceof Enemy) || mob.isLeashed() || mob instanceof OwnableEntity o && o.getOwnerUUID() != null
                 || mob instanceof AbstractHorse h && h.isTamed()) return Kind.PET;
         // Shulkers extend AbstractGolem too, so an Enemy is never a helper.
         if (mob instanceof Npc || mob instanceof AbstractGolem && !(mob instanceof Enemy)

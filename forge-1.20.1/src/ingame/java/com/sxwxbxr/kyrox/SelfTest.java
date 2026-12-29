@@ -831,7 +831,7 @@ public final class SelfTest {
     private void fight() throws Exception {
         for (var scene : new java.util.TreeMap<>(Map.of("1 zombie", List.of("zombie"), "2 skeleton", List.of("skeleton"), "3 zombie and skeleton", List.of("zombie", "skeleton"),
                 "4 three zombies", List.of("zombie", "zombie", "zombie"), "5 creeper", List.of("creeper"), "6 spider and witch", List.of("spider", "witch"),
-                "7 two skeletons", List.of("skeleton", "skeleton"))).entrySet()) {
+                "7 two skeletons", List.of("skeleton", "skeleton"), "8 creeper with a name", List.of("creeper"))).entrySet()) {
             reset();
             equip(true);
             int i = 0;
@@ -839,6 +839,7 @@ public final class SelfTest {
             cmd("time set midnight");
             sleep(5);
             long start = System.currentTimeMillis();
+            if (scene.getKey().contains("name")) cmd("data merge entity @e[type=creeper,limit=1] {CustomName:'\"John\"'}");
             turn("autofight", true);
             boolean[] taken = new boolean[1];
             boolean won = until(() -> {
@@ -868,8 +869,11 @@ public final class SelfTest {
         cmd("execute at @p run summon zombie ~4 ~ ~5 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
         cmd("execute at @p run summon skeleton ~-5 ~ ~8 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}],HandItems:[{id:\"minecraft:bow\",Count:1b},{}]}");
         boolean[] paused = new boolean[1];
+        int[] polls = new int[1];
         boolean won = until(() -> {
             paused[0] |= Modules.AUTO_FIGHT.defending();
+            if (polls[0]++ % 100 == 0) LOG.info("SELFTEST baritone fight: defending {}, {}, job {}, at {}, near {}", Modules.AUTO_FIGHT.defending(), Modules.AUTO_FIGHT.status(), BaritoneLink.working(), p().blockPosition(),
+                    MC().level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, p().getBoundingBox().inflate(40)).stream().map(e -> String.format("%s %.1f away, health %.1f, seen %s, name %s, y %.1f", e.getType().toShortString(), Targets.distance(p(), e), e.getHealth(), p().hasLineOfSight(e), e.getCustomName(), e.getY())).toList());
             return alive0("zombie") + alive0("skeleton") == 0;
         }, 60);
         int during = count("diamond");
