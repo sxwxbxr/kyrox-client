@@ -39,10 +39,13 @@ public final class SelfTest {
     /** Address of the own local test server, null for a single player world. */
     private static final String SERVER = System.getProperty("hausclient.selftest.server");
     private int failed;
+    /** Counted at the respawn, because an immediate one hides the death from every later look at the player. */
+    private static volatile int deaths;
 
     public SelfTest() {
         String parts = System.getProperty("hausclient.selftest");
         if (parts == null) return;
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.Clone.class, e -> deaths++);
         Thread t = new Thread(() -> play(Arrays.asList(parts.split(","))), "hausclient-selftest");
         t.setDaemon(true);
         t.start();
@@ -102,7 +105,10 @@ public final class SelfTest {
             part(parts, "rest", this::rest);
             part(parts, "again", this::again);
             part(parts, "tactics", this::tactics);
+            part(parts, "group", this::group);
             part(parts, "flight", this::flight);
+            part(parts, "afkshort", () -> afk(1, 2));
+            part(parts, "afk", () -> afk(4, 30));
             if (SERVER != null && parts.contains("stopserver")) cmd("stop");
         } catch (Throwable e) {
             LOG.error("SELFTEST aborted", e);
@@ -117,8 +123,10 @@ public final class SelfTest {
         if (!parts.contains(name)) return;
         LOG.info("SELFTEST part {}", name);
         try {
-            reset();
+            int before = deaths;
+            if (!name.startsWith("afk")) reset();
             s.run();
+            LOG.info("SELFTEST deaths in {}: {}", name, deaths - before);
         } catch (Throwable e) {
             LOG.error("SELFTEST FAIL part {}", name, e);
             failed++;
@@ -419,7 +427,7 @@ public final class SelfTest {
         turn("autofarm", true);
         sleep(120);
         boolean planted = until(() -> crops0(false) >= 20, 15);
-        check("autofarm harvests and plants", crops(true) == 0 && (planted || count("wheat_seeds") == 0), count("wheat_seeds") + " seeds left, " + crops(true) + " ripe left, " + crops(false) + " planted, " + count("wheat") + " wheat collected");
+        check("autofarm harvests and plants", crops(true) == 0 && (planted || count("wheat_seeds") == 0), count("wheat_seeds") + " seeds left, " + crops(true) + " ripe left, " + crops(false) + " planted, " + count("wheat") + " wheat collected, on the ground " + get(() -> MC().level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(12)).stream().map(e -> e.getItem().getCount() + " " + e.getItem().getItem()).sorted().toList()));
         turn("autofarm", false);
     }
 
@@ -470,13 +478,14 @@ public final class SelfTest {
             sleep(5);
             turn("autofight", true);
             boolean[] built = new boolean[1];
+            int before = deaths;
             java.util.Set<String> seen = new java.util.LinkedHashSet<>();
             until(() -> {
                 built[0] |= Modules.SHELTER.running();
                 seen.add(Modules.AUTO_FIGHT.status().replaceAll("  .*", ""));
-                return !p().isAlive();
+                return deaths > before;
             }, 25);
-            check(blocks ? "losing with blocks builds a shelter" : "losing without blocks survives 25 s", get(() -> p().isAlive()) && (built[0] || !blocks),
+            check(blocks ? "losing with blocks builds a shelter" : "losing without blocks survives 25 s", deaths == before && (built[0] || !blocks),
                     "health " + get(() -> p().getHealth()) + ", zombies left " + alive("zombie") + ", reasons " + seen);
             if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
             turn("autofight", false);
@@ -592,6 +601,125 @@ public final class SelfTest {
         sleep(10);
         check("baritone stops", !get(BaritoneLink::working), "");
         cmd("time set noon");
+    }
+
+    private static final String ORES = "raw_iron,raw_gold,raw_copper,coal,diamond,emerald,redstone,lapis_lazuli";
+
+    private static int ores() {
+        int n = 0;
+        for (String o : ORES.split(",")) n += p().getInventory().countItem(BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.parse(o)));
+        return n;
+    }
+
+    /** Unattended mining in a normal world. Every end is written down and followed by a fresh start elsewhere. */
+    private void afk(int segments, int minutes) throws Exception {
+        for (String c : List.of("gamerule minecraft:spawn_mobs true", "gamerule minecraft:advance_time true", "gamerule minecraft:keep_inventory false")) cmd(c);
+        cmd("clear @p");
+        sleep(10);
+        turn("afkmining", true);
+        check("afk refuses without equipment", !get(() -> m("afkmining").enabled.value), "");
+        List<String> wanted = new java.util.ArrayList<>();
+        for (String o : List.of("iron", "gold", "copper", "coal", "diamond", "emerald", "redstone", "lapis")) wanted.addAll(List.of("minecraft:" + o + "_ore", "minecraft:deepslate_" + o + "_ore"));
+        set("abbauen", "bloecke", wanted);
+        set("bunker", "tempo", 4.0);
+        int place = 0;
+        for (int i = 0; i < segments; i++) {
+            boolean hard = i % 2 == 1, deep = i == 1 || i == 2, diamond = i >= 2;
+            String name = (hard ? "hard" : "normal") + (deep ? " deep" : " cave") + (diamond ? " diamond" : " iron");
+            int died = deaths, left = 0, total = 0;
+            float low = 20;
+            long end = System.currentTimeMillis() + minutes * 60000L, spent = 0;
+            while (System.currentTimeMillis() < end) {
+                supply(place++, hard, deep, diamond);
+                int before = deaths, had = get(SelfTest::ores), have = had;
+                float runLow = 20;
+                long start = System.currentTimeMillis();
+                String why = "time is up";
+                on(() -> m("afkmining").enabled.value = true);
+                sleep(10);
+                while (System.currentTimeMillis() < end) {
+                    float[] now = get(() -> p() == null || MC().level == null ? null : new float[] {p().getHealth(), ores(), m("afkmining").enabled.value ? 1 : 0});
+                    if (deaths > before) { why = "DIED"; runLow = 0; break; }
+                    if (now == null) {
+                        why = "left: " + get(() -> MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen d ? d.getNarrationMessage().getString() : String.valueOf(MC().screen));
+                        left++;
+                        break;
+                    }
+                    runLow = Math.min(runLow, now[0]);
+                    have = Math.max(have, (int) now[1]);
+                    if (now[2] == 0) { why = "switched itself off"; break; }
+                    Thread.sleep(200);
+                }
+                spent += System.currentTimeMillis() - start;
+                total += have - had;
+                low = Math.min(low, runLow);
+                LOG.info("SELFTEST afk run {}: {} s, lowest health {}, ores {}, {}", name, (System.currentTimeMillis() - start) / 1000, runLow, have - had, why.replaceAll("\\s+", " "));
+                on(() -> m("afkmining").enabled.value = false);
+                sleep(20);
+                if (get(() -> MC().player == null)) rejoin();
+            }
+            LOG.info("SELFTEST afk sum {}: {} min mining, deaths {}, lowest health {}, disconnects {}, ores {} = {} per hour",
+                    name, spent / 60000, deaths - died, low, left, total, spent == 0 ? 0 : total * 3600000L / spent);
+        }
+    }
+
+    private static void rejoin() throws InterruptedException {
+        sleep(40);
+        join();
+        until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
+        sleep(40);
+    }
+
+    private void supply(int place, boolean hard, boolean deep, boolean diamond) throws InterruptedException {
+        cmd("difficulty " + (hard ? "hard" : "normal"));
+        cmd("clear @p");
+        cmd("effect give @p resistance 30 4 true");
+        cmd("effect give @p fire_resistance 30 0 true");
+        cmd("effect give @p instant_health 1 5 true");
+        cmd("effect give @p saturation 1 10 true");
+        int x = 400 + place * 300, y = deep ? -50 : 30;
+        cmd("tp @p " + x + " " + y + " 0");
+        cmd("fill " + (x - 2) + " " + (y - 1) + " -2 " + (x + 2) + " " + (y + 3) + " 2 stone");
+        cmd("fill " + (x - 1) + " " + y + " -1 " + (x + 1) + " " + (y + 1) + " 1 air");
+        cmd("tp @p " + x + " " + y + " 0");
+        sleep(160);
+        if (!deep) {
+            BlockPos cave = get(SelfTest::cave);
+            LOG.info("SELFTEST afk cave: {}", cave);
+            if (cave != null) cmd("tp @p " + cave.getX() + " " + cave.getY() + " " + cave.getZ());
+        }
+        String m = diamond ? "diamond" : "iron";
+        for (String[] a : new String[][] {{"head", "helmet"}, {"chest", "chestplate"}, {"legs", "leggings"}, {"feet", "boots"}}) cmd("item replace entity @p armor." + a[0] + " with " + m + "_" + a[1]);
+        cmd("item replace entity @p hotbar.0 with " + m + "_sword");
+        for (int i = 1; i < (diamond ? 3 : 5); i++) cmd("item replace entity @p hotbar." + i + " with " + m + "_pickaxe[enchantments={efficiency:3,unbreaking:3}]");
+        cmd("item replace entity @p hotbar.5 with cooked_beef 32");
+        cmd("item replace entity @p hotbar.6 with cobblestone 64");
+        cmd("item replace entity @p hotbar.7 with golden_apple 4");
+        cmd("item replace entity @p weapon.offhand with " + (diamond ? "totem_of_undying" : "shield"));
+        cmd("effect clear @p");
+        sleep(20);
+    }
+
+    /** Dark open floor in a natural cave near the player. */
+    private static BlockPos cave() {
+        var level = MC().level;
+        BlockPos best = null;
+        int most = 60;
+        for (BlockPos pos : BlockPos.betweenClosed(p().blockPosition().offset(-40, -20, -40), p().blockPosition().offset(40, 15, 40))) {
+            if (pos.distManhattan(p().blockPosition()) < 6 || !level.getBlockState(pos).isAir() || !level.getBlockState(pos.above()).isAir() || !level.getBlockState(pos.below()).isSolidRender() || level.canSeeSky(pos)) continue;
+            int air = 0;
+            boolean lava = false;
+            for (BlockPos near : BlockPos.betweenClosed(pos.offset(-4, -1, -4), pos.offset(4, 3, 4))) {
+                var b = level.getBlockState(near);
+                if (b.isAir()) air++;
+                lava |= !b.getFluidState().isEmpty();
+            }
+            if (!lava && air > most) {
+                most = air;
+                best = pos.immutable();
+            }
+        }
+        return best;
     }
 
     private double drift(String scene, int ticks) throws InterruptedException {
@@ -787,8 +915,27 @@ public final class SelfTest {
                 "strength " + strong[0] + ", potions left " + (count("potion") + count("splash_potion")) + ", zombies left " + alive("zombie") + ", health " + get(() -> p().getHealth()));
         turn("autofight", false);
         set("autofight", "umkreis", 8.0);
+        cmd("time set noon");
+    }
 
-        for (int run = 1; run <= 5; run++) {
+    /** Three zombies: a sword and a chest plate have to win, nearly dead without blocks only shows how it ends. */
+    private void group() throws Exception {
+        cmd("time set midnight");
+        for (int run = 1; run <= 4; run++) {
+            reset();
+            cmd("item replace entity @p hotbar.0 with iron_sword");
+            cmd("item replace entity @p armor.chest with iron_chestplate");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 7 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
+            float[] low = {20};
+            int before = deaths;
+            long start = System.currentTimeMillis();
+            turn("autofight", true);
+            boolean won = until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0("zombie") == 0; }, 60);
+            check("group with iron sword, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, zombies left %d", (System.currentTimeMillis() - start) / 1000.0, low[0], alive("zombie")));
+            turn("autofight", false);
+        }
+        for (int run = 1; run <= 3; run++) {
             reset();
             cmd("item replace entity @p hotbar.0 with wooden_sword");
             cmd("item replace entity @p hotbar.2 with cooked_beef 16");
@@ -796,9 +943,10 @@ public final class SelfTest {
             cmd("damage @p 14 minecraft:magic");
             sleep(5);
             float[] low = {20};
+            int before = deaths;
             turn("autofight", true);
-            until(() -> { low[0] = Math.min(low[0], p().getHealth()); return !p().isAlive() || alive0("zombie") == 0; }, 25);
-            check("no blocks, run " + run, get(() -> p().isAlive()), String.format("lowest health %.1f, last %.1f, zombies left %d", low[0], get(() -> p().getHealth()), alive("zombie")));
+            until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0("zombie") == 0; }, 25);
+            check("no blocks, run " + run, deaths == before, String.format("lowest health %.1f, last %.1f, zombies left %d", low[0], get(() -> p().getHealth()), alive("zombie")));
             if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
             turn("autofight", false);
         }

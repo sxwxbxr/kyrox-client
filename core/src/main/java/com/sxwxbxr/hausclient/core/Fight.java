@@ -62,6 +62,8 @@ public final class Fight {
     private static final double MELEE_FROM = 6;
     /** Running longer than this neither wins nor heals enough. */
     private static final int FLEE_LIMIT = 200;
+    /** Below this margin running on is still better than turning around. */
+    private static final double HOPELESS = 0.5;
     /** Hits a group still lands when it is met one by one, because every blow pushes the first one back. */
     private static final double SINGLED = 0.6;
 
@@ -159,7 +161,7 @@ public final class Fight {
             if (enough && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Rückzug zu lang, einmauern");
             if (self.canHeal && self.health < self.maxHealth * 0.8 && (nearest > 4 || self.cornered))
                 return new Decision(Action.HEAL, -1, -1, o, why + ", heile");
-            if (!self.cornered && !(enough && self.health > self.lowHealth())) return new Decision(Action.RETREAT, order.get(0).id, -1, o, why);
+            if (!self.cornered && !(enough && self.health > self.lowHealth() && o.margin >= HOPELESS)) return new Decision(Action.RETREAT, order.get(0).id, -1, o, why);
             // Cornered without blocks or healing, or running for nothing: hitting back is better.
         }
         if (o.style == Style.TIGHT && self.canHeal && nearest > 4 && self.health < self.maxHealth * (0.8 - 0.3 * self.courage))
