@@ -18,14 +18,15 @@ public final class MixinCheck implements IMixinConfigPlugin {
     }
 
     @Override public void postApply(String target, ClassNode node, String mixin, IMixinInfo info) {
-        for (MethodNode m : node.methods)
-            if (m.name.contains("$hausclient$") && !called(node, m.name)) return;
+        // Compared with the source, because Mixin drops a handler that found no place.
+        for (MethodNode m : info.getClassNode(0).methods)
+            if (m.name.startsWith("hausclient$") && !called(node, m.name)) return;
         System.setProperty(DONE, System.getProperty(DONE, "") + mixin + ";");
     }
 
     private static boolean called(ClassNode node, String handler) {
         for (MethodNode m : node.methods)
-            for (var i : m.instructions) if (i instanceof MethodInsnNode call && call.name.equals(handler)) return true;
+            for (var i : m.instructions) if (i instanceof MethodInsnNode call && call.name.endsWith(handler)) return true;
         return false;
     }
 
