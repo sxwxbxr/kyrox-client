@@ -1,0 +1,2 @@
+{ "required": true, "package": "com.sxwxbxr.hiddenwindow", "compatibilityLevel": "JAVA_17", "refmap": "hiddenwindow.refmap.json",
+  "client": ["MinecraftMixin", "WindowMixin"], "injectors": { "defaultRequire": 1 } }

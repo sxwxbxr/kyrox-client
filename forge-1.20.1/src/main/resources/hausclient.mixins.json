@@ -1,0 +1,20 @@
+{
+  "required": false,
+  "package": "com.sxwxbxr.hausclient.mixin",
+  "plugin": "com.sxwxbxr.hausclient.MixinCheck",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "hausclient.refmap.json",
+  "client": [
+    "CactusMixin",
+    "ChatMixin",
+    "EntityMixin",
+    "LightTextureMixin",
+    "LiquidBlockMixin",
+    "LivingEntityMixin",
+    "LocalPlayerMixin",
+    "MinecraftMixin",
+    "PacketListenerMixin",
+    "PlayerMixin"
+  ],
+  "injectors": {"defaultRequire": 0}
+}
