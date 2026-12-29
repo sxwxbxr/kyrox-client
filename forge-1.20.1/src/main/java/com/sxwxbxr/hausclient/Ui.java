@@ -113,7 +113,12 @@ final class Ui {
 
     /** @param baseline this version draws a font with its baseline its ascent minus three units below y */
     void text(Type type, String text, int x, int baseline, int color) {
-        if (color >>> 24 > 3) g.drawString(font, styled(type, text), x, baseline + 3 - (int) Math.round(ascent(type) * u), color, false);
+        if (color >>> 24 <= 3) return;
+        // Mindful Darkness brightens dark text on every screen, so that is drawn white and darkened afterwards.
+        boolean dark = (color & 0xFFFFFF) == (ON_ACCENT & 0xFFFFFF);
+        if (dark) g.setColor((color >> 16 & 255) / 255f, (color >> 8 & 255) / 255f, (color & 255) / 255f, 1);
+        g.drawString(font, styled(type, text), x, baseline + 3 - (int) Math.round(ascent(type) * u), dark ? color | 0xFFFFFF : color, false);
+        if (dark) g.setColor(1, 1, 1, 1);
     }
 
     /** Text in the vertical middle of a box. @param align 0 left, 0.5 centre, 1 right */
