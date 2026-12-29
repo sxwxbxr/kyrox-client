@@ -616,6 +616,13 @@ public final class SelfTest {
             }, 60);
             check("fight " + scene.getKey(), won && get(() -> p().isAlive()), String.format("%.1f s, health %.1f, golden apples left %d, status %s",
                     (System.currentTimeMillis() - start) / 1000.0, get(() -> p().getHealth()), count("golden_apple"), get(() -> Modules.AUTO_FIGHT.status())));
+            if (!won) LOG.info("SELFTEST left over: {}", get(() -> {
+                var left = new java.util.ArrayList<String>();
+                for (Entity e : MC().level.entitiesForRendering())
+                    if (e instanceof LivingEntity l && e != p()) left.add(e.getType().toShortString() + " at " + e.blockPosition().toShortString() + " health " + l.getHealth()
+                            + " sees " + p().hasLineOfSight(e) + " invulnerable " + e.isInvulnerable() + " invisible " + e.isInvisible() + " name " + e.getName().getString());
+                return p().blockPosition().toShortString() + ": " + left;
+            }));
             if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
             turn("autofight", false);
             cmd("time set noon");

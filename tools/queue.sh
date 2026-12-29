@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs hidden pack checks one after another, never two clients at once. usage: tools/queue.sh ftb|fn|bmc4 ...
+# Runs hidden pack checks one after another, never two clients at once. usage: tools/queue.sh ftb|fn|bmc4|rl ...
 W=worktrees/forge-1.20.1
 PS="powershell -NoProfile -ExecutionPolicy Bypass -File"
 for pack in "$@"; do
@@ -7,6 +7,8 @@ for pack in "$@"; do
   sleep 4
   case $pack in
     ftb) $PS tools/selftest.ps1 -Game testinstanz-ftb -Log run/ftb.log -Minutes 14 > run/ftb.txt 2>&1 ;;
+    rl) $PS worktrees/forge-1.12.2/forge-1.12.2/packtest.ps1 -Target worktrees/forge-1.12.2/testinstanz/rl > run/rl.txt 2>&1
+       cp worktrees/forge-1.12.2/testinstanz/rl/game/selftest.log run/rl.log ;;
     *) $PS $W/forge-1.20.1/tools/selftest.ps1 -Game $W/testinstanz/$pack/game -Minutes 14 > run/$pack.txt 2>&1
        cp $W/testinstanz/$pack/game/selftest.log run/$pack.log ;;
   esac
