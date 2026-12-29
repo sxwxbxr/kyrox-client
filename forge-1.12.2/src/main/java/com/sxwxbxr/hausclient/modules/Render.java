@@ -23,9 +23,11 @@ import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.item.EntityMinecartContainer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.tileentity.TileEntityChest;
+import net.minecraft.tileentity.TileEntityDispenser;
 import net.minecraft.tileentity.TileEntityEnderChest;
+import net.minecraft.tileentity.TileEntityHopper;
+import net.minecraft.tileentity.TileEntityLockableLoot;
 import net.minecraft.tileentity.TileEntityMobSpawner;
-import net.minecraft.tileentity.TileEntityShulkerBox;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
@@ -259,7 +261,8 @@ public final class Render {
             ResourceLocation id = TileEntity.getKey(t.getClass());
             if (t instanceof TileEntityMobSpawner || id != null && id.getPath().contains("spawner")) return spawners.value ? 0xFFFF40FF : 0;
             if (!chests.value) return 0;
-            return t instanceof TileEntityChest || t instanceof TileEntityShulkerBox || t instanceof TileEntityEnderChest ? 0xFFFFAA00 : 0;
+            // Chests of other mods extend this as well.
+            return t instanceof TileEntityLockableLoot && !(t instanceof TileEntityHopper || t instanceof TileEntityDispenser) || t instanceof TileEntityChest || t instanceof TileEntityEnderChest ? 0xFFFFAA00 : 0;
         }
     }
 

@@ -2,6 +2,7 @@ package com.sxwxbxr.hausclient.core;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** One stored value with its German label. */
 public abstract class Setting<T> {
@@ -32,6 +33,8 @@ public abstract class Setting<T> {
 
     public static final class Num extends Setting<Double> {
         public final double min, max, step;
+        /** While true the value is set by the function itself and only shown. */
+        public BooleanSupplier locked = () -> false;
 
         public Num(String key, String label, double value, double min, double max, double step) {
             super(key, label, value);

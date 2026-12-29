@@ -54,16 +54,30 @@ public final class Modules {
 
     private Modules() {}
 
+    private static void failed(Module m, Throwable e) {
+        Hausclient.LOG.error("{} switched off after an error", m.id, e);
+        m.enabled.value = false;
+        m.failed = true;
+        message(m.name + " nach einem Fehler ausgeschaltet, siehe Log");
+        if (m == AFK_MINING) AFK_MINING.abort();
+    }
+
     static void tick(EntityPlayerSP p) {
         Module.MC = Minecraft.getMinecraft();
         Hands.tick(p);
         boolean ok = p != null;
-        if (ok) SHELTER.step(p);
-        else SHELTER.reset();
+        try {
+            if (ok) SHELTER.step(p);
+            else SHELTER.reset();
+        } catch (RuntimeException | LinkageError e) {
+            SHELTER.reset();
+            failed(SHELTER, e);
+        }
         for (Module m : ALL) {
             while (m.key.isPressed()) if (ok) pressed(m, p);
             try {
                 boolean on = ok && m.enabled.value && !m.action;
+                if (on) m.failed = false;
                 if (on != m.active) {
                     m.active = on;
                     if (on) m.onEnable(p);
@@ -71,9 +85,7 @@ public final class Modules {
                 }
                 if (on) m.tick(p);
             } catch (RuntimeException | LinkageError e) {
-                Hausclient.LOG.error("{} switched off after an error", m.id, e);
-                m.enabled.value = false;
-                message(m.name + " nach einem Fehler ausgeschaltet, siehe Log");
+                failed(m, e);
             }
         }
         BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running());

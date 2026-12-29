@@ -173,6 +173,7 @@ final class MenuScreen extends GuiScreen {
         String state = m.action ? "AKTION" : m.enabled.value ? "AN" : "AUS";
         ui.text(Type.BUTTON, state, x + pad, y, 0, head, 0, !m.action && m.enabled.value ? area.text : Ui.FAINT);
         String key = m == waitingForKey ? "TASTE DRÜCKEN" : m.key.getKeyCode() == 0 ? "KEINE TASTE" : m.key.getDisplayName().toUpperCase(Locale.GERMAN);
+        if (m != waitingForKey && shared(m.key) != null) key += " (DOPPELT)";
         int kw = ui.width(Type.LABEL, key);
         float kh = hover(ui, "key." + m.id, x + w - pad - kw - ui.px(8), y, kw + ui.px(16), head, () -> waitingForKey = m);
         ui.text(Type.LABEL, key, x + w - pad - kw, y, 0, head, 0, m == waitingForKey ? area.text : Ui.mix(Ui.MUTED, Ui.STRONG, kh));
@@ -204,6 +205,13 @@ final class MenuScreen extends GuiScreen {
         return I18n.format("hausclient.info." + m.id);
     }
 
+    /** Name of another function on the same key, or null. */
+    private String shared(KeyBinding key) {
+        for (KeyBinding k : mc.gameSettings.keyBindings)
+            if (k != key && key.getKeyCode() != 0 && k.conflicts(key)) return I18n.format(k.getKeyDescription());
+        return null;
+    }
+
     private void statusBar(Ui ui, int y, int h) {
         ui.fill(0, y, ui.width, h, Ui.BG);
         ui.fill(0, y, ui.width, ui.line(), Ui.BORDER);
@@ -211,6 +219,8 @@ final class MenuScreen extends GuiScreen {
         var local = mc.getIntegratedServer();
         if (local != null) where = "EINZELSPIELER · " + local.getFolderName();
         else where = "SERVER · " + (mc.getCurrentServerData() == null ? "?" : mc.getCurrentServerData().serverName);
+        String other = shared(Hausclient.MENU);
+        where += " · MENÜTASTE " + Hausclient.MENU.getDisplayName() + (other == null ? "" : ", AUCH BENUTZT VON " + other);
         int x = ui.px(20);
         int right = ui.width - ui.px(20 + 36);
         toggle(ui, "calm", right, y + (h - ui.px(20)) / 2, Ui.calm, true, Area.of(category), () -> Ui.calm = !Ui.calm);
@@ -280,8 +290,9 @@ final class MenuScreen extends GuiScreen {
         panelScrollMax = Math.max(0, (open.settings.size() + 1) * row + ui.px(16) - visible);
         panelScroll = MathHelper.clamp(panelScroll, 0, panelScrollMax);
         y -= (int) panelScroll;
-        ui.text(Type.BODY, "Taste (Esc löscht)", x, y, 0, row, 0, Ui.TEXT);
         Module m = open;
+        String other = shared(m.key);
+        ui.text(Type.BODY, other == null ? "Taste (Esc löscht)" : "Taste, auch benutzt von: " + other, x, y, 0, row, 0, Ui.TEXT);
         String key = m == waitingForKey ? "DRÜCKEN" : m.key.getKeyCode() == 0 ? "KEINE" : m.key.getDisplayName().toUpperCase(Locale.GERMAN);
         int kw = Math.max(ui.px(120), ui.width(Type.BUTTON, key) + ui.px(24));
         button(ui, "panel.key", key, x + w - kw, y + ui.px(4), kw, ui.px(34), true, () -> waitingForKey = m);
@@ -319,14 +330,14 @@ final class MenuScreen extends GuiScreen {
         int at = (int) Math.round(part * (track - knob));
         ui.fill(x, mid - ui.line(), track, 2 * ui.line(), Ui.BORDER_STRONG);
         ui.fill(x, mid - ui.line(), at, 2 * ui.line(), area.solid);
-        ui.fill(x + at, mid - knob, knob, 2 * knob, Ui.mix(Ui.TEXT, Ui.STRONG, hover));
+        ui.fill(x + at, mid - knob, knob, 2 * knob, n.locked.getAsBoolean() ? Ui.FAINT : Ui.mix(Ui.TEXT, Ui.STRONG, hover));
         if (id.equals(focus)) ui.border(x - ui.px(4), mid - knob - ui.px(4), track + ui.px(8), 2 * knob + ui.px(8), area.text);
         String text = n.step >= 1 ? String.valueOf(n.asInt()) : String.format(Locale.GERMANY, "%.2f", n.value);
         ui.text(Type.BUTTON, text, x + track, y, label, h, 1, Ui.STRONG);
     }
 
     private static void set(Setting.Num n, double v) {
-        n.value = MathHelper.clamp(n.min + Math.round((v - n.min) / n.step) * n.step, n.min, n.max);
+        if (!n.locked.getAsBoolean()) n.value = MathHelper.clamp(n.min + Math.round((v - n.min) / n.step) * n.step, n.min, n.max);
     }
 
     private void picker(Ui ui, Area area, int x, int y, int w, int visible) {

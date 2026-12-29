@@ -18,7 +18,7 @@ import org.lwjgl.input.Keyboard;
 @Mod(modid = "hausclient", name = "Hausclient", clientSideOnly = true, acceptableRemoteVersions = "*", acceptedMinecraftVersions = "[1.12.2]")
 public final class Hausclient {
     public static final Logger LOG = LogManager.getLogger("hausclient");
-    private static final KeyBinding MENU = new KeyBinding("key.hausclient.menu", Keyboard.KEY_INSERT, Modules.KEYS);
+    static final KeyBinding MENU = new KeyBinding("key.hausclient.menu", Keyboard.KEY_INSERT, Modules.KEYS);
 
     @Mod.EventHandler
     public void init(FMLInitializationEvent event) {

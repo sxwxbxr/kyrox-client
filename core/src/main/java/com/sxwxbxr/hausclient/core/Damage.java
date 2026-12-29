@@ -26,6 +26,19 @@ public final class Damage {
         };
     }
 
+    /** Before armour, for a target in full view. @param distance between the feet of both */
+    public static double explosion(double power, double distance) {
+        double near = 1 - distance / (2 * power);
+        return near <= 0 ? 0 : (near * near + near) / 2 * 7 * 2 * power + 1;
+    }
+
+    /** Largest loss by effects within so many ticks. @param poison level from 1, 0 for none; it stops at one health point @param wither the same */
+    public static double overTime(int poison, int wither, boolean fire, double health, int ticks) {
+        double p = poison <= 0 ? 0 : Math.ceil(ticks / (double) Math.max(1, 25 >> (poison - 1)));
+        double w = wither <= 0 ? 0 : Math.ceil(ticks / (double) Math.max(1, 40 >> (wither - 1)));
+        return Math.min(p, Math.max(0, health - 1)) + w + (fire ? Math.ceil(ticks / 20.0) : 0);
+    }
+
     static double clamp(double v, double min, double max) {
         return Math.max(min, Math.min(max, v));
     }

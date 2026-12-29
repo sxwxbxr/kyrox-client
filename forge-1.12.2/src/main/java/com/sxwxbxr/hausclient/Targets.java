@@ -1,9 +1,13 @@
 package com.sxwxbxr.hausclient;
 
 import com.sxwxbxr.hausclient.core.Kind;
+import com.sxwxbxr.hausclient.core.Reach;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
+import net.minecraft.block.BlockDoor;
+import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityLiving;
@@ -18,6 +22,7 @@ import net.minecraft.entity.passive.AbstractHorse;
 import net.minecraft.entity.passive.EntityWolf;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.math.AxisAlignedBB;
+import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 /** What an entity is, seen from the client, and who may be attacked. */
@@ -62,5 +67,40 @@ public final class Targets {
         }
         out.sort(Comparator.comparingDouble(l -> distance(p, l)));
         return out;
+    }
+
+    /** Every cell from which a walker needs at most so many steps to the player. */
+    public static Set<Reach.Cell> ways(EntityPlayerSP p, int length) {
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        return Reach.from(new Reach.World() {
+            private double top(int x, int y, int z) {
+                IBlockState s = p.world.getBlockState(at.setPos(x, y, z));
+                if (s.getBlock() instanceof BlockDoor && s.getActualState(p.world, at).getValue(BlockDoor.OPEN)) return 0;
+                AxisAlignedBB shape = s.getCollisionBoundingBox(p.world, at);
+                return shape == null ? 0 : shape.maxY;
+            }
+
+            @Override public boolean free(int x, int y, int z) {
+                // Carpets and snow are walked over.
+                return top(x, y, z) < 0.3;
+            }
+
+            @Override public boolean carries(int x, int y, int z) {
+                double below = top(x, y - 1, z);
+                if (below > 0 && below <= 1) return true;
+                IBlockState s = p.world.getBlockState(at.setPos(x, y, z));
+                return s.getMaterial().isLiquid() || s.getBlock().isLadder(s, p.world, at, p);
+            }
+        }, cell(p, 0), length);
+    }
+
+    private static Reach.Cell cell(Entity e, int down) {
+        BlockPos at = new BlockPos(e);
+        return new Reach.Cell(at.getX(), at.getY() - down, at.getZ());
+    }
+
+    /** A jumping or swimming enemy is a bit above the cell it walks on. */
+    public static boolean hasWay(Set<Reach.Cell> ways, Entity e) {
+        return ways.contains(cell(e, 0)) || ways.contains(cell(e, 1));
     }
 }

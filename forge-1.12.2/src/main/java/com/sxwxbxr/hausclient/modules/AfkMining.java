@@ -9,6 +9,7 @@ import com.sxwxbxr.hausclient.RlLink;
 import com.sxwxbxr.hausclient.Use;
 import com.sxwxbxr.hausclient.Weapons;
 import com.sxwxbxr.hausclient.core.Afk;
+import com.sxwxbxr.hausclient.core.Damage;
 import com.sxwxbxr.hausclient.core.Setting;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -23,7 +24,11 @@ import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.gui.GuiDisconnected;
 import net.minecraft.client.gui.GuiMainMenu;
 import net.minecraft.client.multiplayer.WorldClient;
+import net.minecraft.init.MobEffects;
+import net.minecraft.item.Item;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.potion.Potion;
 import net.minecraft.util.math.Vec3d;
 import net.minecraft.util.text.TextComponentString;
 
@@ -43,6 +48,7 @@ public final class AfkMining extends Module {
     private int idle, full, restarts, trashWait;
     private Vec3d place;
     private String leaving;
+    private EntityPlayerSP self;
 
     public AfkMining() {
         super(Category.BARITONE, "afkmining", "AFK-Mining");
@@ -102,11 +108,16 @@ public final class AfkMining extends Module {
             Module m = Modules.byId(id);
             before.put(m, m.enabled.value);
             m.enabled.value = true;
+            m.failed = false;
         }
+        // Another chance after an error.
+        Modules.SHELTER.failed = false;
         running = true;
+        self = p;
         idle = full = restarts = trashWait = 0;
         place = p.getPositionVector();
-        BaritoneLink.careful(TOOL_RESERVE);
+        BaritoneLink.careful(TOOL_RESERVE, java.util.stream.StreamSupport.stream(Item.REGISTRY.spliterator(), false)
+                .filter(i -> i instanceof ItemBlock && Modules.SHELTER.allowed(((ItemBlock) i).getBlock())).collect(Collectors.toList()));
         BaritoneLink.mine(Modules.MINE.plain());
         Modules.message(hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft, aber ohne Totem");
     }
@@ -129,9 +140,14 @@ public final class AfkMining extends Module {
 
     @Override protected void tick(EntityPlayerSP p) {
         if (!running) return;
-        if (!p.isEntityAlive()) {
+        // Another player object: dead and back already, or in another dimension.
+        if (!p.isEntityAlive() || p != self) {
             Hausclient.LOG.info("AFK mining ended: died");
             enabled.value = false;
+            return;
+        }
+        if (Modules.SHELTER.failed || before.keySet().stream().anyMatch(m -> m.failed)) {
+            leaving = "Eine Schutzfunktion ist ausgefallen";
             return;
         }
         boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
@@ -144,12 +160,14 @@ public final class AfkMining extends Module {
         }
         int free = free(p);
         full = free == 0 ? full + 1 : 0;
+        // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
+        BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
         String body = body(p);
         if (body != null) {
             leaving = body;
             return;
         }
-        Afk.Decision d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.worstHit(), Modules.SHELTER.closed(), totem(p), hadTotem,
+        Afk.Decision d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem,
                 p.isInLava(), p.getAir(), p.getFoodStats().getFoodLevel(), Use.meals(p), tools(p), free, full, idle, restarts));
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();
@@ -167,6 +185,21 @@ public final class AfkMining extends Module {
             }
             case GO_ON -> {}
         }
+    }
+
+    /** Until the server has noticed that the world was left. */
+    private static double overTime(EntityPlayerSP p) {
+        return Damage.overTime(level(p, MobEffects.POISON), level(p, MobEffects.WITHER), p.isBurning() && !p.isPotionActive(MobEffects.FIRE_RESISTANCE), Weapons.health(p), 20);
+    }
+
+    private static int level(EntityPlayerSP p, Potion effect) {
+        var e = p.getActivePotionEffect(effect);
+        return e == null ? 0 : e.getAmplifier() + 1;
+    }
+
+    /** After an error in here nobody would watch over the player any more. */
+    public void abort() {
+        if (running) leaving = "Fehler im AFK-Mining";
     }
 
     /** Called after all functions have run, because nothing may touch the player afterwards. */

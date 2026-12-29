@@ -15,11 +15,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.item.Item;
 
 /** Talks to the separately installed Baritone, if there is one. */
 public final class BaritoneLink {
     /** The 1.12 build is a launch tweaker, not a Forge mod, so only its classes tell. */
-    private static final boolean LOADED = present();
+    private static boolean loaded = present();
     /** Set every tick: a module needs hands, look or movement. The job goes on once it is false. */
     private static boolean pause;
 
@@ -35,16 +36,31 @@ public final class BaritoneLink {
     }
 
     public static boolean loaded() {
-        return LOADED;
+        return loaded;
     }
 
     public static void setPause(boolean wanted) {
-        if (wanted && LOADED) Api.register();
+        if (wanted && loaded) try {
+            Api.register();
+        } catch (LinkageError e) {
+            unusable(e);
+        }
         pause = wanted;
     }
 
     public static boolean working() {
-        return LOADED && Api.working();
+        try {
+            return loaded && Api.working();
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
+    private static void unusable(LinkageError e) {
+        loaded = false;
+        Hausclient.LOG.error("This version of Baritone does not fit", e);
+        Modules.message("Diese Baritone-Version passt nicht");
     }
 
     public static void go(int x, Integer y, int z) {
@@ -65,9 +81,14 @@ public final class BaritoneLink {
         }
     }
 
-    /** Protects tools, uses the whole inventory and takes no risky jumps, until {@link #normal}. */
-    public static void careful(int toolReserve) {
-        Api.careful(toolReserve);
+    /** Protects tools, uses the whole inventory and takes no risky jumps, until {@link #normal}. @param cheap blocks for bridges */
+    public static void careful(int toolReserve, List<Item> cheap) {
+        Api.careful(toolReserve, cheap);
+    }
+
+    /** Only between {@link #careful} and {@link #normal}. */
+    public static void building(boolean allowed) {
+        Api.building(allowed);
     }
 
     public static void normal() {
@@ -102,8 +123,16 @@ public final class BaritoneLink {
             s.value = value;
         }
 
-        static void careful(int toolReserve) {
+        static void building(boolean allowed) {
             Settings s = BaritoneAPI.getSettings();
+            // Switched off by the player before: stays off.
+            change(s.allowPlace, allowed && (Boolean) OLD.getOrDefault(s.allowPlace, s.allowPlace.value));
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        static void careful(int toolReserve, List<Item> cheap) {
+            Settings s = BaritoneAPI.getSettings();
+            change((Settings.Setting) s.acceptableThrowawayItems, cheap);
             change(s.allowInventory, true);
             change(s.itemSaver, true);
             change(s.itemSaverThreshold, toolReserve);

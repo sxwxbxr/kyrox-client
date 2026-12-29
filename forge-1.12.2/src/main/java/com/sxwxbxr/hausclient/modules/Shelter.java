@@ -33,6 +33,7 @@ import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.AxisAlignedBB;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
+import net.minecraftforge.oredict.OreDictionary;
 
 /** Emergency shelter: close, heal, take the own blocks back. Its key works without AutoFight too. */
 public final class Shelter extends Module {
@@ -57,6 +58,7 @@ public final class Shelter extends Module {
     }
 
     @Override protected void run(EntityPlayerSP p) {
+        failed = false;
         if (running()) {
             phase = Phase.OPEN;
             age = 0;
@@ -104,12 +106,22 @@ public final class Shelter extends Module {
             if (!(stack.getItem() instanceof ItemBlock)) continue;
             Block b = block(stack);
             IBlockState s = b.getDefaultState();
-            if (blocks.value.contains(String.valueOf(b.getRegistryName())) && !(b instanceof BlockFalling) && !b.hasTileEntity(s) && s.isFullCube()) out.add(i);
+            if (allowed(b) && !b.hasTileEntity(s) && s.isFullCube()) out.add(i);
         }
         Comparator<Integer> size = Comparator.comparingInt(i -> -p.inventory.getStackInSlot(i).getCount());
         Comparator<Integer> tough = Comparator.comparingDouble(i -> -block(p.inventory.getStackInSlot(i)).getExplosionResistance(null));
         out.sort(creeper ? tough.thenComparing(size) : size);
         return out;
+    }
+
+    /** Chosen ones and every plain stone, whatever the pack calls it. */
+    public boolean allowed(Block b) {
+        if (b instanceof BlockFalling) return false;
+        if (blocks.value.contains(String.valueOf(b.getRegistryName()))) return true;
+        ItemStack s = new ItemStack(b);
+        if (s.isEmpty()) return false;
+        for (int id : OreDictionary.getOreIDs(s)) if (List.of("stone", "cobblestone").contains(OreDictionary.getOreName(id))) return true;
+        return false;
     }
 
     /** The walls stand and nothing hits through them. */
@@ -127,7 +139,7 @@ public final class Shelter extends Module {
     }
 
     public boolean canBuild(EntityPlayerSP p) {
-        return p.onGround && stock(p) >= plan(p, new BlockPos(p), 1, 0).size();
+        return !failed && p.onGround && stock(p) >= plan(p, new BlockPos(p), 1, 0).size();
     }
 
     private static List<Bunker.Pos> plan(EntityPlayerSP p, BlockPos feet, double dx, double dz) {
@@ -249,7 +261,9 @@ public final class Shelter extends Module {
         if (slot >= 0) Use.start(this, p, slot);
         boolean hopeless = slot < 0 && p.getFoodStats().getFoodLevel() < 18 && !Hands.using();
         if (healthy || hopeless || breached) strike(p, siege);
-        if (siege.isEmpty() && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY || Control.playerSteers()) {
+        // A creeper lights up as soon as it sees the player again.
+        boolean creeper = !p.world.getEntitiesWithinAABB(EntityCreeper.class, p.getEntityBoundingBox().grow(8), EntityCreeper::isEntityAlive).isEmpty();
+        if (siege.isEmpty() && !creeper && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY || Control.playerSteers()) {
             phase = Phase.OPEN;
             age = 0;
         }
@@ -281,7 +295,37 @@ public final class Shelter extends Module {
             return;
         }
         if (Hands.using()) return;
-        dig(p, placed.keySet().iterator().next());
+        List<EntityLivingBase> near = new ArrayList<>(Targets.near(p, 8, false, false, false));
+        near.removeIf(e -> Targets.distance(p, e) > 3 && !p.canEntityBeSeen(e));
+        if (!near.isEmpty()) {
+            if (Modules.AUTO_FIGHT.active() && exit(p)) {
+                // Fighting needs the hands and room, a few blocks do not matter then.
+                reset();
+                return;
+            }
+            if (near.stream().anyMatch(e -> e instanceof EntityCreeper c && c.getCreeperState() > 0)) {
+                digging = null;
+                phase = Phase.CLOSE;
+                age = closed = 0;
+                return;
+            }
+            if (Targets.distance(p, near.get(0)) <= 3) {
+                strike(p, near);
+                return;
+            }
+        }
+        // With enemies near one side is opened from top to bottom, which makes the quickest way out.
+        dig(p, near.isEmpty() ? placed.keySet().iterator().next() : placed.keySet().stream().min(Comparator.comparingInt(this::way)).orElseThrow());
+    }
+
+    private int way(BlockPos b) {
+        int x = b.getX() - feet.getX(), y = b.getY() - feet.getY(), z = b.getZ() - feet.getZ();
+        return Math.abs(x) + Math.abs(z) == 1 && (y == 0 || y == 1) ? 3 * x + z : 9;
+    }
+
+    private static boolean exit(EntityPlayerSP p) {
+        for (EnumFacing d : EnumFacing.HORIZONTALS) if (Control.walkable(p, p.posX + d.getXOffset(), p.posZ + d.getZOffset())) return true;
+        return false;
     }
 
     /**
