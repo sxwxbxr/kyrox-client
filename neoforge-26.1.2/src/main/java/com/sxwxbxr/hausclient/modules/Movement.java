@@ -16,7 +16,7 @@ public final class Movement {
     /** The surface is made solid in mixin.LivingEntityMixin; this brings the player up to it. */
     public static final class Jesus extends Module {
         public Jesus() {
-            super(Category.BEWEGUNG, "jesus", "Jesus");
+            super(Category.BEWEGEN, "jesus", "Jesus");
         }
 
         public boolean stands(LocalPlayer p) {
@@ -35,7 +35,7 @@ public final class Movement {
         private boolean oldFlying;
 
         public Flight() {
-            super(Category.BEWEGUNG, "flight", "Flight");
+            super(Category.BEWEGEN, "flight", "Flight");
         }
 
         @Override protected void onEnable(LocalPlayer p) {
@@ -63,7 +63,7 @@ public final class Movement {
         private final Identifier modifier;
 
         private Boost(String id, String name, Holder<Attribute> attribute, AttributeModifier.Operation operation, String label, double value, double max) {
-            super(Category.BEWEGUNG, id, name);
+            super(Category.BEWEGEN, id, name);
             this.attribute = attribute;
             this.operation = operation;
             amount = num("mehr", label, value, 0.1, max, 0.1);

@@ -10,6 +10,7 @@ import net.neoforged.neoforge.client.event.ClientChatEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
+import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
@@ -30,9 +31,10 @@ public final class Hausclient {
             if (BaritoneLink.blocksChat(e.getMessage(), Modules.allowed())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, Control::apply);
+        NeoForge.EVENT_BUS.addListener(RenderGuiEvent.Post.class, e -> Hud.draw(e.getGuiGraphics(), e.getPartialTick().getGameTimeDeltaPartialTick(true)));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {
             Minecraft mc = Minecraft.getInstance();
-            while (MENU.consumeClick()) if (mc.player != null) mc.setScreen(new MenuScreen(Module.Category.SEHEN));
+            while (MENU.consumeClick()) if (mc.player != null) mc.setScreen(new MenuScreen());
             Modules.tick(mc.level == null ? null : mc.player);
         });
     }

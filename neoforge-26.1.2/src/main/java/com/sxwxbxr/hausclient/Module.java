@@ -13,7 +13,8 @@ public abstract class Module {
     /** Set by the first tick: modules are built before Minecraft is. */
     protected static Minecraft MC;
 
-    public enum Category { SEHEN("Sehen"), ANTI("Anti"), KAMPF("Kampf"), BEWEGUNG("Bewegung"), DINGE("Items"), BARITONE("Baritone");
+    public enum Category { SEHEN("Sehen"), BEWEGEN("Bewegen"), ANTI("Anti"), KAMPF("Kampf"), ALLTAG("Alltag"), BARITONE("Baritone");
+
         public final String label;
 
         Category(String label) {

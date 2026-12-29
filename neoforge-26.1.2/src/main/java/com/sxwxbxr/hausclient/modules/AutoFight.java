@@ -28,7 +28,6 @@ import java.util.Random;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
@@ -66,6 +65,7 @@ public final class AutoFight extends Module {
     private final DamageMemory memory = new DamageMemory();
     private final Random random = new Random();
     private Decision last = Decision.NOTHING;
+    private LivingEntity shown;
     private boolean defending, dirty;
     private long now;
     private double lastHealth;
@@ -81,9 +81,18 @@ public final class AutoFight extends Module {
         return active() && defending;
     }
 
+    /** Target whose numbers belong on the screen, or null. */
+    public LivingEntity shownTarget() {
+        return active() && show.value && shown != null && shown.isAlive() ? shown : null;
+    }
+
+    public Fight.Outlook outlook() {
+        return last.outlook();
+    }
+
     /** What it does and why, for the menu. */
     public String status() {
-        return active() ? "AutoFight: " + last.reason() + numbers() : "";
+        return active() ? last.reason() + numbers() : "";
     }
 
     private String numbers() {
@@ -101,6 +110,7 @@ public final class AutoFight extends Module {
 
     @Override protected void onDisable(LocalPlayer p) {
         defending = false;
+        shown = null;
         last = Decision.NOTHING;
         if (p != null) Hands.release(this, p);
         save();
@@ -117,6 +127,7 @@ public final class AutoFight extends Module {
         if (now % 1200 == 0) save();
         if (!p.isAlive() || p.isCreative() || p.isSpectator() || Modules.SHELTER.running()) {
             defending = false;
+            shown = null;
             return;
         }
         List<Dodge.Arrow> arrows = arrows(p);
@@ -145,11 +156,7 @@ public final class AutoFight extends Module {
             if (defending) act(p, d, target, hotbar, byId, shooters, arrows, away);
             else Hands.release(this, p);
         }
-        if (show.value && target != null) Gizmos.billboardTextOverMob(target, 0, numbers().trim(), color(d.outlook().style()), 0.5f).setAlwaysOnTop();
-    }
-
-    private static int color(Style s) {
-        return s == Style.BOLD ? 0xFF55FF55 : s == Style.TIGHT ? 0xFFFFFF55 : 0xFFFF5555;
+        shown = target;
     }
 
     /** Weak walkers are hit while the job goes on; everything else deserves full attention. */

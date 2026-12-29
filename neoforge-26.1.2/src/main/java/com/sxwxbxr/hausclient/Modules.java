@@ -19,7 +19,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.Connection;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.neoforged.fml.loading.FMLPaths;
 
@@ -37,7 +36,7 @@ public final class Modules {
     public static final Module ANTI_KNOCKBACK = new Anti.Flag(Module.Category.ANTI, "antiknockback", "AntiKnockback");
     public static final Module ANTI_SPAM = new Anti.Flag(Module.Category.ANTI, "antispam", "AntiSpam");
     public static final Module ANTI_WATER_PUSH = new Anti.Flag(Module.Category.ANTI, "antiwaterpush", "AntiWaterPush");
-    public static final Module NO_FALL = new Anti.Flag(Module.Category.BEWEGUNG, "nofall", "NoFall");
+    public static final Module NO_FALL = new Anti.Flag(Module.Category.BEWEGEN, "nofall", "NoFall");
     public static final Movement.Jesus JESUS = new Movement.Jesus();
     public static final Movement.Flight FLIGHT = new Movement.Flight();
 
@@ -89,7 +88,7 @@ public final class Modules {
             } catch (RuntimeException | LinkageError e) {
                 Hausclient.LOG.error("{} switched off after an error", m.id, e);
                 m.enabled.value = false;
-                message(p, m.name + " nach einem Fehler ausgeschaltet, siehe Log");
+                message(m.name + " nach einem Fehler ausgeschaltet, siehe Log");
             }
         }
         BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running());
@@ -97,22 +96,23 @@ public final class Modules {
 
     private static void pressed(Module m, LocalPlayer p, boolean ok) {
         if (!ok) {
-            message(p, "Hausclient ist auf diesem Server gesperrt");
+            message("Hausclient ist auf diesem Server gesperrt");
         } else if (m.action) {
             m.run(p);
         } else {
             m.enabled.value = !m.enabled.value;
-            message(p, m.name + (m.enabled.value ? " an" : " aus"));
+            message(m.name + (m.enabled.value ? " an" : " aus"));
             save();
         }
     }
 
-    public static void message(LocalPlayer p, String text) {
-        if (p != null) p.sendOverlayMessage(Component.literal(text));
+    public static void message(String text) {
+        Hud.notice(text);
     }
 
     static void load() {
         Properties stored = read(FILE);
+        Ui.calm = Boolean.parseBoolean(stored.getProperty("menue.ruhig"));
         for (Module m : ALL) {
             m.enabled.load(stored.getProperty(m.id + ".an"));
             for (Setting<?> s : m.settings) s.load(stored.getProperty(m.id + "." + s.key));
@@ -121,6 +121,7 @@ public final class Modules {
 
     static void save() {
         Properties out = new Properties();
+        out.setProperty("menue.ruhig", String.valueOf(Ui.calm));
         for (Module m : ALL) {
             out.setProperty(m.id + ".an", m.enabled.save());
             for (Setting<?> s : m.settings) out.setProperty(m.id + "." + s.key, s.save());

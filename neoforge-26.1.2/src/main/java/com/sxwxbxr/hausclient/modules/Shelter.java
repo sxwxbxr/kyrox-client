@@ -56,7 +56,7 @@ public final class Shelter extends Module {
             phase = Phase.OPEN;
             age = 0;
         } else if (!canBuild(p)) {
-            Modules.message(p, "Zu wenig erlaubte Blöcke für den Bunker");
+            Modules.message("Zu wenig erlaubte Blöcke für den Bunker");
         } else {
             Vec3 look = p.getLookAngle();
             start(p, look.x, look.z, true);
@@ -134,7 +134,7 @@ public final class Shelter extends Module {
 
     private void close(LocalPlayer p) {
         if (!byKey && Control.playerSteers() || age > GIVE_UP || p.blockPosition().distManhattan(feet) > 1) {
-            Modules.message(p, "Bunker abgebrochen");
+            Modules.message("Bunker abgebrochen");
             phase = Phase.OPEN;
             age = 0;
             return;
@@ -149,7 +149,7 @@ public final class Shelter extends Module {
             if (++closed < CONFIRMED) return;
             int ticks = age - closed + 1;
             Hausclient.LOG.info("Shelter closed after {} ticks with {} blocks", ticks, placed.size());
-            Modules.message(p, String.format(Locale.GERMANY, "Bunker zu nach %.2f s", ticks / 20.0));
+            Modules.message(String.format(Locale.GERMANY, "Bunker zu nach %.2f s", ticks / 20.0));
             phase = Phase.INSIDE;
             age = 0;
             return;

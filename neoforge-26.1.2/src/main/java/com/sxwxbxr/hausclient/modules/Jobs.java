@@ -19,7 +19,7 @@ public final class Jobs {
         abstract String start();
 
         @Override protected void run(LocalPlayer p) {
-            Modules.message(p, BaritoneLink.loaded() ? start() : "Baritone ist nicht installiert");
+            Modules.message(BaritoneLink.loaded() ? start() : "Baritone ist nicht installiert");
         }
     }
 

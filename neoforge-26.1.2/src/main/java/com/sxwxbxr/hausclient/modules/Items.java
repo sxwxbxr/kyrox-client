@@ -54,7 +54,7 @@ public final class Items {
         private Item trying;
 
         public AutoTotem() {
-            super(Category.KAMPF, "autototem", "AutoTotem (auch Curios)");
+            super(Category.KAMPF, "autototem", "AutoTotem");
         }
 
         private static boolean totem(ItemStack s) {
@@ -92,7 +92,7 @@ public final class Items {
         private final Setting.Num below = num("ab", "Essen ab so vielen Hungerpunkten", 14, 1, 19, 1);
 
         public AutoEat() {
-            super(Category.DINGE, "autoeat", "AutoEat");
+            super(Category.ALLTAG, "autoeat", "AutoEat");
         }
 
         @Override protected void tick(LocalPlayer p) {
@@ -108,7 +108,7 @@ public final class Items {
 
     public static final class AutoTool extends Module {
         public AutoTool() {
-            super(Category.DINGE, "autotool", "AutoTool");
+            super(Category.ALLTAG, "autotool", "AutoTool");
         }
 
         /** @return hotbar slot that breaks this block fastest, the current one on a tie */
@@ -144,7 +144,7 @@ public final class Items {
     /** Only the 27 slots between hotbar and armour; hotbar, armour, offhand and Curios stay as they are. */
     public static final class Sort extends Module {
         public Sort() {
-            super(Category.DINGE, "sortieren", "Inventar sortieren", true);
+            super(Category.ALLTAG, "sortieren", "Inventar sortieren", true);
         }
 
         @Override protected void run(LocalPlayer p) {
@@ -176,7 +176,7 @@ public final class Items {
         private final Setting.Ids list = ids("liste", "Was Müll ist", false);
 
         public Trash() {
-            super(Category.DINGE, "muell", "Müll wegwerfen", true);
+            super(Category.ALLTAG, "muell", "Müll wegwerfen", true);
         }
 
         @Override protected void run(LocalPlayer p) {
@@ -189,7 +189,7 @@ public final class Items {
                 Hands.click(p, i, 1, ContainerInput.THROW);
                 thrown++;
             }
-            Modules.message(p, list.value.isEmpty() ? "Die Müll-Liste ist leer (Menü, Items)" : thrown + " Stapel weggeworfen");
+            Modules.message(list.value.isEmpty() ? "Die Müll-Liste ist leer (Menü, Alltag)" : thrown + " Stapel weggeworfen");
         }
     }
 
@@ -198,7 +198,7 @@ public final class Items {
         private final ItemStack[] last = new ItemStack[9];
 
         public Refill() {
-            super(Category.DINGE, "nachfuellen", "Hotbar nachfüllen");
+            super(Category.ALLTAG, "nachfuellen", "Hotbar nachfüllen");
         }
 
         @Override protected void onEnable(LocalPlayer p) {
@@ -242,7 +242,7 @@ public final class Items {
         private static final int RADIUS = 4;
 
         public AutoFarm() {
-            super(Category.DINGE, "autofarm", "AutoFarm");
+            super(Category.ALLTAG, "autofarm", "AutoFarm");
         }
 
         @Override protected void tick(LocalPlayer p) {
@@ -278,7 +278,7 @@ public final class Items {
     /** The server accepts a block from 70 % progress on, so 1.4 times the speed is the honest maximum. */
     public static final class FastBreak extends Module {
         public FastBreak() {
-            super(Category.DINGE, "fastbreak", "FastBreak");
+            super(Category.ALLTAG, "fastbreak", "FastBreak");
             NeoForge.EVENT_BUS.addListener(PlayerEvent.BreakSpeed.class, e -> {
                 if (active() && e.getEntity() == MC.player) e.setNewSpeed(e.getNewSpeed() * 1.4f);
             });
@@ -291,7 +291,7 @@ public final class Items {
 
     public static final class FastPlace extends Module {
         public FastPlace() {
-            super(Category.DINGE, "fastplace", "FastPlace");
+            super(Category.ALLTAG, "fastplace", "FastPlace");
         }
 
         @Override protected void tick(LocalPlayer p) {

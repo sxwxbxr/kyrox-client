@@ -99,7 +99,7 @@ public final class Combat {
         private int menu = -1, next, wait;
 
         public AutoSteal() {
-            super(Category.DINGE, "autosteal", "AutoSteal");
+            super(Category.ALLTAG, "autosteal", "AutoSteal");
         }
 
         @Override protected void tick(LocalPlayer p) {
