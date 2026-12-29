@@ -70,6 +70,7 @@ final class MenuScreen extends Screen {
         super.extractRenderState(g, mouseX, mouseY, a);
         g.centeredText(font, title, width / 2, 5, 0xFFFFFFFF);
         String line = Modules.allowed() ? "Taste: anklicken und drücken, Esc löscht sie" : "Auf diesem Server gesperrt";
+        if (category == Module.Category.KAMPF) g.centeredText(font, Modules.AUTO_FIGHT.status(), width / 2, height - 26, 0xFFFFFF55);
         g.centeredText(font, line, width / 2, height - 14, Modules.allowed() ? 0xFFAAAAAA : 0xFFFF5555);
     }
 

@@ -128,6 +128,8 @@ public final class Fight {
         for (Enemy e : enemies)
             if (e.exploding && e.distance < 5) return new Decision(Action.BACK_OFF, e.id, -1, o, "Creeper zündet");
 
+        if (self.canBunker && nearest <= MELEE_FROM && self.health <= self.lowHealth() * 0.6)
+            return new Decision(Action.BUNKER, -1, -1, o, "Leben sehr niedrig, einmauern");
         if (o.style == Style.BAD) {
             String why = self.health <= self.lowHealth() * 1.4 ? "Leben niedrig" : "Kampf zu teuer";
             if (self.cornered && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + ", eingekesselt");

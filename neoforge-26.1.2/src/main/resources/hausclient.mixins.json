@@ -9,6 +9,7 @@
     "LightmapMixin",
     "LivingEntityMixin",
     "LocalPlayerMixin",
+    "MinecraftMixin",
     "PacketListenerMixin",
     "PlayerMixin"
   ],

@@ -3,11 +3,13 @@ package com.sxwxbxr.hausclient;
 import com.sxwxbxr.hausclient.core.ServerLock;
 import com.sxwxbxr.hausclient.core.Setting;
 import com.sxwxbxr.hausclient.modules.Anti;
+import com.sxwxbxr.hausclient.modules.AutoFight;
 import com.sxwxbxr.hausclient.modules.Combat;
 import com.sxwxbxr.hausclient.modules.Items;
 import com.sxwxbxr.hausclient.modules.Jobs;
 import com.sxwxbxr.hausclient.modules.Movement;
 import com.sxwxbxr.hausclient.modules.Render;
+import com.sxwxbxr.hausclient.modules.Shelter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -39,10 +41,13 @@ public final class Modules {
     public static final Movement.Jesus JESUS = new Movement.Jesus();
     public static final Movement.Flight FLIGHT = new Movement.Flight();
 
+    public static final Shelter SHELTER = new Shelter();
+    public static final AutoFight AUTO_FIGHT = new AutoFight();
+
     public static final List<Module> ALL = List.of(
             XRAY, ESP, FULLBRIGHT,
             new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
-            new Items.AutoTotem(), new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), new Combat.AutoSteal(),
+            new Items.AutoTotem(), AUTO_FIGHT, SHELTER, new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), new Combat.AutoSteal(),
             new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
             new Jobs.Go(), new Jobs.Mine(), new Jobs.Follow(), new Jobs.Stop()
@@ -69,6 +74,8 @@ public final class Modules {
         Hands.tick(p);
         boolean ok = p != null && allowed();
         BaritoneLink.tick(p, ok);
+        if (ok) SHELTER.step(p);
+        else SHELTER.reset();
         for (Module m : ALL) {
             while (m.key.consumeClick()) if (p != null) pressed(m, p, ok);
             try {
@@ -85,7 +92,7 @@ public final class Modules {
                 message(p, m.name + " nach einem Fehler ausgeschaltet, siehe Log");
             }
         }
-        BaritoneLink.setPause(Hands.using());
+        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running());
     }
 
     private static void pressed(Module m, LocalPlayer p, boolean ok) {

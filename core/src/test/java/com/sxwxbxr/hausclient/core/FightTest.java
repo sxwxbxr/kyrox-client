@@ -119,6 +119,12 @@ class FightTest {
         assertEquals(Action.FIGHT, Fight.decide(s, List.of(weak), List.of(SWORD), Decision.NOTHING).action());
     }
 
+    @Test void bunkerWhenAlmostDead() {
+        assertEquals(Action.BUNKER, Fight.decide(self(3, true, false, true), List.of(zombie(1, 3)), List.of(SWORD), Decision.NOTHING).action());
+        assertNotEquals(Action.BUNKER, Fight.decide(self(3, true, false, true), List.of(zombie(1, 9)), List.of(SWORD), Decision.NOTHING).action());
+        assertNotEquals(Action.BUNKER, Fight.decide(self(3, true, false, false), List.of(zombie(1, 3)), List.of(SWORD), Decision.NOTHING).action());
+    }
+
     @Test void unknownEnemiesCountMore() {
         assertEquals(Style.TIGHT, against(20, 0.5, null, dummy(7, 20, true)).style());
         assertEquals(Style.BAD, against(20, 0.5, null, dummy(7, 20, false)).style());
