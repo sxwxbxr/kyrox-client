@@ -6,7 +6,7 @@ license = "All rights reserved"
 modId = "hausclient"
 version = "${version}"
 displayName = "Hausclient"
-description = "Komfort-Client. Nur im Einzelspieler und auf dem eigenen Server aktiv."
+description = "Komfort-Client. Nur im Client nötig."
 
 [[mixins]]
 config = "hausclient.mixins.json"

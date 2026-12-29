@@ -87,10 +87,6 @@ public final class SelfTest {
             if (SERVER != null) join();
             until(() -> MC().player != null && MC().level != null && MC().screen == null, 600);
             sleep(60);
-            if (SERVER != null) {
-                part(parts, "lock", this::lock);
-                on(SelfTest::unlock);
-            }
             for (String c : List.of("gamerule minecraft:spawn_mobs false", "gamerule minecraft:advance_time false", "gamerule minecraft:advance_weather false",
                     "gamerule minecraft:keep_inventory true", "gamerule minecraft:immediate_respawn true", "time set noon", "weather clear")) cmd(c);
             part(parts, "menu", this::menu);
@@ -121,7 +117,7 @@ public final class SelfTest {
         if (!parts.contains(name)) return;
         LOG.info("SELFTEST part {}", name);
         try {
-            if (!name.equals("lock")) reset();
+            reset();
             s.run();
         } catch (Throwable e) {
             LOG.error("SELFTEST FAIL part {}", name, e);
@@ -157,18 +153,6 @@ public final class SelfTest {
                 new net.minecraft.client.multiplayer.ServerData("Testserver", SERVER, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null));
     }
 
-    /** Only this test driver can do that: the released jar has no way to allow another address. */
-    private static void unlock() {
-        try {
-            Modules.allowed();
-            var f = Modules.class.getDeclaredField("allowed");
-            f.setAccessible(true);
-            f.setBoolean(null, true);
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
     /** After a kick the next part starts with a new connection. */
     private void back(String after) {
         try {
@@ -180,7 +164,6 @@ public final class SelfTest {
             join();
             until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
             sleep(40);
-            on(SelfTest::unlock);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         }
@@ -309,7 +292,6 @@ public final class SelfTest {
     }
 
     private void basic() throws Exception {
-        check("lock allows single player", get(Modules::allowed), "");
         turn("fullbright", true);
         cmd("setblock 3 -63 5 diamond_ore");
         cmd("setblock 2 -63 6 iron_ore");
@@ -610,39 +592,6 @@ public final class SelfTest {
         sleep(10);
         check("baritone stops", !get(BaritoneLink::working), "");
         cmd("time set noon");
-    }
-
-    /** On a server whose address is not allowed nothing may work, Baritone included. */
-    private void lock() throws Exception {
-        check("lock refuses this server", !get(Modules::allowed), SERVER);
-        on(() -> Modules.ALL.forEach(m -> { if (!m.action) m.enabled.value = true; }));
-        sleep(20);
-        check("no function is active", get(() -> Modules.ALL.stream().noneMatch(Module::active)), get(() -> Modules.ALL.stream().filter(Module::active).map(m -> m.id).toList()));
-        on(() -> MC().setScreen(new MenuScreen()));
-        shot("locked");
-        on(() -> MC().setScreen(null));
-        Vec3 from = get(() -> p().position());
-        on(() -> { KeyBoard.press(m("bunker")); KeyBoard.press(m("sortieren")); });
-        on(() -> BaritoneLink.go(30, null, 30));
-        sleep(60);
-        check("baritone goal does not move the player", get(() -> p().position()).distanceTo(from) < 0.5 && !get(BaritoneLink::working), get(() -> p().position().toString()));
-        on(() -> new net.minecraft.client.gui.screens.ChatScreen("", false) {{ this.init(MC().getWindow().getGuiScaledWidth(), MC().getWindow().getGuiScaledHeight()); }}.handleChatInput("#goto 30 30", false));
-        sleep(60);
-        check("baritone chat command does not move the player", get(() -> p().position()).distanceTo(from) < 0.5 && !get(BaritoneLink::working), get(() -> p().position().toString()));
-        on(() -> Modules.ALL.forEach(m -> { if (!m.action) m.enabled.value = false; }));
-        sleep(4);
-    }
-
-    private static final class KeyBoard {
-        static void press(Module m) {
-            try {
-                var clicks = net.minecraft.client.KeyMapping.class.getDeclaredField("clickCount");
-                clicks.setAccessible(true);
-                clicks.setInt(m.key, 1);
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException(e);
-            }
-        }
     }
 
     private double drift(String scene, int ticks) throws InterruptedException {

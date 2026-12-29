@@ -8,7 +8,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 
-/** One switchable function. Everything it does must be gated by {@link #active}, which only the lock check in {@link Modules} sets. */
+/** One switchable function. Everything it does must be gated by {@link #active}, which only {@link Modules} sets. */
 public abstract class Module {
     /** Set by the first tick: modules are built before Minecraft is. */
     protected static Minecraft MC;

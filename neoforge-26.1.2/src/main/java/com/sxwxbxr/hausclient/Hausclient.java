@@ -6,7 +6,6 @@ import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.client.event.ClientChatEvent;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
@@ -26,9 +25,6 @@ public final class Hausclient {
             e.registerCategory(Modules.KEYS);
             e.register(MENU);
             for (Module m : Modules.ALL) e.register(m.key);
-        });
-        NeoForge.EVENT_BUS.addListener(ClientChatEvent.class, e -> {
-            if (BaritoneLink.blocksChat(e.getMessage(), Modules.allowed())) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, Control::apply);
         NeoForge.EVENT_BUS.addListener(RenderGuiEvent.Post.class, e -> Hud.draw(e.getGuiGraphics(), e.getPartialTick().getGameTimeDeltaPartialTick(true)));

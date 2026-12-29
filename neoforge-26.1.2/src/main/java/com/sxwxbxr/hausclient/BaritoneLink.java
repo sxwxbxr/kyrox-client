@@ -10,11 +10,10 @@ import baritone.api.process.IBaritoneProcess;
 import baritone.api.process.PathingCommand;
 import baritone.api.process.PathingCommandType;
 import java.util.List;
-import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.fml.ModList;
 
-/** Talks to the separately installed Baritone, if there is one, and applies the server lock to it. */
+/** Talks to the separately installed Baritone, if there is one. */
 public final class BaritoneLink {
     /** Baritone's NeoForge build really has this id. */
     private static final boolean LOADED = ModList.get().isLoaded("baritoe");
@@ -28,20 +27,12 @@ public final class BaritoneLink {
     }
 
     public static void setPause(boolean wanted) {
+        if (wanted && LOADED) Api.register();
         pause = wanted;
     }
 
     public static boolean working() {
         return LOADED && Api.working();
-    }
-
-    static void tick(LocalPlayer p, boolean allowed) {
-        if (LOADED && p != null) Api.lock(!allowed);
-    }
-
-    /** @return the message is a Baritone command and has to be swallowed on this server */
-    static boolean blocksChat(String message, boolean allowed) {
-        return LOADED && !allowed && message.startsWith(Api.settings().prefix.value);
     }
 
     public static void go(int x, Integer y, int z) {
@@ -71,7 +62,7 @@ public final class BaritoneLink {
 
     /** Own class, so that nothing of Baritone is loaded when the mod is missing. */
     private static final class Api {
-        private static boolean registered, locked, chat, anyway, prefix;
+        private static boolean registered;
 
         static IBaritone main() {
             return BaritoneAPI.getProvider().getPrimaryBaritone();
@@ -113,26 +104,10 @@ public final class BaritoneLink {
             OLD.clear();
         }
 
-        static void lock(boolean now) {
-            if (!registered) {
-                registered = true;
-                main().getPathingControlManager().registerProcess(PAUSE);
-            }
-            Settings s = settings();
-            if (now && !locked) {
-                chat = s.chatControl.value;
-                anyway = s.chatControlAnyway.value;
-                prefix = s.prefixControl.value;
-            }
-            if (now) {
-                s.chatControl.value = s.chatControlAnyway.value = s.prefixControl.value = false;
-                BaritoneAPI.getProvider().getAllBaritones().forEach(b -> b.getPathingBehavior().cancelEverything());
-            } else if (locked) {
-                s.chatControl.value = chat;
-                s.chatControlAnyway.value = anyway;
-                s.prefixControl.value = prefix;
-            }
-            locked = now;
+        static void register() {
+            if (registered) return;
+            registered = true;
+            main().getPathingControlManager().registerProcess(PAUSE);
         }
 
         /** Temporary processes interrupt the running one without ending it. */

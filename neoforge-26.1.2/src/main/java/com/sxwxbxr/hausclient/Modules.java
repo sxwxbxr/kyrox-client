@@ -1,6 +1,5 @@
 package com.sxwxbxr.hausclient;
 
-import com.sxwxbxr.hausclient.core.ServerLock;
 import com.sxwxbxr.hausclient.core.Setting;
 import com.sxwxbxr.hausclient.modules.AfkMining;
 import com.sxwxbxr.hausclient.modules.Anti;
@@ -19,11 +18,10 @@ import java.util.Properties;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.Connection;
 import net.minecraft.resources.Identifier;
 import net.neoforged.fml.loading.FMLPaths;
 
-/** All modules, their tick, the server lock and the settings file. */
+/** All modules, their tick and the settings file. */
 public final class Modules {
     static final KeyMapping.Category KEYS = new KeyMapping.Category(Identifier.fromNamespaceAndPath("hausclient", "main"));
     static final Path FILE = FMLPaths.CONFIGDIR.get().resolve("hausclient.properties");
@@ -55,31 +53,16 @@ public final class Modules {
             AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop()
     );
 
-    private static Connection checked;
-    private static boolean allowed;
-
     private Modules() {}
-
-    /** Own world or own server, decided once per connection from the address that is really connected. */
-    public static boolean allowed() {
-        var listener = Minecraft.getInstance().getConnection();
-        Connection now = listener == null ? null : listener.getConnection();
-        if (now != checked) {
-            checked = now;
-            allowed = now != null && ServerLock.allowed(now.isMemoryConnection(), now.getRemoteAddress());
-        }
-        return allowed;
-    }
 
     static void tick(LocalPlayer p) {
         Module.MC = Minecraft.getInstance();
         Hands.tick(p);
-        boolean ok = p != null && allowed();
-        BaritoneLink.tick(p, ok);
+        boolean ok = p != null;
         if (ok) SHELTER.step(p);
         else SHELTER.reset();
         for (Module m : ALL) {
-            while (m.key.consumeClick()) if (p != null) pressed(m, p, ok);
+            while (m.key.consumeClick()) if (ok) pressed(m, p);
             try {
                 boolean on = ok && m.enabled.value && !m.action;
                 if (on != m.active) {
@@ -106,10 +89,8 @@ public final class Modules {
         return ALL.stream().filter(m -> m.id.equals(id)).findFirst().orElseThrow();
     }
 
-    private static void pressed(Module m, LocalPlayer p, boolean ok) {
-        if (!ok) {
-            message("Hausclient ist auf diesem Server gesperrt");
-        } else if (m.action) {
+    private static void pressed(Module m, LocalPlayer p) {
+        if (m.action) {
             m.run(p);
         } else {
             m.enabled.value = !m.enabled.value;

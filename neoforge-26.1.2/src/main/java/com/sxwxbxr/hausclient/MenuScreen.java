@@ -179,8 +179,7 @@ final class MenuScreen extends Screen {
         ui.fill(x, y + head, w, l, Ui.BORDER);
         ui.fill(x, y, Math.round(w * a), ui.px(2), area.solid);
 
-        boolean ok = Modules.allowed();
-        String state = m.action ? "AKTION" : !m.enabled.value ? "AUS" : ok ? "AN" : "AN, GESPERRT";
+        String state = m.action ? "AKTION" : m.enabled.value ? "AN" : "AUS";
         ui.text(Type.BUTTON, state, x + pad, y, 0, head, 0, !m.action && m.enabled.value ? area.text : Ui.FAINT);
         String key = m == waitingForKey ? "TASTE DRÜCKEN" : m.key.isUnbound() ? "KEINE TASTE" : m.key.getTranslatedKeyMessage().getString().toUpperCase(Locale.GERMAN);
         int kw = ui.width(Type.LABEL, key);
@@ -189,8 +188,8 @@ final class MenuScreen extends Screen {
 
         int baseline = y + head + pad + ui.px(17);
         name(ui, Type.NAME, m, x + pad, baseline);
-        if (m.action) button(ui, "run." + m.id, "START", x + w - pad - ui.px(74), y + head + ui.px(12), ui.px(74), ui.px(28), ok, () -> run(m));
-        else toggle(ui, "on." + m.id, x + w - pad - ui.px(36), y + head + pad - ui.px(1), m.enabled.value, ok, area, () -> m.enabled.value = !m.enabled.value);
+        if (m.action) button(ui, "run." + m.id, "START", x + w - pad - ui.px(74), y + head + ui.px(12), ui.px(74), ui.px(28), true, () -> run(m));
+        else toggle(ui, "on." + m.id, x + w - pad - ui.px(36), y + head + pad - ui.px(1), m.enabled.value, true, area, () -> m.enabled.value = !m.enabled.value);
         String info = m == Modules.AUTO_FIGHT && m.active() ? Modules.AUTO_FIGHT.status() : info(m);
         ui.paragraph(Type.BODY, info, x + pad, baseline + ui.px(27), w - 2 * pad, 2, ui.px(18), Ui.MUTED);
     }
@@ -217,20 +216,18 @@ final class MenuScreen extends Screen {
     private void statusBar(Ui ui, int y, int h) {
         ui.fill(0, y, ui.width, h, Ui.BG);
         ui.fill(0, y, ui.width, ui.line(), Ui.BORDER);
-        boolean ok = Modules.allowed();
-        String state = ok ? "SPERRE FREI" : "GESPERRT", where;
+        String where;
         var local = minecraft.getSingleplayerServer();
         if (local != null) where = "EINZELSPIELER · " + local.getWorldData().getLevelName();
         else where = "SERVER · " + (minecraft.getCurrentServer() == null ? "?" : minecraft.getCurrentServer().name);
-        int x = ui.px(20), w = ui.width(Type.BUTTON, state);
-        ui.text(Type.BUTTON, state, x, y, w, h, 0, ok ? Ui.GOOD : Ui.BAD);
+        int x = ui.px(20);
         int right = ui.width - ui.px(20 + 36);
         toggle(ui, "calm", right, y + (h - ui.px(20)) / 2, Ui.calm, true, Area.of(category), () -> Ui.calm = !Ui.calm);
         String calm = "BEWEGUNG REDUZIEREN";
         int cw = ui.width(Type.LABEL, calm);
         ui.text(Type.LABEL, calm, right - ui.px(12) - cw, y, cw, h, 0, Ui.FAINT);
-        int room = right - ui.px(36) - cw - x - w;
-        ui.text(Type.LABEL, ui.shorten(Type.LABEL, where.toUpperCase(Locale.GERMAN), room), x + w + ui.px(16), y, 0, h, 0, Ui.FAINT);
+        int room = right - ui.px(36) - cw - x;
+        ui.text(Type.LABEL, ui.shorten(Type.LABEL, where.toUpperCase(Locale.GERMAN), room), x, y, 0, h, 0, Ui.FAINT);
     }
 
     // ---- Panel with the settings of one module ----
