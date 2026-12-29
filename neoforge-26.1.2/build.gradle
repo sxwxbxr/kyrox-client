@@ -24,7 +24,8 @@ neoForge {
             client()
             loadedMods = [mods.hausclientTest]
             gameDirectory = file('../run/selftest')
-            jvmArguments = ['-Xmx3G', '-XX:ActiveProcessorCount=6']
+            // Own folder: a second client at the same time otherwise breaks the shared one.
+            jvmArguments = ['-Xmx3G', '-XX:ActiveProcessorCount=6', "-Dorg.lwjgl.system.SharedLibraryExtractPath=${file('../run/natives/selftest')}"]
             environment 'ALSOFT_DRIVERS', 'null'
             programArguments.addAll('--username', 'Testspieler')
             if (providers.gradleProperty('server').present) systemProperty 'hausclient.selftest.server', providers.gradleProperty('server').get()
