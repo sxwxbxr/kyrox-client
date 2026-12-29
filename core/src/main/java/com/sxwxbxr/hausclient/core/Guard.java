@@ -15,7 +15,9 @@ public final class Guard {
     private int target = -1;
     private double targetHealth;
 
-    public boolean ignored(int id, long now) {
+    /** An enemy that has come into reach after all counts again at once, since it can hit too. */
+    public boolean ignored(int id, long now, boolean inReach) {
+        if (inReach) ignoredUntil.remove(id);
         return ignoredUntil.getOrDefault(id, 0L) > now;
     }
 
@@ -25,7 +27,7 @@ public final class Guard {
      * @return true while the job has to stay paused
      */
     public boolean tick(long now, int id, double health, boolean inReach) {
-        if (id >= 0 && !ignored(id, now)) {
+        if (id >= 0 && !ignored(id, now, inReach)) {
             if (!defending || id != target || health < targetHealth || inReach) lastProgress = now;
             target = id;
             targetHealth = health;

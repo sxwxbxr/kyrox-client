@@ -185,5 +185,11 @@ class FightTest {
         assertFalse(g.tick(300, 6, 20, false), "ignored");
         assertTrue(g.tick(301, 7, 20, false), "another enemy still counts");
         assertTrue(g.tick(600, 6, 20, false), "a second chance later");
+        Guard late = new Guard();
+        late.tick(0, 6, 20, false);
+        assertFalse(late.tick(100, 6, 20, false), "given up");
+        assertTrue(late.ignored(6, 150, false));
+        assertFalse(late.ignored(6, 150, true), "it stands beside the player and hits");
+        assertTrue(late.tick(150, 6, 20, true), "so it is fought at once");
     }
 }
