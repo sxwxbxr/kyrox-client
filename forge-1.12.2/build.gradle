@@ -51,7 +51,10 @@ processResources {
 }
 
 // jar (Java 17, readable names) -> downgraded to Java 8 -> missing Java API shaded in -> reobfuscated to SRG.
-tasks.named('jar') { archiveClassifier = 'java17' }
+tasks.named('jar') {
+    archiveClassifier = 'java17'
+    manifest { attributes('FMLAT': 'hausclient_at.cfg') }
+}
 tasks.named('downgradeJar') {
     dependsOn 'jar'
     inputFile = tasks.named('jar').flatMap { it.archiveFile }
