@@ -74,8 +74,10 @@ public final class Items {
             boolean keepShield = Hands.isShield(off) && p.getHealth() > SHIELD_ABOVE;
             switch (TotemPlan.next(worn, wearable >= 0, totem(off) || keepShield, spare >= 0)) {
                 case WEAR -> {
-                    Item item = p.getInventory().getItem(wearable).getItem();
-                    if (Hands.use(this, p, wearable, 5)) trying = item;
+                    if (Hands.using() || !Hands.claim(this)) return;
+                    // Judged by the slot afterwards: some totems fit, but cannot be put on by using them.
+                    trying = p.getInventory().getItem(wearable).getItem();
+                    Hands.use(this, p, wearable, 5);
                     wait = 10;
                 }
                 case OFFHAND -> {

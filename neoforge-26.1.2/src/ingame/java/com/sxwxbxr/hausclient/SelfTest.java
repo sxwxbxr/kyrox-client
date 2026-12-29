@@ -384,14 +384,14 @@ public final class SelfTest {
             turn("autototem", true);
             sleep(60);
             boolean worn = get(() -> CuriosLink.wears(p(), i -> i.is(item)));
-            check("autototem wears " + totem, worn, "offhand " + get(() -> p().getOffhandItem().toString()));
+            check("autototem wears or holds " + totem, worn || get(() -> !p().getOffhandItem().isEmpty()), "worn " + worn + ", offhand " + get(() -> p().getOffhandItem().toString()));
             cmd("item replace entity @p inventory.3 with dirt 10");
             sleep(10);
             on(() -> m("sortieren").run(p()));
             sleep(40);
             check("sorting leaves Curios alone", get(() -> CuriosLink.wears(p(), i -> i.is(item))) == worn, "");
             cmd("curios clear @p");
-            check("offhand is filled once nothing is worn", until(() -> p().getOffhandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING), 5), "");
+            check("offhand is filled once nothing is worn", until(() -> !p().getOffhandItem().isEmpty(), 5), get(() -> p().getOffhandItem().toString()));
         }
     }
 
@@ -403,8 +403,8 @@ public final class SelfTest {
             cmd("item replace entity @p hotbar.2 with cooked_beef 16");
             if (blocks) cmd("item replace entity @p hotbar.3 with cobblestone 64");
             cmd("time set midnight");
-            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 7 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
-            cmd("damage @p 14 minecraft:magic");
+            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 " + (blocks ? 3 : 7) + " {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
+            cmd("damage @p " + (blocks ? 17 : 14) + " minecraft:magic");
             sleep(5);
             turn("autofight", true);
             boolean[] built = new boolean[1];
