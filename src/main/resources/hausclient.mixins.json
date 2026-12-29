@@ -1,1 +1,0 @@
-{"required":true,"package":"com.sxwxbxr.hausclient.mixin","compatibilityLevel":"JAVA_17","refmap":"hausclient.refmap.json","minVersion":"0.8.5","client":[],"injectors":{"defaultRequire":1}}

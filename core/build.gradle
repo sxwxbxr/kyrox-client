@@ -1,0 +1,13 @@
+plugins { id 'java-library' }
+
+// Java 17 so that the parked Forge 1.20.1 target can use the same classes.
+tasks.withType(JavaCompile).configureEach { options.release = 17 }
+
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test {
+    useJUnitPlatform()
+    testLogging { events 'failed'; exceptionFormat = 'full'; showStandardStreams = true }
+}

@@ -1,0 +1,26 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.152'
+}
+
+base { archivesName = 'hausclient-neoforge-26.1.2' }
+
+neoForge {
+    version = '26.1.2.109'
+    accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
+    mods { hausclient { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main } }
+    runs { client { client() } }
+}
+
+// libs/ is not in git: Baritone is the GitHub release 1.18.0, Curios is the jar from ATM11.
+dependencies {
+    implementation project(':core')
+    compileOnly files('../libs/baritone-api-neoforge-1.18.0.jar')
+    compileOnly files('../libs/curios-neoforge-15.0.0+26.1.2.jar')
+}
+
+jar { from project(':core').sourceSets.main.output }
+processResources {
+    inputs.property 'version', version
+    filesMatching('META-INF/neoforge.mods.toml') { expand version: project.version }
+}

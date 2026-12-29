@@ -1,38 +1,38 @@
 modLoader = "javafml"
-loaderVersion = "[47,)"
+loaderVersion = "[1,)"
 license = "All rights reserved"
 
 [[mods]]
 modId = "hausclient"
-version = "${file.jarVersion}"
+version = "${version}"
 displayName = "Hausclient"
 description = "Komfort-Client. Nur im Einzelspieler und auf dem eigenen Server aktiv."
-displayTest = "IGNORE_ALL_VERSION"
+
+[[mixins]]
+config = "hausclient.mixins.json"
 
 [[dependencies.hausclient]]
-modId = "forge"
-mandatory = true
-versionRange = "[47.4.20,)"
-ordering = "NONE"
+modId = "neoforge"
+type = "required"
+versionRange = "[26.1.2.109,)"
 side = "CLIENT"
 
 [[dependencies.hausclient]]
 modId = "minecraft"
-mandatory = true
-versionRange = "[1.20.1]"
-ordering = "NONE"
+type = "required"
+versionRange = "[26.1.2]"
 side = "CLIENT"
 
 [[dependencies.hausclient]]
 modId = "curios"
-mandatory = false
-versionRange = "[5.4,)"
+type = "optional"
+versionRange = "[15,)"
 ordering = "AFTER"
 side = "CLIENT"
 
 [[dependencies.hausclient]]
 modId = "baritoe"
-mandatory = false
-versionRange = "[1.10.1,)"
+type = "optional"
+versionRange = "[1.18.0,)"
 ordering = "AFTER"
 side = "CLIENT"

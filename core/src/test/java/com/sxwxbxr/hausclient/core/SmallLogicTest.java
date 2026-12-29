@@ -1,0 +1,74 @@
+package com.sxwxbxr.hausclient.core;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.sxwxbxr.hausclient.core.TotemPlan.Step;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+
+class SmallLogicTest {
+    @Test void targets() {
+        assertTrue(Kind.HOSTILE.isTarget(false, false));
+        assertFalse(Kind.PLAYER.isTarget(false, true));
+        assertTrue(Kind.PLAYER.isTarget(true, false));
+        assertFalse(Kind.NEUTRAL.isTarget(true, false));
+        assertFalse(Kind.PET.isTarget(true, true));
+        assertFalse(Kind.VILLAGER.isTarget(true, true));
+    }
+
+    @Test void antiHungerIsHonestAfterEveryDescent() {
+        GroundFlag g = new GroundFlag();
+        assertFalse(g.next(true, 64, 0, true, false));
+        assertFalse(g.next(true, 65, 0, true, false), "going up costs no fall distance");
+        assertFalse(g.next(false, 64.5, 0.5, true, false));
+        assertTrue(g.next(true, 64, 0, true, false), "server must reset its fall distance");
+        assertFalse(g.next(true, 64, 0, true, false));
+    }
+
+    @Test void noFallOnlyLiesOnDeepFalls() {
+        GroundFlag g = new GroundFlag();
+        assertFalse(g.next(false, 60, 1.5, false, true));
+        assertTrue(g.next(false, 58, 3, false, true));
+        assertFalse(g.next(false, 58, 3, false, false));
+    }
+
+    @Test void totem() {
+        assertEquals(Step.NOTHING, TotemPlan.next(true, true, false, true));
+        assertEquals(Step.WEAR, TotemPlan.next(false, true, true, true));
+        assertEquals(Step.OFFHAND, TotemPlan.next(false, false, false, true));
+        assertEquals(Step.NOTHING, TotemPlan.next(false, false, true, true));
+        assertEquals(Step.NOTHING, TotemPlan.next(false, false, false, false));
+    }
+
+    @Test void sortSwapsReachTheSortedOrder() {
+        List<Integer> slots = new ArrayList<>(Arrays.asList(3, null, 1, 3, null, 2, 0));
+        for (int[] s : SortPlan.swaps(slots, Comparator.<Integer>naturalOrder())) Collections.swap(slots, s[0], s[1]);
+        assertEquals(Arrays.asList(0, 1, 2, 3, 3, null, null), slots);
+        assertTrue(SortPlan.swaps(slots, Comparator.<Integer>naturalOrder()).isEmpty());
+    }
+
+    @Test void damagedSettingsKeepTheDefault() {
+        var n = new Setting.Num("a", "a", 4, 1, 6, 1);
+        n.load("quatsch");
+        assertEquals(4, n.value);
+        n.load("NaN");
+        assertEquals(4, n.value);
+        n.load("99");
+        assertEquals(6, n.value);
+        var ids = new Setting.Ids("b", "b", true, "a:b");
+        ids.load("");
+        assertEquals(List.of(), ids.value);
+        ids.load("a:b, c:d");
+        assertEquals("a:b,c:d", ids.save());
+    }
+
+    @Test void memoryRisesAtOnceAndFallsSlowly() {
+        DamageMemory m = new DamageMemory();
+        assertEquals(-1, m.get("x"));
+        m.learn("x", 4);
+        m.learn("x", 10);
+        assertEquals(10, m.get("x"));
+        m.learn("x", 0);
+        assertEquals(9, m.get("x"), 1e-9);
+    }
+}

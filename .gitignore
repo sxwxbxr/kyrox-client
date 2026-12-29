@@ -1,5 +1,7 @@
 .gradle/
+.jdk/
 build/
 run/
 libs/
+testinstanz/
 *.log
