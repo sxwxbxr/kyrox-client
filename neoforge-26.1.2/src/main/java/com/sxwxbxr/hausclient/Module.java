@@ -56,6 +56,10 @@ public abstract class Module {
         return add(new Setting.Num(key, label, value, min, max, step));
     }
 
+    protected Setting.Text text(String key, String label, String value) {
+        return add(new Setting.Text(key, label, value));
+    }
+
     protected Setting.Ids ids(String key, String label, boolean blocks, String... values) {
         return add(new Setting.Ids(key, label, blocks, values));
     }

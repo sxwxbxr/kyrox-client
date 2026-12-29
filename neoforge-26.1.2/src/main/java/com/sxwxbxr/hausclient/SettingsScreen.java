@@ -34,6 +34,13 @@ final class SettingsScreen extends Screen {
                     button.setMessage(label(b));
                 }).bounds(x, y, w, 18).build());
                 case Setting.Num n -> addRenderableWidget(new Slider(x, y, w, n));
+                case Setting.Text t -> {
+                    EditBox box = addRenderableWidget(new EditBox(font, x + 1, y, w - 2, 18, Component.literal(t.label)));
+                    box.setMaxLength(200);
+                    box.setHint(Component.literal(t.label));
+                    box.setValue(t.value);
+                    box.setResponder(v -> t.value = v);
+                }
                 case Setting.Ids ids -> addRenderableWidget(Button.builder(Component.literal(ids.label + " (" + ids.value.size() + ")"),
                         b -> minecraft.setScreen(new Picker(this, ids))).bounds(x, y, w, 18).build());
                 default -> throw new IllegalStateException(s.key);

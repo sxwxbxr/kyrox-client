@@ -16,7 +16,6 @@ public abstract class Setting<T> {
 
     abstract T parse(String text);
 
-
     String write() {
         return value.toString();
     }
@@ -49,6 +48,16 @@ public abstract class Setting<T> {
 
         public int asInt() {
             return (int) Math.round(value);
+        }
+    }
+
+    public static final class Text extends Setting<String> {
+        public Text(String key, String label, String value) {
+            super(key, label, value);
+        }
+
+        @Override String parse(String text) {
+            return text;
         }
     }
 

@@ -4,6 +4,8 @@ import com.sxwxbxr.hausclient.core.ServerLock;
 import com.sxwxbxr.hausclient.core.Setting;
 import com.sxwxbxr.hausclient.modules.Anti;
 import com.sxwxbxr.hausclient.modules.Combat;
+import com.sxwxbxr.hausclient.modules.Items;
+import com.sxwxbxr.hausclient.modules.Jobs;
 import com.sxwxbxr.hausclient.modules.Movement;
 import com.sxwxbxr.hausclient.modules.Render;
 import java.io.IOException;
@@ -40,8 +42,10 @@ public final class Modules {
     public static final List<Module> ALL = List.of(
             XRAY, ESP, FULLBRIGHT,
             new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
-            new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), new Combat.AutoSteal(),
-            JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL
+            new Items.AutoTotem(), new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), new Combat.AutoSteal(),
+            new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
+            JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
+            new Jobs.Go(), new Jobs.Mine(), new Jobs.Follow(), new Jobs.Stop()
     );
 
     private static Connection checked;
@@ -64,6 +68,7 @@ public final class Modules {
         Module.MC = Minecraft.getInstance();
         Hands.tick(p);
         boolean ok = p != null && allowed();
+        BaritoneLink.tick(p, ok);
         for (Module m : ALL) {
             while (m.key.consumeClick()) if (p != null) pressed(m, p, ok);
             try {
@@ -80,6 +85,7 @@ public final class Modules {
                 message(p, m.name + " nach einem Fehler ausgeschaltet, siehe Log");
             }
         }
+        BaritoneLink.setPause(Hands.using());
     }
 
     private static void pressed(Module m, LocalPlayer p, boolean ok) {
