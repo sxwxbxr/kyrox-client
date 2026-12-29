@@ -45,6 +45,7 @@ neoForge {
 dependencies {
     implementation project(':core')
     compileOnly files('../libs/baritone-api-neoforge-1.18.0.jar')
+    ingameCompileOnly files('../libs/baritone-api-neoforge-1.18.0.jar')
     compileOnly files('../libs/curios-neoforge-15.0.0+26.1.2.jar')
 }
 

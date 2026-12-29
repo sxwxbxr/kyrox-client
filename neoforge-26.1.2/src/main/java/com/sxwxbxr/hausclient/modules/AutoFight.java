@@ -157,7 +157,8 @@ public final class AutoFight extends Module {
         fled = enemies.isEmpty() ? 0 : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
         LivingEntity target = byId.get(d.target());
 
-        if (inPassing(p, d, enemies)) {
+        // A fight that has begun is finished: judged again with the sword in hand it would count as easy and hand back to the pickaxe.
+        if (!defending && inPassing(p, d, enemies)) {
             // The pickaxe stays in the hand and Baritone keeps walking.
             if (target != null && canHit(p, target) && p.getAttackStrengthScale(0) >= 1 && !p.isUsingItem() && Hands.claim(this)) Hands.attack(p, target);
             defending = false;
@@ -177,7 +178,7 @@ public final class AutoFight extends Module {
         if (enemies.size() > 2 || enemies.stream().anyMatch(e -> e.ranged() || e.exploding())) return false;
         if (enemies.stream().anyMatch(e -> p.level().getEntity(e.id()) instanceof Creeper)) return false;
         var held = Weapons.melee(p, p.getMainHandItem());
-        return enemies.stream().allMatch(e -> Fight.ticksToKill(held, e) <= 80);
+        return enemies.stream().allMatch(e -> Fight.ticksToKill(held, e) <= 40);
     }
 
     private static boolean canHit(LocalPlayer p, LivingEntity e) {
@@ -193,7 +194,7 @@ public final class AutoFight extends Module {
             double distance = Targets.distance(p, e);
             boolean sees = p.hasLineOfSight(e), aims = sees && aims(p, e);
             if (!aims && (distance > radius.value || !sees && distance > 3)) continue;
-            if (guard.ignored(e.getId(), now)) continue;
+            if (guard.ignored(e.getId(), now, canHit(p, e))) continue;
             if (aims) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
             byId.put(e.getId(), e);
 
