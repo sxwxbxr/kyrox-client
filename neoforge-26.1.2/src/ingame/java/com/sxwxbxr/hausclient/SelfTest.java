@@ -143,11 +143,15 @@ public final class SelfTest {
     /** Leaving a world drops every waiting task, so a lost one is asked again. */
     private static <T> T get(Supplier<T> s) {
         while (true) {
-            var f = MC().submit(s);
+            var begun = new java.util.concurrent.atomic.AtomicBoolean();
+            var f = MC().submit(() -> { begun.set(true); return s.get(); });
             try {
-                return f.get(5, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (java.util.concurrent.TimeoutException e) {
-                if (f.cancel(false)) continue;
+                // A disconnect drops waiting tasks, so one that never began is sent again.
+                while (true) try {
+                    return f.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.TimeoutException e) {
+                    if (!begun.get() && f.cancel(false)) break;
+                }
             } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                 throw new IllegalStateException(e);
             }
@@ -157,12 +161,15 @@ public final class SelfTest {
     private static void on(Runnable r) { get(() -> { r.run(); return true; }); }
 
     private static float seen = 20;
+    private static final Map<String, Integer> TIME = new java.util.concurrent.ConcurrentHashMap<>();
     private static final java.util.ArrayDeque<String> SLOTS = new java.util.ArrayDeque<>();
 
     /** Every loss of health with its cause while mining unattended. */
     private static void watchHealth() {
         LocalPlayer p = p();
         if (p == null || !m("afkmining").active()) return;
+        TIME.merge(Modules.SHELTER.running() ? "bunker" : Modules.AUTO_FIGHT.defending() ? Modules.AUTO_FIGHT.status().replaceAll("  S .*", "")
+                : Hands.using() ? "eating" : baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getPathingBehavior().isPathing() ? "mining" : "thinking", 1, Integer::sum);
         float now = p.getHealth();
         if (now < seen) {
             var by = p.getLastDamageSource();
@@ -697,6 +704,8 @@ public final class SelfTest {
                 total += have - had;
                 low = Math.min(low, runLow);
                 LOG.info("SELFTEST afk run {}: {} s, lowest health {}, ores {}, {}", name, (System.currentTimeMillis() - start) / 1000, runLow, have - had, why.replaceAll("\\s+", " "));
+                LOG.info("SELFTEST afk ticks {}", TIME);
+                TIME.clear();
                 on(() -> m("afkmining").enabled.value = false);
                 sleep(20);
                 if (get(() -> MC().player == null)) rejoin();
