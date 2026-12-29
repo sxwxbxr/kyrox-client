@@ -16,12 +16,42 @@ public final class Fight {
     public record Enemy(int id, double health, Defence defence, double hit, double interval, double distance,
                         boolean ranged, boolean exploding, boolean reachable, boolean known) {}
 
-    /** @param health including absorption @param retreatBelow health at which fighting stops */
-    public record Self(double health, double maxHealth, double retreatBelow, boolean canHeal, boolean cornered, boolean canBunker) {}
+    /** How the fight looks: plenty of reserve, close, or lost. */
+    public enum Style {
+        BOLD("Angriff"), TIGHT("Vorsichtig"), BAD("Rückzug");
 
-    public record Decision(Action action, int target, int weapon, String reason) {}
+        public final String label;
+
+        Style(String label) {
+            this.label = label;
+        }
+    }
+
+    /** @param health including absorption @param courage 0 careful to 1 brave, the one slider of the menu */
+    public record Self(double health, double maxHealth, double courage, boolean canHeal, boolean cornered, boolean canBunker) {
+        /** Below this health the fight counts as lost, whatever the numbers say. */
+        double lowHealth() {
+            return maxHealth * (0.45 - 0.3 * courage);
+        }
+    }
+
+    /**
+     * The two numbers that steer the fight. @param hitsToKill all enemies together @param hitsToDie from their average hit
+     * @param margin health divided by the expected loss, which is hitsToDie / hitsToKill with the tempo of both sides
+     * @param aggression 0 to 1, follows the margin without steps @param estimated an enemy value is guessed
+     */
+    public record Outlook(int hitsToKill, int hitsToDie, double margin, double aggression, Style style, boolean estimated) {
+        public static final Outlook CALM = new Outlook(0, 0, 99, 1, null, false);
+    }
+
+    public record Decision(Action action, int target, int weapon, Outlook outlook, String reason) {
+        public static final Decision NOTHING = new Decision(Action.NONE, -1, -1, Outlook.CALM, "Kein Gegner");
+    }
 
     private static final double RESERVE = 1.3;
+    private static final double TIGHT_FROM = 1, BOLD_FROM = 2;
+    /** A style is left only when its border is crossed by this much. */
+    private static final double HYSTERESIS = 1.2;
     private static final double UNKNOWN = 1.5;
     private static final double MELEE_FROM = 6;
 
@@ -62,39 +92,60 @@ public final class Fight {
         return loss;
     }
 
-    /** @param weapons must contain at least one melee weapon (the bare hand) */
-    public static Decision decide(Self self, List<Enemy> enemies, List<Weapon> weapons, Action previous) {
-        if (enemies.isEmpty()) return new Decision(Action.NONE, -1, -1, "Kein Gegner");
+    static Outlook outlook(Self self, List<Enemy> order, List<Weapon> weapons, Style previous) {
+        int kill = 0;
+        double loss = expectedLoss(order, weapons) * RESERVE, perTick = 0, hitsPerTick = 0;
+        boolean estimated = false;
+        for (Enemy e : order) {
+            double hit = Damage.taken(weapons.get(bestWeapon(weapons, e, false, order.size())).damage, e.defence);
+            kill += hit <= 0 ? 999 : (int) Math.ceil(e.health / hit);
+            perTick += perTick(e);
+            hitsPerTick += 1 / Math.max(10, e.interval);
+            estimated |= !e.known;
+        }
+        int die = perTick <= 0 ? 999 : (int) Math.min(999, Math.ceil(self.health / (perTick / hitsPerTick)));
+        double margin = loss <= 0 ? 99 : Math.min(99, self.health / loss);
+        double seen = margin * Math.pow(2, 2 * self.courage - 1);
+        double aggression = Damage.clamp((seen - 0.5) / 2.5, 0, 1);
 
-        for (Enemy e : enemies)
-            if (e.exploding && e.distance < 5) return new Decision(Action.BACK_OFF, e.id, -1, "Creeper zündet");
+        double bold = BOLD_FROM * (previous == Style.BOLD ? 1 / HYSTERESIS : previous == null ? 1 : HYSTERESIS);
+        double tight = TIGHT_FROM * (previous == Style.BAD ? HYSTERESIS : previous == null ? 1 : 1 / HYSTERESIS);
+        Style style = seen >= bold ? Style.BOLD : seen >= tight ? Style.TIGHT : Style.BAD;
+        if (self.health <= self.lowHealth() * (previous == Style.BAD ? 1.4 : 1)) style = Style.BAD;
+        return new Outlook(kill, die, margin, style == Style.BAD ? 0 : aggression, style, estimated);
+    }
+
+    /** @param weapons must contain at least one melee weapon (the bare hand) */
+    public static Decision decide(Self self, List<Enemy> enemies, List<Weapon> weapons, Decision previous) {
+        if (enemies.isEmpty()) return Decision.NOTHING;
 
         List<Enemy> order = new ArrayList<>(enemies);
         order.sort(Comparator.comparingDouble((Enemy e) -> -perTick(e) / ticksToKill(weapons.get(bestWeapon(weapons, e, false, 1)), e))
                 .thenComparingDouble(Enemy::distance));
-        double loss = expectedLoss(order, weapons) * RESERVE;
-        boolean fleeing = previous == Action.RETREAT || previous == Action.BUNKER || previous == Action.HEAL;
-        // Hysteresis: leaving a fight needs a clearly bad outlook, returning to it a clearly good one.
-        boolean losing = loss * (fleeing ? 1.25 : 0.8) >= self.health;
-        double threshold = self.retreatBelow * (fleeing ? 1.4 : 1);
+        Outlook o = outlook(self, order, weapons, previous.outlook.style);
+        double nearest = enemies.stream().mapToDouble(Enemy::distance).min().orElse(99);
 
-        if (self.health <= threshold || losing) {
-            String why = self.health <= threshold ? "Leben unter Schwelle" : "Kampf zu teuer: " + Math.round(loss) + " von " + Math.round(self.health);
-            double nearest = enemies.stream().mapToDouble(Enemy::distance).min().orElse(99);
-            if (self.cornered && self.canBunker) return new Decision(Action.BUNKER, -1, -1, why + ", eingekesselt");
+        for (Enemy e : enemies)
+            if (e.exploding && e.distance < 5) return new Decision(Action.BACK_OFF, e.id, -1, o, "Creeper zündet");
+
+        if (o.style == Style.BAD) {
+            String why = self.health <= self.lowHealth() * 1.4 ? "Leben niedrig" : "Kampf zu teuer";
+            if (self.cornered && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + ", eingekesselt");
             if (self.canHeal && self.health < self.maxHealth * 0.8 && (nearest > 4 || self.cornered))
-                return new Decision(Action.HEAL, -1, -1, why + ", heile");
-            if (!self.cornered) return new Decision(Action.RETREAT, order.get(0).id, -1, why);
+                return new Decision(Action.HEAL, -1, -1, o, why + ", heile");
+            if (!self.cornered) return new Decision(Action.RETREAT, order.get(0).id, -1, o, why);
             // Cornered without blocks or healing: hitting back beats standing at the wall.
         }
+        if (o.style == Style.TIGHT && self.canHeal && nearest > 4 && self.health < self.maxHealth * (0.8 - 0.3 * self.courage))
+            return new Decision(Action.HEAL, -1, -1, o, "Knapp, heile früh");
 
         for (Enemy e : order) {
             int bow = bestWeapon(weapons, e, true, 1);
-            if (bow >= 0 && e.distance > MELEE_FROM) return new Decision(Action.SHOOT, e.id, bow, "Fernkampf auf Distanz");
+            if (bow >= 0 && e.distance > MELEE_FROM) return new Decision(Action.SHOOT, e.id, bow, o, "Fernkampf auf Distanz");
             if (!e.reachable) continue;
-            int w = bestWeapon(weapons, e, false, enemies.size());
-            return new Decision(Action.FIGHT, e.id, w, "Verlust " + Math.round(loss) + " von " + Math.round(self.health));
+            return new Decision(Action.FIGHT, e.id, bestWeapon(weapons, e, false, enemies.size()), o,
+                    o.style == Style.BOLD ? "Genug Reserve" : "Knapp, zuschlagen und zurück");
         }
-        return new Decision(Action.NONE, -1, -1, "Nicht erreichbar");
+        return new Decision(Action.NONE, -1, -1, o, "Nicht erreichbar");
     }
 }
