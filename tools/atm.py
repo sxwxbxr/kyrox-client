@@ -1,14 +1,15 @@
 """Writes the java argument file that starts the instance copy like the launcher does, offline and with copied libraries.
 
-usage: python tools/atm.py <launcher folder> <copied game folder> <self test parts>
+usage: python tools/atm.py <launcher folder> <copied game folder> <self test parts> [NeoForge version]
 """
 import json, shutil, sys
 from pathlib import Path
 
 launcher, game, parts = Path(sys.argv[1]), Path(sys.argv[2]).resolve(), sys.argv[3]
+neoforge = sys.argv[4] if len(sys.argv) > 4 else '26.1.2.109'
 libs = game.parent / 'run' / 'libraries'
 metas = [json.loads((launcher / 'meta' / u / f'{v}.json').read_text('utf8'))
-         for u, v in (('net.minecraft', '26.1.2'), ('org.lwjgl3', '3.4.1'), ('net.neoforged', '26.1.2.109'))]
+         for u, v in (('net.minecraft', '26.1.2'), ('org.lwjgl3', '3.4.1'), ('net.neoforged', neoforge))]
 
 
 def path(name):

@@ -108,9 +108,11 @@ public final class SelfTest {
             part(parts, "tactics", this::tactics);
             part(parts, "group", this::group);
             part(parts, "flight", this::flight);
-            part(parts, "afkshort", () -> afk(1, 2));
-            part(parts, "afkcheck", () -> afk(4, 3));
-            part(parts, "afk", () -> afk(4, 30));
+            part(parts, "afkshort", () -> afk(1, 2, 0));
+            part(parts, "afkcheck", () -> afk(4, 3, 0));
+            part(parts, "afkone", () -> afk(1, 4, 8));
+            part(parts, "afkstress", () -> afk(4, 3, 20));
+            part(parts, "afk", () -> afk(4, 30, 60));
             if (SERVER != null && parts.contains("stopserver")) cmd("stop");
         } catch (Throwable e) {
             LOG.error("SELFTEST aborted", e);
@@ -155,6 +157,7 @@ public final class SelfTest {
     private static void on(Runnable r) { get(() -> { r.run(); return true; }); }
 
     private static float seen = 20;
+    private static final java.util.ArrayDeque<String> SLOTS = new java.util.ArrayDeque<>();
 
     /** Every loss of health with its cause while mining unattended. */
     private static void watchHealth() {
@@ -163,10 +166,14 @@ public final class SelfTest {
         float now = p.getHealth();
         if (now < seen) {
             var by = p.getLastDamageSource();
-            LOG.info("SELFTEST hurt {} -> {} by {}{}, bunker {} closed {}, fight: {}, near {}, at {}", seen, now, by == null ? "?" : by.getMsgId(), by == null || by.getEntity() == null ? "" : " of " + by.getEntity().getType().toShortString(),
+            LOG.info("SELFTEST hurt {} -> {} by {}{}, bunker {} closed {}, fight: {}, near {}, at {}, charge {}, hand {}, ground {}, baritone pathing {} breaking {}, slots last second {}", seen, now, by == null ? "?" : by.getMsgId(), by == null || by.getEntity() == null ? "" : " of " + by.getEntity().getType().toShortString(),
                     Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status(),
-                    Targets.near(p, 10, false, false, false).stream().map(e -> e.getType().toShortString() + String.format(" %.1f", Targets.distance(p, e))).toList(), p.blockPosition().toShortString());
+                    Targets.near(p, 10, false, false, false).stream().map(e -> e.getType().toShortString() + String.format(" %.1f", Targets.distance(p, e))).toList(), p.blockPosition().toShortString(),
+                    p.getAttackStrengthScale(0), p.getMainHandItem().getItem(), p.onGround(), baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getPathingBehavior().isPathing(),
+                    baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getInputOverrideHandler().isInputForcedDown(baritone.api.utils.input.Input.CLICK_LEFT), SLOTS);
         }
+        SLOTS.add(p.getInventory().getSelectedSlot() + "/" + p.getAttackStrengthScale(0));
+        if (SLOTS.size() > 20) SLOTS.removeFirst();
         seen = now;
     }
     private static void sleep(int ticks) throws InterruptedException { Thread.sleep(ticks * 50L); }
@@ -643,7 +650,7 @@ public final class SelfTest {
     }
 
     /** Unattended mining in a normal world. Every end is written down and followed by a fresh start elsewhere. */
-    private void afk(int segments, int minutes) throws Exception {
+    private void afk(int segments, int minutes, int attack) throws Exception {
         for (String c : List.of("gamerule minecraft:spawn_mobs true", "gamerule minecraft:advance_time true", "gamerule minecraft:keep_inventory false")) cmd(c);
         cmd("clear @p");
         sleep(10);
@@ -664,6 +671,7 @@ public final class SelfTest {
                 supply(place++, hard, deep, diamond);
                 int before = deaths, had = get(SelfTest::ores), have = had;
                 float runLow = 20;
+                long wave = System.currentTimeMillis() + 5000;
                 long start = System.currentTimeMillis();
                 String why = "time is up";
                 on(() -> m("afkmining").enabled.value = true);
@@ -675,6 +683,10 @@ public final class SelfTest {
                         why = "left: " + get(() -> MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen d ? d.getNarrationMessage().getString() : String.valueOf(MC().screen));
                         left++;
                         break;
+                    }
+                    if (attack > 0 && System.currentTimeMillis() > wave) {
+                        wave = System.currentTimeMillis() + attack * 1000L;
+                        wave();
                     }
                     runLow = Math.min(runLow, now[0]);
                     have = Math.max(have, (int) now[1]);
@@ -692,6 +704,31 @@ public final class SelfTest {
             LOG.info("SELFTEST afk sum {}: {} min mining, deaths {}, lowest health {}, disconnects {}, ores {} = {} per hour",
                     name, spent / 60000, deaths - died, low, left, total, spent == 0 ? 0 : total * 3600000L / spent);
         }
+    }
+
+    private static final java.util.Random DICE = new java.util.Random(1);
+
+    /** One to three monsters on free floor nearby, as a dark cave would send them. */
+    private static void wave() {
+        List<BlockPos> spots = get(() -> {
+            List<BlockPos> out = new java.util.ArrayList<>();
+            if (p() == null) return out;
+            for (BlockPos pos : BlockPos.betweenClosed(p().blockPosition().offset(-14, -4, -14), p().blockPosition().offset(14, 4, 14))) {
+                double d = Math.sqrt(pos.distSqr(p().blockPosition()));
+                var l = MC().level;
+                if (d > 5 && l.getBlockState(pos).isAir() && l.getBlockState(pos.above()).isAir() && l.getBlockState(pos.below()).isSolidRender()) out.add(pos.immutable());
+            }
+            return out;
+        });
+        if (spots.isEmpty()) return;
+        List<String> sent = new java.util.ArrayList<>();
+        for (int i = 0, n = 1 + DICE.nextInt(3); i < n; i++) {
+            BlockPos at = spots.get(DICE.nextInt(spots.size()));
+            String type = List.of("zombie", "zombie", "skeleton", "skeleton", "spider", "creeper").get(DICE.nextInt(6));
+            sent.add(type);
+            cmd("summon " + type + " " + at.getX() + " " + at.getY() + " " + at.getZ() + (type.equals("skeleton") ? " {equipment:{mainhand:{id:\"minecraft:bow\"}}}" : ""));
+        }
+        LOG.info("SELFTEST wave {}", sent);
     }
 
     private static void rejoin() throws InterruptedException {

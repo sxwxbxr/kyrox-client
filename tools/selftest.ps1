@@ -1,21 +1,21 @@
 # Runs the self test with low priority and ends its own game at once if that game ever gets a visible window.
-param([string]$Parts = 'menu', [string]$Log = 'run/selftest.log', [int]$Minutes = 9, [switch]$Atm, [string]$Server = '')
+param([string]$Parts = 'menu', [string]$Log = 'run/selftest.log', [int]$Minutes = 9, [string]$Game = '', [string]$Server = '')
 Set-Location (Split-Path $PSScriptRoot)
 $free = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
 if ($free -lt 8000) { "only $free MB free, not started"; exit 1 }
 $env:JAVA_HOME = (Resolve-Path '.jdk/jdk-25*').Path
 $env:ALSOFT_DRIVERS = 'null'
-$stop = if ($Atm) { 'testinstanz/selftest.stop' } else { 'run/selftest/selftest.stop' }
+$stop = if ($Game) { "$Game/selftest.stop" } else { 'run/selftest/selftest.stop' }
 if (Test-Path $stop) { Remove-Item $stop }
-if ($Atm) {
-    $p = Start-Process "$env:JAVA_HOME\bin\java.exe" -ArgumentList '@launch.args' -WorkingDirectory testinstanz -WindowStyle Hidden -PassThru -RedirectStandardOutput $Log -RedirectStandardError "$Log.err"
+if ($Game) {
+    $p = Start-Process "$env:JAVA_HOME\bin\java.exe" -ArgumentList '@launch.args' -WorkingDirectory $Game -WindowStyle Hidden -PassThru -RedirectStandardOutput $Log -RedirectStandardError "$Log.err"
 } else {
     $p = Start-Process cmd -ArgumentList "/c .\gradlew.bat --no-daemon --priority low :neoforge-26.1.2:runSelftest -Pparts=$Parts $(if ($Server) { "-Pserver=$Server" }) > $($Log -replace '/','\') 2>&1" -WindowStyle Hidden -PassThru
 }
 $p.PriorityClass = 'BelowNormal'
 $end = (Get-Date).AddMinutes($Minutes); $seen = $false
 while (-not $p.HasExited) {
-    $games = Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -cmatch 'selftestRunVmArgs' -or ($Atm -and $_.ProcessId -eq $p.Id) }
+    $games = Get-CimInstance Win32_Process -Filter "Name='java.exe'" | Where-Object { $_.CommandLine -cmatch 'selftestRunVmArgs' -or ($Game -and $_.ProcessId -eq $p.Id) }
     foreach ($g in $games) {
         $q = Get-Process -Id $g.ProcessId -ErrorAction SilentlyContinue
         if (-not $q) { continue }
