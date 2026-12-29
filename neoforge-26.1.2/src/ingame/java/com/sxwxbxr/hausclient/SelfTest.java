@@ -94,7 +94,8 @@ public final class SelfTest {
             for (String c : List.of("gamerule minecraft:spawn_mobs false", "gamerule minecraft:advance_time false", "gamerule minecraft:advance_weather false",
                     "gamerule minecraft:keep_inventory true", "gamerule minecraft:immediate_respawn true", "time set noon", "weather clear")) cmd(c);
             check("every function is available", Modules.ALL.stream().allMatch(m -> m.broken == null), Modules.ALL.stream().filter(m -> m.broken != null).map(m -> m.id).toList() + " " + System.getProperty("hausclient.mixins"));
-            part(parts, "replay", this::replay);
+            part(parts, "replay", () -> replay(5, "creeper", "witch"));
+            part(parts, "replaywitch", () -> replay(20, "witch"));
             part(parts, "witchdeath", this::witchdeath);
             part(parts, "menu", this::menu);
             part(parts, "basic", this::basic);
@@ -114,6 +115,7 @@ public final class SelfTest {
             part(parts, "group", this::group);
             part(parts, "flight", this::flight);
             part(parts, "walls", this::walls);
+            part(parts, "through", this::through);
             part(parts, "bridge", this::bridge);
             part(parts, "siege", this::siege);
             part(parts, "afkshort", () -> afk(1, 2, 0));
@@ -694,6 +696,29 @@ public final class SelfTest {
         cmd("time set noon");
     }
 
+    /** Out of sight still counts whoever harms through the wall: a lit creeper close by, a witch whose potion has just hit. */
+    private void through() throws Exception {
+        equip(true);
+        cmd("time set midnight");
+        cmd("gamerule minecraft:mob_griefing false");
+        for (String mob : List.of("creeper", "witch")) {
+            cmd("fill 3 -61 -2 7 -57 2 stone hollow");
+            cmd("summon " + mob + " 4.5 -60 0.5 {PersistenceRequired:1b,NoAI:1b" + (mob.equals("creeper") ? ",Fuse:80s" : "") + "}");
+            turn("autofight", true);
+            sleep(30);
+            boolean before = get(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner"));
+            if (mob.equals("creeper")) cmd("data merge entity @e[type=creeper,limit=1] {ignited:1b}");
+            else cmd("damage @p 2 minecraft:indirect_magic by @e[type=witch,limit=1]");
+            boolean seen = until(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner") || Modules.SHELTER.running(), 3);
+            check(mob + " behind a wall counts once it can harm", !before && seen, "before " + before + ", then " + seen + ", " + get(() -> Modules.AUTO_FIGHT.status()));
+            turn("autofight", false);
+            on(() -> Modules.SHELTER.reset());
+            cmd("kill @e[type=" + mob + "]");
+            sleep(20);
+        }
+        cmd("time set noon");
+    }
+
     /** Over a deep gap and over lava, with the cheap blocks only in the inventory. */
     private void bridge() throws Exception {
         for (String below : List.of("air", "lava")) for (int blocks : new int[] {64, 21}) {
@@ -752,9 +777,9 @@ public final class SelfTest {
     }
 
     /** Both deaths of the first long run again: a creeper waits outside while the shelter opens, and a siege with the blocks in the backpack. */
-    private void replay() throws Exception {
+    private void replay(int runs, String... scenes) throws Exception {
         cmd("time set midnight");
-        for (String scene : List.of("creeper", "witch")) for (int run = 1; run <= 5; run++) {
+        for (String scene : scenes) for (int run = 1; run <= runs; run++) {
             reset();
             equip(true);
             cmd("item replace entity @p hotbar.3 with air");

@@ -62,6 +62,8 @@ public final class Fight {
     private static final double MELEE_FROM = 6;
     /** Running longer than this neither wins nor heals enough. */
     private static final int FLEE_LIMIT = 200;
+    /** Arrows and potions keep hitting whoever runs from them. */
+    private static final int FLEE_FROM_SHOOTERS = 40;
     /** Below this margin running on is still better than turning around. */
     private static final double HOPELESS = 0.5;
     /** Hits a group still lands when it is met one by one, because every blow pushes the first one back. */
@@ -158,7 +160,8 @@ public final class Fight {
             String why = self.health <= self.returnHealth() ? "Leben niedrig" : "Kampf zu teuer";
             if (self.cornered && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + ", eingekesselt");
             boolean enough = self.fled >= FLEE_LIMIT;
-            if (enough && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Rückzug zu lang, einmauern");
+            boolean shot = self.fled >= FLEE_FROM_SHOOTERS && order.stream().anyMatch(Enemy::ranged);
+            if ((enough || shot) && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Rückzug zu lang, einmauern");
             if (self.canHeal && self.health < self.maxHealth * 0.8 && (nearest > 4 || self.cornered))
                 return new Decision(Action.HEAL, -1, -1, o, why + ", heile");
             if (!self.cornered && !(enough && self.health > self.lowHealth() && o.margin >= HOPELESS)) return new Decision(Action.RETREAT, order.get(0).id, -1, o, why);
