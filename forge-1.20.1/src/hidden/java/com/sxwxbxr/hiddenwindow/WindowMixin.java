@@ -12,10 +12,10 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  */
 @Mixin(Window.class)
 class WindowMixin {
-    /** Only sets hints, so that whoever creates the window afterwards gets them. */
-    @Redirect(method = "<init>", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwDefaultWindowHints()V", remap = false))
-    private void hidden() {
-        GLFW.glfwDefaultWindowHints();
+    /** Oculus takes glfwDefaultWindowHints, others the creation itself, so this hangs on the first hint in between. */
+    @Redirect(method = "<init>", at = @At(value = "INVOKE", target = "Lorg/lwjgl/glfw/GLFW;glfwWindowHint(II)V", ordinal = 0, remap = false))
+    private void hidden(int hint, int value) {
+        GLFW.glfwWindowHint(hint, value);
         GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
         GLFW.glfwWindowHint(GLFW.GLFW_FOCUSED, GLFW.GLFW_FALSE);
         GLFW.glfwWindowHint(GLFW.GLFW_FOCUS_ON_SHOW, GLFW.GLFW_FALSE);
