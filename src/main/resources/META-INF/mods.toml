@@ -1,0 +1,38 @@
+modLoader = "javafml"
+loaderVersion = "[47,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "hausclient"
+version = "${file.jarVersion}"
+displayName = "Hausclient"
+description = "Komfort-Client. Nur im Einzelspieler und auf dem eigenen Server aktiv."
+displayTest = "IGNORE_ALL_VERSION"
+
+[[dependencies.hausclient]]
+modId = "forge"
+mandatory = true
+versionRange = "[47.4.20,)"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.hausclient]]
+modId = "minecraft"
+mandatory = true
+versionRange = "[1.20.1]"
+ordering = "NONE"
+side = "CLIENT"
+
+[[dependencies.hausclient]]
+modId = "curios"
+mandatory = false
+versionRange = "[5.4,)"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.hausclient]]
+modId = "baritoe"
+mandatory = false
+versionRange = "[1.10.1,)"
+ordering = "AFTER"
+side = "CLIENT"

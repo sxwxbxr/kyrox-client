@@ -1,0 +1,40 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev.legacyforge' version '2.0.144'
+}
+
+version = '0.1.0'
+group = 'com.sxwxbxr.hausclient'
+base { archivesName = 'hausclient-forge-1.20.1' }
+java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+repositories { mavenCentral() }
+
+legacyForge {
+    version = '1.20.1-47.4.20'
+    parchment {
+        minecraftVersion = '1.20.1'
+        mappingsVersion = '2023.09.03'
+    }
+    accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
+    mods { hausclient { sourceSet sourceSets.main } }
+    runs { client { client() } }
+}
+
+mixin {
+    add sourceSets.main, 'hausclient.refmap.json'
+    config 'hausclient.mixins.json'
+}
+
+// libs/ is not in git: Baritone is the GitHub release 1.10.1, Curios is the jar from the pack.
+dependencies {
+    modCompileOnly files('libs/baritone-api-forge-1.10.1.jar')
+    modCompileOnly files('libs/curios-forge-5.14.1+1.20.1.jar')
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.3'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+jar { manifest.attributes 'MixinConfigs': 'hausclient.mixins.json' }
+test { useJUnitPlatform() }
