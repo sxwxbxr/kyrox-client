@@ -123,6 +123,7 @@ public final class SelfTest {
             part(parts, "group", this::group);
             part(parts, "flight", this::flight);
             part(parts, "walls", this::walls);
+            part(parts, "through", this::through);
             part(parts, "bridge", this::bridge);
             part(parts, "siege", this::siege);
             part(parts, "afkshort", () -> afk(1, 2));
@@ -685,6 +686,29 @@ public final class SelfTest {
                 + ", near " + Targets.near(p(), 32, false, false, false).stream().map(e -> e.getType().toShortString() + " " + e.position() + " sees " + p().hasLineOfSight(e) + " way " + Targets.hasWay(Targets.ways(p(), 8), e)).toList()));
         shot("walls");
         turn("autofight", false);
+        cmd("time set noon");
+    }
+
+    /** Out of sight still counts whoever harms through the wall: a lit creeper close by, a witch whose potion has just hit. */
+    private void through() throws Exception {
+        equip(true);
+        cmd("time set midnight");
+        cmd("gamerule mobGriefing false");
+        for (String mob : List.of("creeper", "witch")) {
+            cmd("fill 3 -61 -2 7 -57 2 stone hollow");
+            cmd("summon " + mob + " 4.5 -60 0.5 {PersistenceRequired:1b,NoAI:1b" + (mob.equals("creeper") ? ",Fuse:80s" : "") + "}");
+            turn("autofight", true);
+            sleep(30);
+            boolean before = get(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner"));
+            if (mob.equals("creeper")) cmd("data merge entity @e[type=creeper,limit=1] {ignited:1b}");
+            else cmd("damage @p 2 minecraft:indirect_magic by @e[type=witch,limit=1]");
+            boolean seen = until(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner") || Modules.SHELTER.running(), 3);
+            check(mob + " behind a wall counts once it can harm", !before && seen, "before " + before + ", then " + seen + ", " + get(() -> Modules.AUTO_FIGHT.status()));
+            turn("autofight", false);
+            on(() -> Modules.SHELTER.reset());
+            cmd("kill @e[type=" + mob + "]");
+            sleep(20);
+        }
         cmd("time set noon");
     }
 
