@@ -5,11 +5,30 @@ plugins {
 
 base { archivesName = 'hausclient-neoforge-26.1.2' }
 
+// Test driver for a real game; only in the test jar and the selftest run.
+sourceSets { hidden; ingame { compileClasspath += main.output; runtimeClasspath += main.output } }
+configurations { ingameImplementation.extendsFrom implementation }
+
 neoForge {
     version = '26.1.2.109'
     accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
-    mods { hausclient { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main } }
-    runs { client { client() } }
+    addModdingDependenciesTo sourceSets.ingame
+    addModdingDependenciesTo sourceSets.hidden
+    mods {
+        hausclient { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main }
+        hausclientTest { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main; sourceSet sourceSets.ingame }
+    }
+    runs {
+        client { client(); loadedMods = [mods.hausclient] }
+        selftest {
+            client()
+            loadedMods = [mods.hausclientTest]
+            gameDirectory = file('../run/selftest')
+            jvmArguments = ['-Xmx3G', '-XX:ActiveProcessorCount=6']
+            environment 'ALSOFT_DRIVERS', 'null'
+            systemProperty 'hausclient.selftest', providers.gradleProperty('parts').getOrElse('menu,basic,items,auras,bunker,fight,baritone')
+        }
+    }
 }
 
 // libs/ is not in git: Baritone is the GitHub release 1.18.0, Curios is the jar from ATM11.
@@ -20,7 +39,15 @@ dependencies {
 }
 
 jar { from project(':core').sourceSets.main.output }
+tasks.register('testJar', Jar) {
+    archiveClassifier = 'selftest'
+    from sourceSets.main.output, project(':core').sourceSets.main.output, sourceSets.ingame.output
+}
 processResources {
     inputs.property 'version', version
     filesMatching('META-INF/neoforge.mods.toml') { expand version: project.version }
+}
+tasks.register('hiddenJar', Jar) {
+    archiveBaseName = 'hiddenwindow'
+    from sourceSets.hidden.output
 }

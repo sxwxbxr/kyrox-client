@@ -11,15 +11,18 @@ import com.sxwxbxr.hausclient.core.Bunker;
 import com.sxwxbxr.hausclient.core.Setting;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
@@ -31,7 +34,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Emergency shelter: close, heal, take the own blocks back. Its key works without AutoFight too. */
 public final class Shelter extends Module {
-    private enum Phase { OFF, CLOSE, INSIDE, OPEN }
+    private enum Phase { OFF, CLOSE, INSIDE, OPEN, COLLECT }
 
     private static final int GIVE_UP = 100, LONGEST_STAY = 1200, CONFIRMED = 5;
 
@@ -46,6 +49,7 @@ public final class Shelter extends Module {
     private boolean byKey;
     private int age, closed;
     private final Map<BlockPos, Block> placed = new LinkedHashMap<>();
+    private final Set<Block> used = new HashSet<>();
 
     public Shelter() {
         super(Category.KAMPF, "bunker", "Notbunker", true);
@@ -80,6 +84,7 @@ public final class Shelter extends Module {
         byKey = key;
         age = closed = 0;
         placed.clear();
+        used.clear();
     }
 
     public void reset() {
@@ -128,6 +133,7 @@ public final class Shelter extends Module {
             case CLOSE -> close(p);
             case INSIDE -> inside(p);
             case OPEN -> open(p);
+            case COLLECT -> collect(p);
             case OFF -> {}
         }
     }
@@ -191,6 +197,7 @@ public final class Shelter extends Module {
             if (!p.level().getBlockState(pos).is(item.getBlock())) return false;
             p.swing(InteractionHand.MAIN_HAND);
             placed.put(pos.immutable(), item.getBlock());
+            used.add(item.getBlock());
             return true;
         }
         return false;
@@ -214,12 +221,27 @@ public final class Shelter extends Module {
         }
     }
 
+    /** Blocks of the outer side fall outside; fetches them unless enemies are near. */
+    private void collect(LocalPlayer p) {
+        ItemEntity next = null;
+        for (ItemEntity e : p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(4, 2, 4)))
+            if (e.getItem().getItem() instanceof BlockItem b && used.contains(b.getBlock()) && Control.walkable(p, e.getX(), e.getZ())
+                    && (next == null || p.distanceToSqr(e) < p.distanceToSqr(next))) next = e;
+        if (next == null || age > 100 || !Targets.near(p, 8, false, false, false).isEmpty()) {
+            // The drops of the last block need a moment to appear.
+            if (next != null || age > 15) reset();
+            return;
+        }
+        Control.move(next.getX() - p.getX(), next.getZ() - p.getZ(), false, false);
+    }
+
     private void open(LocalPlayer p) {
         Control.stand(false);
         placed.entrySet().removeIf(e -> !p.level().getBlockState(e.getKey()).is(e.getValue()) || !p.isWithinBlockInteractionRange(e.getKey(), 0));
         if (placed.isEmpty() || age > 600) {
             MC.gameMode.stopDestroyBlock();
-            reset();
+            phase = Phase.COLLECT;
+            age = 0;
             return;
         }
         if (Hands.using()) return;

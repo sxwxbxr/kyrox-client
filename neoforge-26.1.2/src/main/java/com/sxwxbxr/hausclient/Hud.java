@@ -41,8 +41,7 @@ final class Hud {
         float a = Ui.calm ? 1 : (float) Math.max(0, Math.min(1, Math.min(t / IN, (HOLD + 2 * IN - t) / IN)));
         int w = Math.min(ui.width - ui.px(40), Math.max(ui.px(340), ui.width(Type.BODY, notice) + ui.px(36))), h = ui.px(52);
         int x = ui.width - w - ui.px(20), y = ui.height - bottom - h + ui.px(16 * (1 - a));
-        ui.fill(x, y, w, h, Ui.fade(Ui.SUNKEN, a));
-        ui.border(x, y, w, h, Ui.fade(Ui.BORDER_STRONG, a));
+        ui.box(x, y, w, h, Ui.fade(Ui.SUNKEN, a), Ui.fade(Ui.BORDER_STRONG, a));
         ui.fill(x, y, ui.px(3), h, Ui.fade(Ui.ACCENT, a));
         ui.text(Type.LABEL, "HINWEIS", x + ui.px(18), y + ui.px(20), Ui.fade(Ui.MUTED, a));
         ui.text(Type.BODY, ui.shorten(Type.BODY, notice, w - ui.px(36)), x + ui.px(18), y + ui.px(39), Ui.fade(Ui.TEXT, a));
@@ -69,8 +68,7 @@ final class Hud {
         int x = (int) ((screen.x + 1) / 2 * ui.width) - w / 2, y = (int) ((1 - screen.y) / 2 * ui.height) - h;
         x = Math.max(0, Math.min(ui.width - w, x));
         y = Math.max(0, Math.min(ui.height - h, y));
-        ui.fill(x, y, w, h, Ui.fade(Ui.SUNKEN, 0.85f));
-        ui.border(x, y, w, h, Ui.BORDER_STRONG);
+        ui.box(x, y, w, h, Ui.fade(Ui.SUNKEN, 0.85f), Ui.BORDER_STRONG);
         ui.fill(x, y, ui.px(3), h, color);
         x += ui.px(3) + gap;
         ui.text(Type.BUTTON, numbers, x, y, a, h, 0, Ui.STRONG);

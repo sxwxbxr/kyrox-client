@@ -71,6 +71,7 @@ final class MenuScreen extends Screen {
         ui.fill(0, 0, ui.width, ui.height, Ui.fade(Ui.BG, 0.94f));
         int bar = ui.px(48), status = ui.px(33), tools = bar + ui.px(20), top = tools + ui.px(34 + 24);
         cards(ui, top, ui.height - status);
+        g.nextStratum();
         ui.fill(0, 0, ui.width, top - ui.px(12), Ui.BG);
         titleBar(ui, bar);
         toolbar(ui, tools);
@@ -174,8 +175,7 @@ final class MenuScreen extends Screen {
         hover(ui, "card." + m.id, x, y, w, h, openAction(m));
         boolean over = !covered && in(x, y, w, h);
         float a = ui.animate("line." + m.id, over || ("card." + m.id).equals(focus), 0.3);
-        ui.fill(x, y, w, h, Ui.BG);
-        ui.border(x, y, w, h, Ui.mix(Ui.BORDER, area.solid, 0.05f * a));
+        ui.box(x, y, w, h, Ui.BG, Ui.mix(Ui.BORDER, area.solid, 0.05f * a));
         ui.fill(x, y + head, w, l, Ui.BORDER);
         ui.fill(x, y, Math.round(w * a), ui.px(2), area.solid);
 
@@ -258,6 +258,7 @@ final class MenuScreen extends Screen {
         clipTop = 0;
         clipBottom = ui.height;
 
+        ui.g.nextStratum();
         ui.fill(x, y, w, head, Ui.BG);
         ui.fill(x, y, w, head, Ui.fade(area.solid, 0.09f));
         ui.border(x, y, w, h, Ui.BORDER_STRONG);
@@ -361,8 +362,7 @@ final class MenuScreen extends Screen {
             });
             int box = ui.px(12), by = ry + (row - box) / 2;
             ui.fill(x - ui.px(8), ry, w + ui.px(16), row, Ui.fade(Ui.TEXT, 0.08f * hover));
-            ui.fill(x, by, box, box, on ? area.solid : Ui.SUNKEN);
-            ui.border(x, by, box, box, on ? area.solid : Ui.BORDER_STRONG);
+            ui.box(x, by, box, box, on ? area.solid : Ui.SUNKEN, on ? area.solid : Ui.BORDER_STRONG);
             ui.text(Type.BODY, ui.shorten(Type.BODY, id, w - ui.px(24)), x + ui.px(24), ry, 0, row, 0, on ? Ui.STRONG : Ui.MUTED);
         }
     }
@@ -393,8 +393,7 @@ final class MenuScreen extends Screen {
         if (usable) zone(id, x - gap, y - gap, w + 2 * gap, h + 2 * gap, click);
         float a = ui.animate("knob." + id, on, 0.083), hover = ui.animate(id, usable && on(id, x - gap, y - gap, w + 2 * gap, h + 2 * gap), 0.083);
         float dim = usable ? 1 : 0.4f;
-        ui.fill(x, y, w, h, Ui.fade(Ui.mix(Ui.SUNKEN, area.solid, a), dim));
-        ui.border(x, y, w, h, Ui.fade(Ui.mix(Ui.mix(Ui.BORDER_STRONG, Ui.TEXT, hover), area.solid, a), dim));
+        ui.box(x, y, w, h, Ui.fade(Ui.mix(Ui.SUNKEN, area.solid, a), dim), Ui.fade(Ui.mix(Ui.mix(Ui.BORDER_STRONG, Ui.TEXT, hover), area.solid, a), dim));
         ui.fill(x + gap + Math.round((w - 2 * gap - knob) * a), y + gap, knob, knob, Ui.fade(Ui.mix(Ui.MUTED, Ui.STRONG, Math.max(a, hover)), dim));
         if (id.equals(focus)) ui.border(x - gap, y - gap, w + 2 * gap, h + 2 * gap, area.text);
     }
@@ -402,8 +401,7 @@ final class MenuScreen extends Screen {
     private void button(Ui ui, String id, String label, int x, int y, int w, int h, boolean usable, Runnable click) {
         if (usable) zone(id, x, y, w, h, click);
         float a = ui.animate(id, usable && on(id, x, y, w, h), 0.083);
-        ui.fill(x, y, w, h, Ui.mix(Ui.BG, Ui.SUNKEN, a));
-        ui.border(x, y, w, h, usable ? Ui.mix(Ui.BORDER_STRONG, Ui.TEXT, a) : Ui.BORDER);
+        ui.box(x, y, w, h, Ui.mix(Ui.BG, Ui.SUNKEN, a), usable ? Ui.mix(Ui.BORDER_STRONG, Ui.TEXT, a) : Ui.BORDER);
         ui.text(Type.BUTTON, ui.shorten(Type.BUTTON, label, w - ui.px(8)), x, y, w, h, 0.5, usable ? Ui.STRONG : Ui.FAINT);
     }
 
@@ -411,8 +409,7 @@ final class MenuScreen extends Screen {
         boolean active = editing != null && editing.id.equals(f.id);
         zone(f.id, x, y, w, h, () -> editing = f);
         float a = ui.animate(f.id, active || on(f.id, x, y, w, h), 0.083);
-        ui.fill(x, y, w, h, Ui.SUNKEN);
-        ui.border(x, y, w, h, Ui.mix(Ui.BORDER, Ui.BORDER_STRONG, a));
+        ui.box(x, y, w, h, Ui.SUNKEN, Ui.mix(Ui.BORDER, Ui.BORDER_STRONG, a));
         String text = f.get.get();
         int pad = ui.px(12);
         if (text.isEmpty() && !active) {

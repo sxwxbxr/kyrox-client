@@ -1,0 +1,1 @@
+{ "required": true, "package": "com.sxwxbxr.hiddenwindow", "compatibilityLevel": "JAVA_21", "client": ["WindowMixin"], "injectors": { "defaultRequire": 1 } }

@@ -87,6 +87,17 @@ final class Ui {
         fill(x + w - l, y + l, l, h - 2 * l, color);
     }
 
+    /**
+     * Area with frame, drawn without overlap: Minecraft sorts layers by rounded GUI coordinates
+     * and would put a one pixel line at the edge below the area.
+     */
+    void box(int x, int y, int w, int h, int area, int frame) {
+        int l = line();
+        fill(x + l, y + l, w - 2 * l, h - 2 * l, area);
+        float a = (frame >>> 24) / 255f;
+        border(x, y, w, h, area & 0xFF000000 | mix(area, frame, a) & 0xFFFFFF);
+    }
+
     private Component styled(Type type, String text) {
         var id = Identifier.fromNamespaceAndPath("hausclient", type.name().toLowerCase(java.util.Locale.ROOT) + "_" + (int) (u * 10));
         return Component.literal(text).withStyle(Style.EMPTY.withFont(new FontDescription.Resource(id)));

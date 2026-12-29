@@ -1,0 +1,11 @@
+modLoader = "lowcodefml"
+loaderVersion = "[1,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "hiddenwindow"
+version = "1.0.0"
+displayName = "Hidden window (test only)"
+
+[[mixins]]
+config = "hiddenwindow.mixins.json"
