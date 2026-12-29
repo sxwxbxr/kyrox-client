@@ -8,6 +8,11 @@ $jdk = if (Test-Path '.jdk') { '.jdk' } else { '../../.jdk' }
 $env:JAVA_HOME = (Resolve-Path "$jdk/jdk-25*").Path
 $own = [regex]::Escape("$(Get-Location)\neoforge-26.1.2")
 $env:ALSOFT_DRIVERS = 'null'
+# A fresh folder would show the loader's window and play sound.
+$dir = if ($Game) { $Game } else { 'run/selftest' }
+$quiet = (Select-String "$dir/config/fml.toml" -Pattern '^earlyWindowControl\s*=\s*false' -Quiet -ErrorAction SilentlyContinue) -and
+    (Select-String "$dir/options.txt" -Pattern '^soundCategory_master:0\.0' -Quiet -ErrorAction SilentlyContinue) -and (Test-Path "$dir/mods/hiddenwindow*.jar")
+if (-not $quiet) { "$dir is not prepared for a silent, hidden game, not started"; exit 1 }
 $stop = if ($Game) { "$Game/selftest.stop" } else { 'run/selftest/selftest.stop' }
 if (Test-Path $stop) { Remove-Item $stop }
 $status = Join-Path (Split-Path $stop) 'afk-status.txt'
