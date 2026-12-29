@@ -2,6 +2,7 @@ package com.sxwxbxr.hausclient;
 
 import com.sxwxbxr.hausclient.core.ServerLock;
 import com.sxwxbxr.hausclient.core.Setting;
+import com.sxwxbxr.hausclient.modules.AfkMining;
 import com.sxwxbxr.hausclient.modules.Anti;
 import com.sxwxbxr.hausclient.modules.AutoFight;
 import com.sxwxbxr.hausclient.modules.Combat;
@@ -42,6 +43,8 @@ public final class Modules {
 
     public static final Shelter SHELTER = new Shelter();
     public static final AutoFight AUTO_FIGHT = new AutoFight();
+    public static final Jobs.Mine MINE = new Jobs.Mine();
+    private static final AfkMining AFK_MINING = new AfkMining();
 
     public static final List<Module> ALL = List.of(
             XRAY, ESP, FULLBRIGHT,
@@ -49,7 +52,7 @@ public final class Modules {
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), new Combat.AutoSteal(),
             new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
-            new Jobs.Go(), new Jobs.Mine(), new Jobs.Follow(), new Jobs.Stop()
+            AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop()
     );
 
     private static Connection checked;
@@ -92,6 +95,15 @@ public final class Modules {
             }
         }
         BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running());
+        AFK_MINING.leaveIfWanted(p);
+    }
+
+    public static void run(String action, LocalPlayer p) {
+        byId(action).run(p);
+    }
+
+    public static Module byId(String id) {
+        return ALL.stream().filter(m -> m.id.equals(id)).findFirst().orElseThrow();
     }
 
     private static void pressed(Module m, LocalPlayer p, boolean ok) {
@@ -117,6 +129,8 @@ public final class Modules {
             m.enabled.load(stored.getProperty(m.id + ".an"));
             for (Setting<?> s : m.settings) s.load(stored.getProperty(m.id + "." + s.key));
         }
+        // Never starts by itself after a crash.
+        AFK_MINING.enabled.value = false;
     }
 
     static void save() {

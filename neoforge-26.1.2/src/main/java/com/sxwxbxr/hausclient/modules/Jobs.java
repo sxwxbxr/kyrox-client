@@ -4,6 +4,7 @@ import com.sxwxbxr.hausclient.BaritoneLink;
 import com.sxwxbxr.hausclient.Module;
 import com.sxwxbxr.hausclient.Modules;
 import com.sxwxbxr.hausclient.core.Setting;
+import java.util.List;
 import net.minecraft.client.player.LocalPlayer;
 
 /** Buttons for Baritone. */
@@ -50,8 +51,13 @@ public final class Jobs {
             super("abbauen", "Abbauen");
         }
 
+        /** Without tags, which Baritone does not know. */
+        List<String> plain() {
+            return blocks.value.stream().filter(b -> !b.startsWith("#")).toList();
+        }
+
         @Override String start() {
-            var plain = blocks.value.stream().filter(b -> !b.startsWith("#")).toList();
+            var plain = plain();
             if (plain.isEmpty()) return "Keine Blöcke gewählt (Tags kennt Baritone nicht)";
             BaritoneLink.mine(plain);
             return "Baue ab: " + String.join(", ", plain);

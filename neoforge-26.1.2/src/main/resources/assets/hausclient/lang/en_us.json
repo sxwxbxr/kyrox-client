@@ -46,7 +46,7 @@
   "key.hausclient.sortieren": "Hausclient: Inventar sortieren",
   "hausclient.info.sortieren": "Sortiert die 27 Fächer, Hotbar, Rüstung und Curios bleiben unberührt.",
   "key.hausclient.muell": "Hausclient: Müll wegwerfen",
-  "hausclient.info.muell": "Wirft alles von deiner Müll-Liste weg.",
+  "hausclient.info.muell": "Wirft deine Müll-Liste weg, der grösste Stapel Bunkerblöcke bleibt.",
   "key.hausclient.nachfuellen": "Hausclient: Hotbar nachfüllen",
   "hausclient.info.nachfuellen": "Füllt leere Hotbar-Plätze aus dem Inventar nach.",
   "key.hausclient.autofarm": "Hausclient: AutoFarm",
@@ -72,5 +72,7 @@
   "key.hausclient.folgen": "Hausclient: Folgen",
   "hausclient.info.folgen": "Folgt dem eingestellten Spieler.",
   "key.hausclient.stopp": "Hausclient: Stopp",
-  "hausclient.info.stopp": "Bricht den laufenden Baritone-Auftrag ab."
+  "hausclient.info.stopp": "Bricht den laufenden Baritone-Auftrag ab.",
+  "key.hausclient.afkmining": "Hausclient: AFK-Mining",
+  "hausclient.info.afkmining": "Baut allein ab, verteidigt sich und trennt, bevor es tödlich wird."
 }

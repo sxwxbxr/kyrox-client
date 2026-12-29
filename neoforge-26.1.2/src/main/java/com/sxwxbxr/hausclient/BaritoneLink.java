@@ -56,6 +56,15 @@ public final class BaritoneLink {
         Api.main().getFollowProcess().follow(e -> e instanceof Player other && other.getGameProfile().name().equalsIgnoreCase(player));
     }
 
+    /** Protects tools, uses the whole inventory and takes no risky jumps, until {@link #normal}. */
+    public static void careful(int toolReserve) {
+        Api.careful(toolReserve);
+    }
+
+    public static void normal() {
+        Api.normal();
+    }
+
     public static void stop() {
         Api.main().getPathingBehavior().cancelEverything();
     }
@@ -80,6 +89,28 @@ public final class BaritoneLink {
         static void go(int x, Integer y, int z) {
             Goal goal = y == null ? new GoalXZ(x, z) : new GoalBlock(x, y, z);
             main().getCustomGoalProcess().setGoalAndPath(goal);
+        }
+
+        private static final java.util.Map<Settings.Setting<?>, Object> OLD = new java.util.HashMap<>();
+
+        private static <T> void change(Settings.Setting<T> s, T value) {
+            OLD.putIfAbsent(s, s.value);
+            s.value = value;
+        }
+
+        static void careful(int toolReserve) {
+            Settings s = settings();
+            change(s.allowInventory, true);
+            change(s.itemSaver, true);
+            change(s.itemSaverThreshold, toolReserve);
+            change(s.allowParkour, false);
+            change(s.allowWaterBucketFall, false);
+        }
+
+        @SuppressWarnings("unchecked")
+        static void normal() {
+            OLD.forEach((s, v) -> ((Settings.Setting<Object>) s).value = v);
+            OLD.clear();
         }
 
         static void lock(boolean now) {

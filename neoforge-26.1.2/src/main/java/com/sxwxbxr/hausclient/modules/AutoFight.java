@@ -68,8 +68,8 @@ public final class AutoFight extends Module {
     private LivingEntity shown;
     private boolean defending, dirty;
     private long now;
-    private double lastHealth;
-    private int side = 1, sideUntil;
+    private double lastHealth, worstHit;
+    private int side = 1, sideUntil, fled;
 
     public AutoFight() {
         super(Category.KAMPF, "autofight", "AutoFight");
@@ -84,6 +84,11 @@ public final class AutoFight extends Module {
     /** Target whose numbers belong on the screen, or null. */
     public LivingEntity shownTarget() {
         return active() && show.value && shown != null && shown.isAlive() ? shown : null;
+    }
+
+    /** Largest hit that can land right now: melee in reach, a creeper about to blow up, or a shooter that aims. */
+    public double worstHit() {
+        return active() ? worstHit : 0;
     }
 
     public Fight.Outlook outlook() {
@@ -123,11 +128,13 @@ public final class AutoFight extends Module {
 
     @Override protected void tick(LocalPlayer p) {
         now++;
+        worstHit = 0;
         learn(p);
         if (now % 1200 == 0) save();
         if (!p.isAlive() || p.isCreative() || p.isSpectator() || Modules.SHELTER.running()) {
             defending = false;
             shown = null;
+            fled = 0;
             return;
         }
         List<Dodge.Arrow> arrows = arrows(p);
@@ -135,14 +142,19 @@ public final class AutoFight extends Module {
         List<Dodge.Shooter> shooters = new ArrayList<>();
         List<Enemy> enemies = enemies(p, byId, shooters);
 
+        for (Enemy e : enemies)
+            if (e.ranged() || e.exploding() && e.distance() < 5 || e.distance() < 4 && !(byId.get(e.id()) instanceof Creeper))
+                worstHit = Math.max(worstHit, e.hit() * (e.known() ? 1 : 1.5));
+
         Weapons.Hotbar hotbar = Weapons.hotbar(p);
         double[] away = flee(p, byId.values());
         long close = enemies.stream().filter(e -> e.distance() < 3.5).count();
         boolean cornered = !enemies.isEmpty() && (away == null || close >= 3);
         var self = new Fight.Self(Weapons.health(p), p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
-                bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18);
+                bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18, fled);
         Decision d = Fight.decide(self, enemies, hotbar.weapons(), last);
         last = d;
+        fled = enemies.isEmpty() ? 0 : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
         LivingEntity target = byId.get(d.target());
 
         if (inPassing(p, d, enemies)) {
@@ -247,7 +259,7 @@ public final class AutoFight extends Module {
                 Vec3 threat = threat(p, byId.values());
                 Modules.SHELTER.start(p, threat.x, threat.z, false);
             }
-            case FIGHT -> fight(p, target, hotbar.slots().get(d.weapon()), byId, arrows, aggression, hands);
+            case FIGHT -> fight(p, target, hotbar.slots().get(d.weapon()), byId, arrows, aggression, d.outlook().style() == Style.BOLD ? null : away, hands);
             case SHOOT -> {
                 evade(p, shooters, arrows, null, false);
                 if (hands) shoot(p, target, hotbar.slots().get(d.weapon()));
@@ -266,7 +278,7 @@ public final class AutoFight extends Module {
             Use.start(this, p, Use.preparation(p));
     }
 
-    private void fight(LocalPlayer p, LivingEntity t, int slot, Map<Integer, LivingEntity> byId, List<Dodge.Arrow> arrows, double aggression, boolean hands) {
+    private void fight(LocalPlayer p, LivingEntity t, int slot, Map<Integer, LivingEntity> byId, List<Dodge.Arrow> arrows, double aggression, double[] back, boolean hands) {
         double distance = Targets.distance(p, t), reach = p.entityInteractionRange();
         float charge = p.getAttackStrengthScale(0);
         // With reserve it stays close all the time, in a tight fight it only steps in for the hit.
@@ -287,6 +299,12 @@ public final class AutoFight extends Module {
             mx = to.x * ahead;
             mz = to.z * ahead;
             if (!clear(p, mx, mz)) mx = mz = 0;
+        }
+
+        // A second one in reach: step back until they come one after the other again.
+        if (back != null && byId.values().stream().anyMatch(e -> e != t && Targets.distance(p, e) < 3.2)) {
+            mx = back[0];
+            mz = back[1];
         }
 
         boolean sweeps = Weapons.melee(p, p.getMainHandItem()).sweep();

@@ -108,9 +108,22 @@ public final class Shelter extends Module {
         return out;
     }
 
+    /** The walls stand, so nothing reaches the player. */
+    public boolean closed() {
+        return phase == Phase.INSIDE;
+    }
+
+    public int stock(LocalPlayer p) {
+        return materials(p).stream().mapToInt(i -> p.getInventory().getItem(i).getCount()).sum();
+    }
+
+    /** Slot with the most blocks for the shelter, which are never trash, or -1. */
+    int largest(LocalPlayer p) {
+        return materials(p).stream().max(Comparator.comparingInt(i -> p.getInventory().getItem(i).getCount())).orElse(-1);
+    }
+
     public boolean canBuild(LocalPlayer p) {
-        int have = materials(p).stream().mapToInt(i -> p.getInventory().getItem(i).getCount()).sum();
-        return p.onGround() && have >= plan(p, p.blockPosition(), 1, 0).size();
+        return p.onGround() && stock(p) >= plan(p, p.blockPosition(), 1, 0).size();
     }
 
     private static List<Bunker.Pos> plan(LocalPlayer p, BlockPos feet, double dx, double dz) {

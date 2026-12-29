@@ -71,6 +71,16 @@ public final class Use {
         });
     }
 
+    /** Plain food items in the inventory. */
+    public static int meals(LocalPlayer p) {
+        int n = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (s.has(DataComponents.FOOD) && s.has(DataComponents.CONSUMABLE) && effects(s).isEmpty() && harmless(s)) n += s.getCount();
+        }
+        return n;
+    }
+
     /** Healing potion or golden apple; plain food only heals over time and counts little. */
     public static int healing(LocalPlayer p) {
         boolean regenerating = p.hasEffect(MobEffects.REGENERATION);

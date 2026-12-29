@@ -57,7 +57,7 @@ public final class Items {
             super(Category.KAMPF, "autototem", "AutoTotem");
         }
 
-        private static boolean totem(ItemStack s) {
+        static boolean totem(ItemStack s) {
             return s.has(DataComponents.DEATH_PROTECTION) || id(s).equals("avaritia:infinity_totem");
         }
 
@@ -175,7 +175,8 @@ public final class Items {
     }
 
     public static final class Trash extends Module {
-        private final Setting.Ids list = ids("liste", "Was Müll ist", false);
+        private final Setting.Ids list = ids("liste", "Was Müll ist", false, "minecraft:cobblestone", "minecraft:cobbled_deepslate",
+                "minecraft:dirt", "minecraft:gravel", "minecraft:andesite", "minecraft:diorite", "minecraft:granite", "minecraft:tuff", "minecraft:netherrack");
 
         public Trash() {
             super(Category.ALLTAG, "muell", "Müll wegwerfen", true);
@@ -183,11 +184,11 @@ public final class Items {
 
         @Override protected void run(LocalPlayer p) {
             if (!Hands.inventoryFree(p)) return;
-            int thrown = 0;
+            int thrown = 0, keep = Modules.SHELTER.largest(p);
             for (int i = 0; i < 36; i++) {
                 ItemStack s = p.getInventory().getItem(i);
                 // Named, enchanted or filled items are never trash.
-                if (s.isEmpty() || !s.getComponentsPatch().isEmpty() || !list.value.contains(id(s))) continue;
+                if (i == keep || s.isEmpty() || !s.getComponentsPatch().isEmpty() || !list.value.contains(id(s))) continue;
                 Hands.click(p, i, 1, ContainerInput.THROW);
                 thrown++;
             }

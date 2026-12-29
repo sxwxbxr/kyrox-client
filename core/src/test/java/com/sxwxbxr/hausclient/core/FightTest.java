@@ -18,7 +18,7 @@ class FightTest {
     }
 
     static Self self(double health, boolean canHeal, boolean cornered, boolean canBunker) {
-        return new Self(health, 20, 0.5, canHeal, cornered, canBunker, false);
+        return new Self(health, 20, 0.5, canHeal, cornered, canBunker, false, 0);
     }
 
     @Test void vanillaFormulas() {
@@ -55,7 +55,7 @@ class FightTest {
     }
 
     static Outlook against(double health, double courage, Style before, Enemy... enemies) {
-        return Fight.decide(new Self(health, 20, courage, false, false, false, false), List.of(enemies), List.of(SWORD), after(before)).outlook();
+        return Fight.decide(new Self(health, 20, courage, false, false, false, false, 0), List.of(enemies), List.of(SWORD), after(before)).outlook();
     }
 
     /** 20 health, no armour: three sword hits in 37.5 ticks. */
@@ -112,7 +112,7 @@ class FightTest {
     }
 
     @Test void healsEarlierWhenTight() {
-        Self s = new Self(12, 20, 0.5, true, false, false, false);
+        Self s = new Self(12, 20, 0.5, true, false, false, false, 0);
         Enemy far = new Enemy(1, 20, Defence.NONE, 3.5, 20, 8, false, false, true, true);
         Enemy weak = new Enemy(1, 20, Defence.NONE, 1, 20, 8, false, false, true, true);
         assertEquals(Action.HEAL, Fight.decide(s, List.of(far), List.of(SWORD), Decision.NOTHING).action());
@@ -127,10 +127,28 @@ class FightTest {
 
     @Test void returnsOnlyRecovered() {
         for (boolean recovers : new boolean[] {true, false}) {
-            Self s = new Self(10, 20, 0.5, false, false, false, recovers);
+            Self s = new Self(10, 20, 0.5, false, false, false, recovers, 0);
             assertEquals(recovers ? Style.BAD : Style.TIGHT, Fight.decide(s, List.of(zombie(1, 3)), List.of(SWORD), after(Style.BAD)).outlook().style() == Style.BAD ? Style.BAD : Style.TIGHT);
         }
-        assertNotEquals(Style.BAD, Fight.decide(new Self(16, 20, 0.5, false, false, false, true), List.of(zombie(1, 3)), List.of(SWORD), after(Style.BAD)).outlook().style());
+        assertNotEquals(Style.BAD, Fight.decide(new Self(16, 20, 0.5, false, false, false, true, 0), List.of(zombie(1, 3)), List.of(SWORD), after(Style.BAD)).outlook().style());
+    }
+
+    @Test void fightsAGroupOneByOne() {
+        var three = List.of(zombie(1, 5), zombie(2, 6), zombie(3, 4));
+        Decision open = Fight.decide(self(20, false, false, false), three, List.of(SWORD), Decision.NOTHING);
+        assertEquals(Action.FIGHT, open.action());
+        assertEquals(Style.TIGHT, open.outlook().style());
+        assertEquals(3, open.target(), "the nearest first");
+        assertEquals(Style.BAD, Fight.decide(self(20, false, true, false), three, List.of(SWORD), Decision.NOTHING).outlook().style());
+        assertTrue(against(20, 0.5, null, dummy(3, 20, true), dummy(0.1, 20, true)).margin() <= against(20, 0.5, null, dummy(3, 20, true)).margin());
+    }
+
+    @Test void retreatEnds() {
+        var strong = List.of(dummy(12, 20, true));
+        for (int fled : new int[] {0, 199}) assertEquals(Action.RETREAT, Fight.decide(new Self(20, 20, 0.5, false, false, true, false, fled), strong, List.of(SWORD), Decision.NOTHING).action());
+        assertEquals(Action.BUNKER, Fight.decide(new Self(20, 20, 0.5, false, false, true, false, 200), strong, List.of(SWORD), Decision.NOTHING).action());
+        assertEquals(Action.FIGHT, Fight.decide(new Self(20, 20, 0.5, false, false, false, false, 200), strong, List.of(SWORD), Decision.NOTHING).action());
+        assertEquals(Action.RETREAT, Fight.decide(new Self(5, 20, 0.5, false, false, false, false, 200), strong, List.of(SWORD), Decision.NOTHING).action());
     }
 
     @Test void unknownEnemiesCountMore() {
