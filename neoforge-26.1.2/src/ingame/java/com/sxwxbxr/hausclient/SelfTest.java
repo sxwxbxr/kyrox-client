@@ -105,6 +105,8 @@ public final class SelfTest {
             part(parts, "baritone", this::baritone);
             part(parts, "rest", this::rest);
             part(parts, "again", this::again);
+            part(parts, "sight", this::sight);
+            part(parts, "input", this::input);
             part(parts, "tactics", this::tactics);
             part(parts, "group", this::group);
             part(parts, "flight", this::flight);
@@ -862,6 +864,167 @@ public final class SelfTest {
         turn("speed", false);
         set("speed", "mehr", 0.5);
         return 64 - count("cobblestone");
+    }
+
+    /** Average brightness of the picture, 0 to 255. */
+    private static double light() throws Exception {
+        sleep(30);
+        var out = new java.util.concurrent.CompletableFuture<Double>();
+        on(() -> Screenshot.takeScreenshot(MC().getMainRenderTarget(), image -> {
+            double sum = 0;
+            int n = 0;
+            // Without the lower quarter, where hand and hotbar are.
+            for (int x = 0; x < image.getWidth(); x += 16) for (int y = 0; y < image.getHeight() * 3 / 4; y += 16, n++) {
+                int c = image.getPixel(x, y);
+                sum += ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3.0;
+            }
+            image.close();
+            out.complete(sum / n);
+        }));
+        return out.get(20, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    private void sight() throws Exception {
+        reset();
+        cmd("fill -6 -60 -6 6 -54 12 stone hollow");
+        double dark = light();
+        turn("fullbright", true);
+        double bright = light();
+        turn("fullbright", false);
+        check("fullbright lights a closed room", bright > dark + 20 && bright > dark * 2, String.format("%.0f without, %.0f with", dark, bright));
+
+        reset();
+        double day = light();
+        for (String e : List.of("blindness", "darkness")) {
+            cmd("effect give @p " + e + " 60 0 true");
+            double blind = light();
+            turn("antiblind", true);
+            double seeing = light();
+            turn("antiblind", false);
+            cmd("effect clear @p");
+            check("antiblind against " + e, blind < day * 0.8 && Math.abs(seeing - day) < day * 0.1, String.format("%.0f normal, %.0f without, %.0f with", day, blind, seeing));
+        }
+        var nausea = net.minecraft.world.effect.MobEffects.NAUSEA;
+        cmd("effect give @p nausea 60 0 true");
+        sleep(10);
+        boolean ill = get(() -> p().hasEffect(nausea));
+        turn("antiwobble", true);
+        sleep(5);
+        check("antiwobble removes nausea", ill && !get(() -> p().hasEffect(nausea)), "had it before " + ill);
+        turn("antiwobble", false);
+        cmd("effect clear @p");
+
+        if (!BaritoneLink.loaded()) return;
+        // No second person here: a player that only this client knows, which is all Baritone looks at.
+        reset();
+        var other = get(() -> {
+            var o = new net.minecraft.client.player.RemotePlayer(MC().level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Zielperson"));
+            o.setPos(12.5, -60, 12.5);
+            MC().level.addEntity(o);
+            return o;
+        });
+        set("folgen", "spieler", "zielperson");
+        on(() -> m("folgen").run(p()));
+        boolean came = until(() -> p().distanceTo(other) < 5, 20);
+        on(() -> other.setPos(-10.5, -60, 12.5));
+        check("baritone follows a player who moves", came && until(() -> p().distanceTo(other) < 5, 20), "first " + came + ", distance " + get(() -> p().distanceTo(other)));
+        on(() -> m("stopp").run(p()));
+        on(() -> other.discard());
+    }
+
+    // ---- Real clicks and keys: handed to Minecraft where GLFW would do it, nothing global ----
+
+    private static Object handler(Object on, String name, Class<?>[] types, Object... values) {
+        try {
+            var method = on.getClass().getDeclaredMethod(name, types);
+            method.setAccessible(true);
+            return method.invoke(on, values);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void mouse(double x, double y) {
+        var w = MC().getWindow();
+        handler(MC().mouseHandler, "onMove", new Class<?>[] {long.class, double.class, double.class}, w.handle(),
+                x * w.getScreenWidth() / w.getWidth(), y * w.getScreenHeight() / w.getHeight());
+    }
+
+    private static void button(boolean down) {
+        var info = new net.minecraft.client.input.MouseButtonInfo(0, 0);
+        handler(MC().mouseHandler, "onButton", new Class<?>[] {long.class, info.getClass(), int.class}, MC().getWindow().handle(), info, down ? 1 : 0);
+    }
+
+    private static void key(int key) throws InterruptedException {
+        for (int action : new int[] {1, 0}) {
+            on(() -> handler(MC().keyboardHandler, "keyPress", new Class<?>[] {long.class, int.class, net.minecraft.client.input.KeyEvent.class},
+                    MC().getWindow().handle(), action, new net.minecraft.client.input.KeyEvent(key, 0, 0)));
+            sleep(3);
+        }
+    }
+
+    /** Middle and size of a control of the open menu, in pixels. */
+    private static int[] zone(String id) {
+        return get(() -> {
+            try {
+                var field = MenuScreen.class.getDeclaredField("zones");
+                field.setAccessible(true);
+                for (Object z : (List<?>) field.get(MC().screen)) {
+                    int[] v = new int[4];
+                    String[] names = {"x", "y", "w", "h"};
+                    for (int i = 0; i < 4; i++) v[i] = (int) handler(z, names[i], new Class<?>[0]);
+                    if (handler(z, "id", new Class<?>[0]).equals(id)) return v;
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            throw new IllegalStateException("no control " + id);
+        });
+    }
+
+    private static void click(String id) throws InterruptedException {
+        int[] z = zone(id);
+        on(() -> { mouse(z[0] + z[2] / 2.0, z[1] + z[3] / 2.0); button(true); });
+        sleep(2);
+        on(() -> button(false));
+        sleep(6);
+    }
+
+    private void input() throws Exception {
+        reset();
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_INSERT);
+        check("insert opens the menu", get(() -> MC().screen instanceof MenuScreen), get(() -> String.valueOf(MC().screen)));
+        click("tab.BEWEGEN");
+        click("on.step");
+        check("a click switches a function on", get(() -> m("step").enabled.value), "");
+        click("on.step");
+        check("a second click switches it off", !get(() -> m("step").enabled.value), "");
+
+        click("key.step");
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_F9);
+        check("a key can be chosen", get(() -> m("step").key.getTranslatedKeyMessage().getString()).equals("F9"), get(() -> m("step").key.getTranslatedKeyMessage().getString()));
+
+        click("tab.KAMPF");
+        click("card.autofight");
+        var range = (Setting.Num) m("autofight").settings.stream().filter(v -> v instanceof Setting.Num).findFirst().orElseThrow();
+        double before = range.value;
+        int[] z = zone("set." + range.key);
+        on(() -> { mouse(z[0] + z[2] * 0.5, z[1] + z[3] / 2.0); button(true); });
+        sleep(3);
+        on(() -> mouse(z[0] + z[2] * 0.95, z[1] + z[3] / 2.0));
+        sleep(3);
+        on(() -> button(false));
+        check("the slider follows the mouse", range.value > before + (range.max - before) * 0.5, range.key + " " + before + " -> " + range.value);
+        range.value = before;
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+        check("escape closes only the panel", get(() -> MC().screen instanceof MenuScreen), "");
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+        check("escape closes the menu", get(() -> MC().screen == null), get(() -> String.valueOf(MC().screen)));
+
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_F9);
+        check("the chosen key switches the function in the game", get(() -> m("step").enabled.value), "");
+        turn("step", false);
+        on(() -> { m("step").key.setKey(com.mojang.blaze3d.platform.InputConstants.UNKNOWN); net.minecraft.client.KeyMapping.resetMapping(); });
     }
 
     private void again() throws Exception {
