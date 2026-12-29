@@ -19,7 +19,7 @@ Aus der Wurzel des Repos; die Instanz und der Launcher werden nur gelesen, der L
     sh tools/quiet.sh testinstanz/fn/game
     powershell -File forge-1.20.1/tools/selftest.ps1 -Game testinstanz/fn/game
 
-Testteile: `menu,basic,items,farm,curios,losing,auras,bunker,fight,baritone,rest,again,tactics,group,flight,afkshort,afkcheck,afk`.
+Testteile: `menu,basic,items,farm,curios,losing,auras,criticals,bunker,fight,baritone,rest,again,tactics,group,flight,afkshort,afkcheck,afk`.
 Ergebnis in `testinstanz/fn/game/selftest.log`, Zeilen mit `SELFTEST`.
 
 ## Abweichungen von der Vorlage

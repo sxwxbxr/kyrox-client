@@ -113,6 +113,7 @@ public final class Hands {
     }
 
     public static void attack(EntityPlayerSP p, EntityLivingBase target) {
+        Modules.CRITICALS.before(p, target);
         Minecraft.getMinecraft().playerController.attackEntity(p, target);
         p.swingArm(EnumHand.MAIN_HAND);
     }

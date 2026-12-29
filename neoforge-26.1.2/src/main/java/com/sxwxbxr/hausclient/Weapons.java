@@ -35,9 +35,11 @@ public final class Weapons {
         double damage = m.compute(Attributes.ATTACK_DAMAGE, p.getAttributeBaseValue(Attributes.ATTACK_DAMAGE), EquipmentSlot.MAINHAND);
         double speed = m.compute(Attributes.ATTACK_SPEED, p.getAttributeBaseValue(Attributes.ATTACK_SPEED), EquipmentSlot.MAINHAND);
         int sharp = level(p, s, Enchantments.SHARPNESS);
-        if (sharp > 0) damage += 0.5 * sharp + 0.5;
         var strength = p.getEffect(MobEffects.STRENGTH);
         if (strength != null) damage += 3 * (strength.getAmplifier() + 1);
+        // Critical hits count only as far as they really happen; they do not multiply the enchantment.
+        damage *= 1 + 0.5 * Modules.CRITICALS.share();
+        if (sharp > 0) damage += 0.5 * sharp + 0.5;
         return new Weapon(Math.max(0, damage), 20 / Math.max(0.1, speed), s.canPerformAction(ItemAbilities.SWORD_SWEEP), false);
     }
 

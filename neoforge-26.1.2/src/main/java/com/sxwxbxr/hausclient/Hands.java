@@ -104,6 +104,7 @@ public final class Hands {
     }
 
     public static void attack(LocalPlayer p, LivingEntity target) {
+        Modules.CRITICALS.before(p, target);
         Minecraft.getInstance().gameMode.attack(p, target);
         p.swing(InteractionHand.MAIN_HAND);
     }

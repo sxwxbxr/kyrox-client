@@ -38,6 +38,8 @@
   "key.hausclient.tpaura": "Hausclient: TP-Aura",
   "hausclient.info.tpaura": "Springt zum Gegner und schlägt zu.",
   "key.hausclient.autosteal": "Hausclient: AutoSteal",
+  "key.hausclient.criticals": "Hausclient: Criticals",
+  "hausclient.info.criticals": "Jeder voll geladene Schlag ist ein kritischer, wo der Server es zulässt.",
   "hausclient.info.autosteal": "Leert geöffnete Kisten in dein Inventar.",
   "key.hausclient.autoeat": "Hausclient: AutoEat",
   "hausclient.info.autoeat": "Isst rechtzeitig, Essen mit Wirkung bleibt für Kämpfe.",

@@ -13,6 +13,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.init.Blocks;
 import net.minecraft.network.play.client.CPacketPlayer;
+import net.minecraft.network.play.server.SPacketAnimation;
 import net.minecraft.network.play.server.SPacketEntityVelocity;
 import net.minecraft.network.play.server.SPacketExplosion;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -22,6 +23,9 @@ import net.minecraft.util.text.ChatType;
 import net.minecraft.util.text.ITextComponent;
 import net.minecraftforge.client.event.ClientChatReceivedEvent;
 import net.minecraftforge.client.event.InputUpdateEvent;
+import net.minecraftforge.client.event.MouseEvent;
+import net.minecraftforge.fml.common.gameevent.InputEvent;
+import org.lwjgl.input.Keyboard;
 import net.minecraftforge.event.world.GetCollisionBoxesEvent;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -54,6 +58,23 @@ public final class Hooks {
                 solid = new AxisAlignedBB(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1, pos.getY() + 0.875, pos.getZ() + 1);
             if (solid != null && box.intersects(solid)) e.getCollisionBoxesList().add(solid);
         }
+    }
+
+    /** Own mouse hits: attackEntity sends its packet before the attack event of Forge. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void mouse(MouseEvent e) {
+        if (e.isButtonstate()) attackKey(e.getButton() - 100);
+    }
+
+    @SubscribeEvent
+    public void keyboard(InputEvent.KeyInputEvent e) {
+        if (Keyboard.getEventKeyState()) attackKey(Keyboard.getEventKey());
+    }
+
+    private static void attackKey(int code) {
+        Minecraft mc = Minecraft.getMinecraft();
+        if (mc.currentScreen == null && mc.gameSettings.keyBindAttack.isActiveAndMatches(code) && mc.objectMouseOver != null && mc.objectMouseOver.entityHit != null)
+            Modules.CRITICALS.before(mc.player, mc.objectMouseOver.entityHit);
     }
 
     /** Folds repeated lines into one with a counter. */
@@ -103,6 +124,10 @@ public final class Hooks {
 
         @Override public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
             EntityPlayerSP p = Minecraft.getMinecraft().player;
+            if (msg instanceof SPacketAnimation && ((SPacketAnimation) msg).getAnimationType() == 4) {
+                int hit = ((SPacketAnimation) msg).getEntityID();
+                Minecraft.getMinecraft().addScheduledTask(() -> Modules.CRITICALS.seen(hit));
+            }
             if (Modules.ANTI_KNOCKBACK.active() && p != null) {
                 if (msg instanceof SPacketEntityVelocity && ((SPacketEntityVelocity) msg).getEntityID() == p.getEntityId()) return;
                 if (msg instanceof SPacketExplosion) {

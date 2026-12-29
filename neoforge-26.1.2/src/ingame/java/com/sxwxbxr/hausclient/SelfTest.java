@@ -103,6 +103,7 @@ public final class SelfTest {
             part(parts, "curios", this::curios);
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
+            part(parts, "criticals", this::criticals);
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
             part(parts, "baritone", this::baritone);
@@ -574,6 +575,139 @@ public final class SelfTest {
         for (Entity e : MC().level.entitiesForRendering())
             if (e instanceof LivingEntity l && l.isAlive() && BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals(type)) n++;
         return n;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger RESETS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Counts every position correction of the server. */
+    private static void countResets() throws Exception {
+        var field = Arrays.stream(net.minecraft.network.Connection.class.getDeclaredFields()).filter(f -> f.getType() == io.netty.channel.Channel.class).findFirst().orElseThrow();
+        field.setAccessible(true);
+        var channel = (io.netty.channel.Channel) field.get(get(() -> p().connection.getConnection()));
+        if (channel.pipeline().get("resets") != null) return;
+        channel.pipeline().addBefore("packet_handler", "resets", new io.netty.channel.ChannelInboundHandlerAdapter() {
+            @Override public void channelRead(io.netty.channel.ChannelHandlerContext context, Object message) {
+                if (message instanceof net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket) RESETS.incrementAndGet();
+                context.fireChannelRead(message);
+            }
+        });
+    }
+
+    private static LivingEntity dummy() {
+        for (Entity e : MC().level.entitiesForRendering()) if (e instanceof LivingEntity l && BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals("husk")) return l;
+        return null;
+    }
+
+    private void criticals() throws Exception {
+        on(() -> p().getInventory().setSelectedSlot(0));
+        countResets();
+        int before = RESETS.get();
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        sleep(10);
+        check("the reset counter sees a teleport", RESETS.get() > before, RESETS.get() - before);
+        dummyAt("0.5 -60 2.5");
+        series("without", false, false, false, 50);
+        series("with", true, false, false, 50);
+        series("with, attack key", true, true, false, 20);
+        for (String id : List.of("nofall", "speed", "antihunger")) turn(id, true);
+        series("with, sprinting, NoFall, Speed, AntiHunger", true, false, true, 20);
+        for (String id : List.of("nofall", "speed", "antihunger")) turn(id, false);
+        autoFight();
+        reset();
+        cmd("item replace entity @p hotbar.0 with iron_sword");
+        cmd("fill -3 -54 -3 3 -54 3 stone");
+        cmd("tp @p 0.5 -53 3.5 0 0");
+        dummyAt("0.5 -53 1.5");
+        series("with, beside a cliff", true, false, false, 10);
+    }
+
+    private void dummyAt(String at) throws InterruptedException {
+        cmd("kill @e[type=husk]");
+        sleep(25);
+        cmd("summon husk " + at + " {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+        cmd("attribute @e[type=husk,limit=1] max_health base set 1024");
+        cmd("attribute @e[type=husk,limit=1] armor base set 0");
+        cmd("attribute @e[type=husk,limit=1] knockback_resistance base set 1");
+        cmd("item replace entity @p hotbar.0 with iron_sword");
+        sleep(20);
+    }
+
+    private void series(String name, boolean module, boolean key, boolean sprint, int hits) throws Exception {
+        turn("criticals", module);
+        cmd("data merge entity @e[type=husk,limit=1] {Health:1024f}");
+        sleep(30);
+        LOG.info("SELFTEST crit entities before {}: {}", name, get(() -> {
+            var out = new java.util.ArrayList<String>();
+            for (Entity e : MC().level.entitiesForRendering()) if (e instanceof LivingEntity l) out.add(e.getType().toShortString() + " " + l.getHealth() + "/" + l.getMaxHealth() + " " + e.position());
+            return out;
+        }));
+        int resets = RESETS.get(), crits = 0, landed = 0;
+        double damage = 0;
+        float health = get(() -> p().getHealth()), hurt = 0;
+        for (int i = 0; i < hits; i++) {
+            until(() -> p().getAttackStrengthScale(0) >= 1, 5);
+            on(() -> Control.look(p(), dummy().getBoundingBox().getCenter()));
+            sleep(3);
+            float was = get(() -> dummy().getHealth());
+            on(() -> {
+                if (sprint) {
+                    p().setSprinting(true);
+                    p().connection.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(p(), net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_SPRINTING));
+                }
+                if (key) net.minecraft.client.KeyMapping.click(MC().options.keyAttack.getKey());
+                else Hands.attack(p(), dummy());
+            });
+            sleep(10);
+            double lost = was - get(() -> dummy().getHealth());
+            if (lost > 0.1) landed++;
+            // Iron sword: 6, a critical hit 9.
+            if (lost > 7.5) crits++;
+            damage += lost;
+            float now = get(() -> p().getHealth());
+            if (now < health) LOG.info("SELFTEST crit hurt in {} at hit {}: {} by {}, y {}", name, i, health - now, get(() -> String.valueOf(p().getLastDamageSource() == null ? null : p().getLastDamageSource().getMsgId())), get(() -> p().getY()));
+            hurt += Math.max(0, health - now);
+            health = now;
+        }
+        LOG.info("SELFTEST crit series {}: {} hits, {} landed, {} critical, average damage {}, resets {}, own damage {}, seen share {}, on ground {}, y {}", name, hits, landed, crits,
+                String.format("%.2f", damage / hits), RESETS.get() - resets, hurt, String.format("%.2f", get(() -> Modules.CRITICALS.share())), get(() -> p().onGround()), get(() -> p().getY()));
+        boolean wanted = module && !name.contains("cliff");
+        check("crits " + name, landed >= hits - 1 && RESETS.get() == resets && hurt == 0 && (wanted ? crits >= hits * 0.9 : crits == 0), crits + " of " + hits);
+    }
+
+    /** AutoFight on its own: how many of its hits are critical ones, and whether it still jumps. */
+    private void autoFight() throws Exception {
+        // Against 1024 health AutoFight would rightly run away.
+        cmd("attribute @e[type=husk,limit=1] max_health base set 100");
+        sleep(30);
+        equip(false);
+        set("autofight", "mutauto", false);
+        set("autofight", "mut", 1.0);
+        turn("criticals", true);
+        int resets = RESETS.get();
+        float health = get(() -> p().getHealth()), was = get(() -> dummy().getHealth());
+        turn("autofight", true);
+        int hits = 0, crits = 0, air = 0;
+        for (int i = 0; i < 600; i++) {
+            sleep(1);
+            float now = get(() -> dummy().getHealth());
+            if (now < 40) {
+                cmd("data merge entity @e[type=husk,limit=1] {Health:100f}");
+                sleep(20);
+                was = get(() -> dummy().getHealth());
+                continue;
+            }
+            if (i % 100 == 0) LOG.info("SELFTEST crit autofight status: {}", get(() -> Modules.AUTO_FIGHT.status()));
+            if (!get(() -> p().onGround())) air++;
+            if (was - now > 0.1) {
+                hits++;
+                if (was - now > 7.5) crits++;
+            }
+            was = now;
+        }
+        LOG.info("SELFTEST crit autofight: {} hits, {} critical, {} of 600 samples in the air, resets {}, own damage {}, seen share {}, {}", hits, crits, air, RESETS.get() - resets,
+                health - get(() -> p().getHealth()), String.format("%.2f", get(() -> Modules.CRITICALS.share())), get(() -> Modules.AUTO_FIGHT.status()));
+        check("crits autofight", hits > 10 && crits >= hits * 0.8 && RESETS.get() == resets, crits + " of " + hits);
+        turn("autofight", false);
     }
 
     private void bunker() throws Exception {

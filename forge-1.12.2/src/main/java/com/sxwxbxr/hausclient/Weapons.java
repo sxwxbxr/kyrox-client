@@ -57,9 +57,11 @@ public final class Weapons {
         double damage = with(p, s, SharedMonsterAttributes.ATTACK_DAMAGE);
         double speed = with(p, s, SharedMonsterAttributes.ATTACK_SPEED);
         int sharp = level(s, Enchantments.SHARPNESS);
-        if (sharp > 0) damage += 0.5 * sharp + 0.5;
         PotionEffect strength = p.getActivePotionEffect(MobEffects.STRENGTH);
         if (strength != null) damage += 3 * (strength.getAmplifier() + 1);
+        // Critical hits count only as far as they really happen; they do not multiply the enchantment.
+        damage *= 1 + 0.5 * Modules.CRITICALS.share();
+        if (sharp > 0) damage += 0.5 * sharp + 0.5;
         return new Weapon(Math.max(0, damage), 20 / Math.max(0.1, speed), s.getItem() instanceof ItemSword, false);
     }
 

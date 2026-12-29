@@ -16,6 +16,16 @@ legacyForge {
     accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
     addModdingDependenciesTo sourceSets.ingame
     addModdingDependenciesTo sourceSets.hidden
+    // Plain dedicated server for the tests, without this mod and without Baritone.
+    runs {
+        testserver {
+            server()
+            loadedMods = []
+            gameDirectory = file('../run/server-1201')
+            jvmArguments = ['-Xmx2G', '-XX:ActiveProcessorCount=4']
+            programArgument '--nogui'
+        }
+    }
 }
 
 mixin {

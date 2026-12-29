@@ -167,11 +167,15 @@ def hiddenJar = tasks.register('hiddenJar', Jar) {
 }
 tasks.named('assemble') { dependsOn selftestJar, hiddenJar }
 
+// Plain dedicated server for the self test.
+tasks.named('runVanillaServer') { workingDir = file('run/server') }
+
 // -Pselftest=menu,basic,... turns runObfClient (real obfuscated game, the release jar) into the hidden self test.
 if (project.hasProperty('selftest')) {
     tasks.named('runObfClient') {
         dependsOn selftestJar, hiddenJar
         extraJvmArgs.addAll('-Xmx2G', '-javaagent:' + hiddenJar.get().archiveFile.get().asFile.path, '-Dhausclient.selftest=' + project.property('selftest'))
+        if (project.hasProperty('server')) extraJvmArgs.add('-Dhausclient.selftest.server=' + project.property('server'))
         def game = file('run/obfuscated')
         def driver = selftestJar.flatMap { it.archiveFile }
         def baritone = file('libs/baritone-api-forge-1.2.19.jar')

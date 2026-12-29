@@ -51,6 +51,8 @@ public final class SelfTest {
     private static volatile int deaths;
 
     private static Minecraft MC() { return Minecraft.getMinecraft(); }
+    /** Address of the own local test server, null for a single player world. */
+    private static final String SERVER = System.getProperty("hausclient.selftest.server");
 
     @Mod.EventHandler
     public void preInit(FMLPreInitializationEvent event) {
@@ -113,7 +115,8 @@ public final class SelfTest {
                 MC().gameSettings.hideGUI = false;
                 WorldSettings world = new WorldSettings(1, GameType.SURVIVAL, wild, false, wild ? WorldType.DEFAULT : WorldType.FLAT).enableCommands();
                 String folder = "hausclient-test-" + System.currentTimeMillis();
-                MC().launchIntegratedServer(folder, "Hausclient-Test", world);
+                if (SERVER == null) MC().launchIntegratedServer(folder, "Hausclient-Test", world);
+                else MC().displayGuiScreen(new net.minecraft.client.multiplayer.GuiConnecting(new GuiMainMenu(), MC(), new net.minecraft.client.multiplayer.ServerData("Testserver", SERVER, false)));
             });
             LOG.info("SELFTEST window active: {}, master volume: {}", get(() -> org.lwjgl.opengl.Display.isActive()),
                     get(() -> MC().gameSettings.getSoundLevel(SoundCategory.MASTER)));
@@ -130,6 +133,8 @@ public final class SelfTest {
             part(parts, "farm", this::farm);
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
+            part(parts, "criticals", this::criticals);
+            if (SERVER != null && parts.contains("stopserver")) cmd("stop");
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
             part(parts, "baritone", this::baritone);
@@ -192,6 +197,11 @@ public final class SelfTest {
     }
 
     private static void cmd(String c) {
+        if (SERVER != null) {
+            on(() -> p().sendChatMessage("/" + c));
+            try { sleep(2); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            return;
+        }
         server(s -> s.getCommandManager().executeCommand(s, c));
     }
 
@@ -566,6 +576,126 @@ public final class SelfTest {
                     String.format("%.1f s, zombies %d, villager %d, cow %d, wolf %d", (System.currentTimeMillis() - start) / 1000.0, alive("zombie"), alive("villager"), alive("cow"), alive("wolf")));
             turn(aura, false);
         }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger RESETS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Counts every position correction of the server. */
+    private static void countResets() throws Exception {
+        var channel = get(() -> p().connection.getNetworkManager().channel());
+        if (channel.pipeline().get("resets") != null) return;
+        channel.pipeline().addBefore("packet_handler", "resets", new io.netty.channel.ChannelInboundHandlerAdapter() {
+            @Override public void channelRead(io.netty.channel.ChannelHandlerContext context, Object message) {
+                if (message instanceof net.minecraft.network.play.server.SPacketPlayerPosLook) RESETS.incrementAndGet();
+                context.fireChannelRead(message);
+            }
+        });
+    }
+
+    private static net.minecraft.entity.EntityLivingBase dummy() {
+        for (net.minecraft.entity.Entity e : MC().world.loadedEntityList) if (e instanceof net.minecraft.entity.monster.EntityHusk) return (net.minecraft.entity.EntityLivingBase) e;
+        return null;
+    }
+
+    private void criticals() throws Exception {
+        on(() -> p().inventory.currentItem = 0);
+        countResets();
+        int before = RESETS.get();
+        cmd("tp @p 0.5 4 0.5 0 0");
+        sleep(10);
+        check("the reset counter sees a teleport", RESETS.get() > before, RESETS.get() - before);
+        dummyAt("0.5 4 2.5");
+        series("without", false, false, 50);
+        series("with", true, false, 50);
+        for (String id : Arrays.asList("nofall", "speed", "antihunger")) turn(id, true);
+        series("with, sprinting, NoFall, Speed, AntiHunger", true, true, 20);
+        for (String id : Arrays.asList("nofall", "speed", "antihunger")) turn(id, false);
+        autoFight();
+        reset();
+        cmd("replaceitem entity @p slot.hotbar.0 iron_sword");
+        cmd("fill -3 10 -3 3 10 3 stone");
+        cmd("tp @p 0.5 11 3.5 0 0");
+        dummyAt("0.5 11 1.5");
+        series("with, beside a cliff", true, false, 10);
+    }
+
+    private void dummyAt(String at) throws InterruptedException {
+        cmd("kill @e[type=husk]");
+        sleep(25);
+        cmd("summon husk " + at + " {NoAI:1b,Silent:1b,PersistenceRequired:1b,Health:1024f,Attributes:[{Name:\"generic.maxHealth\",Base:1024},{Name:\"generic.armor\",Base:0},{Name:\"generic.knockbackResistance\",Base:1}]}");
+        cmd("replaceitem entity @p slot.hotbar.0 iron_sword");
+        sleep(20);
+    }
+
+    private void series(String name, boolean module, boolean sprint, int hits) throws Exception {
+        turn("criticals", module);
+        cmd("entitydata @e[type=husk] {Health:1024f}");
+        sleep(30);
+        int resets = RESETS.get(), crits = 0, landed = 0;
+        double damage = 0;
+        float health = get(() -> p().getHealth()), hurt = 0;
+        for (int i = 0; i < hits; i++) {
+            until(() -> p().getCooledAttackStrength(0) >= 1, 5);
+            on(() -> Control.look(p(), dummy().getEntityBoundingBox().getCenter()));
+            sleep(3);
+            float was = get(() -> dummy().getHealth());
+            on(() -> {
+                if (sprint) {
+                    p().setSprinting(true);
+                    p().connection.sendPacket(new net.minecraft.network.play.client.CPacketEntityAction(p(), net.minecraft.network.play.client.CPacketEntityAction.Action.START_SPRINTING));
+                }
+                Hands.attack(p(), dummy());
+            });
+            sleep(10);
+            double lost = was - get(() -> dummy().getHealth());
+            if (lost > 0.1) landed++;
+            // Iron sword: 6, a critical hit 9.
+            if (lost > 7.5) crits++;
+            damage += lost;
+            float now = get(() -> p().getHealth());
+            hurt += Math.max(0, health - now);
+            health = now;
+        }
+        LOG.info("SELFTEST crit series {}: {} hits, {} landed, {} critical, average damage {}, resets {}, own damage {}, seen share {}, on ground {}, y {}", name, hits, landed, crits,
+                String.format("%.2f", damage / hits), RESETS.get() - resets, hurt, String.format("%.2f", get(() -> Modules.CRITICALS.share())), get(() -> p().onGround), get(() -> p().posY));
+        boolean wanted = module && !name.contains("cliff");
+        check("crits " + name, landed >= hits - 1 && RESETS.get() == resets && hurt == 0 && (wanted ? crits >= hits * 0.9 : crits == 0), crits + " of " + hits);
+    }
+
+    /** AutoFight on its own: how many of its hits are critical ones, and whether it still jumps. */
+    private void autoFight() throws Exception {
+        // Against 1024 health AutoFight would rightly run away.
+        cmd("entitydata @e[type=husk] {Attributes:[{Name:\"generic.maxHealth\",Base:100}],Health:100f}");
+        sleep(30);
+        equip(false);
+        set("autofight", "mutauto", false);
+        set("autofight", "mut", 1.0);
+        turn("criticals", true);
+        int resets = RESETS.get();
+        float health = get(() -> p().getHealth()), was = get(() -> dummy().getHealth());
+        turn("autofight", true);
+        int hits = 0, crits = 0, air = 0;
+        for (int i = 0; i < 600; i++) {
+            sleep(1);
+            float now = get(() -> dummy().getHealth());
+            if (now < 40) {
+                cmd("entitydata @e[type=husk] {Health:100f}");
+                sleep(20);
+                was = get(() -> dummy().getHealth());
+                continue;
+            }
+            if (i % 100 == 0) LOG.info("SELFTEST crit autofight status: {}", get(() -> Modules.AUTO_FIGHT.status()));
+            if (!get(() -> p().onGround)) air++;
+            if (was - now > 0.1) {
+                hits++;
+                if (was - now > 7.5) crits++;
+            }
+            was = now;
+        }
+        LOG.info("SELFTEST crit autofight: {} hits, {} critical, {} of 600 samples in the air, resets {}, own damage {}, seen share {}, {}", hits, crits, air, RESETS.get() - resets,
+                health - get(() -> p().getHealth()), String.format("%.2f", get(() -> Modules.CRITICALS.share())), get(() -> Modules.AUTO_FIGHT.status()));
+        check("crits autofight", hits > 10 && crits >= hits * 0.8 && RESETS.get() == resets, crits + " of " + hits);
+        turn("autofight", false);
     }
 
     private void bunker() throws Exception {

@@ -4,13 +4,16 @@ import com.mojang.logging.LogUtils;
 import com.sxwxbxr.hausclient.modules.Render;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.client.event.InputEvent;
 import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraftforge.client.event.RegisterKeyMappingsEvent;
 import net.minecraftforge.client.event.RenderGuiEvent;
 import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -35,6 +38,11 @@ public final class Hausclient {
             FMLJavaModLoadingContext.get().getModEventBus().addListener((RegisterKeyMappingsEvent e) -> {
                 e.register(MENU);
                 for (Module m : Modules.ALL) e.register(m.key);
+            });
+            // Own mouse hits; gameMode.attack sends its packet before the attack event of the loader.
+            MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, InputEvent.InteractionKeyMappingTriggered.class, e -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (e.isAttack() && mc.hitResult instanceof EntityHitResult hit) Modules.CRITICALS.before(mc.player, hit.getEntity());
             });
             MinecraftForge.EVENT_BUS.addListener((MovementInputUpdateEvent e) -> Control.apply(e));
             MinecraftForge.EVENT_BUS.addListener((RenderLevelStageEvent e) -> {
