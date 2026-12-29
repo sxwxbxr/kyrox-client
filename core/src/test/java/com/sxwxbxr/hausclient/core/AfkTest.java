@@ -36,6 +36,12 @@ class AfkTest {
         assertEquals(0, Damage.explosion(3, 6), 1e-9);
     }
 
+    @Test void leavesInTheHalfOpenShelterOfTheFirstLongRun() {
+        // 20:34:55: a witch (6) and a skeleton (1.92) in reach, poisoned, 7.18 health left. It counted no enemy then and stayed.
+        assertEquals(Action.GO_ON, act(new State(7.18, 4, 0, 0, false, false, false, false, 300, 20, 9, true, 9, 0, 0, 0)));
+        assertEquals(Action.LEAVE, act(new State(7.18, 4, 7.92, 1, false, false, false, false, 300, 20, 9, true, 9, 0, 0, 0)));
+    }
+
     @Test void leavesLavaAndDeepWater() {
         assertEquals(Action.LEAVE, act(new State(20, 4, 0, 0, false, true, true, true, 300, 20, 9, true, 9, 0, 0, 0)));
         assertEquals(Action.LEAVE, act(new State(20, 4, 0, 0, false, true, true, false, 60, 20, 9, true, 9, 0, 0, 0)));
