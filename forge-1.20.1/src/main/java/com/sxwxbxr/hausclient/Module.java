@@ -1,0 +1,82 @@
+package com.sxwxbxr.hausclient;
+
+import com.mojang.blaze3d.platform.InputConstants;
+import com.sxwxbxr.hausclient.core.Setting;
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.KeyMapping;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+
+/** One switchable function. Everything it does must be gated by {@link #active}, which only {@link Modules} sets. */
+public abstract class Module {
+    /** Set by the first tick: modules are built before Minecraft is. */
+    protected static Minecraft MC;
+
+    public enum Category { SEHEN("Sehen"), BEWEGEN("Bewegen"), ANTI("Anti"), KAMPF("Kampf"), ALLTAG("Alltag"), BARITONE("Baritone");
+
+        public final String label;
+
+        Category(String label) {
+            this.label = label;
+        }
+    }
+
+    public final String id, name;
+    public final Category category;
+    /** Runs once per key press instead of staying on. */
+    public final boolean action;
+    public final Setting.Bool enabled;
+    public final List<Setting<?>> settings = new ArrayList<>();
+    public final KeyMapping key;
+    boolean active;
+
+    protected Module(Category category, String id, String name, boolean action) {
+        this.category = category;
+        this.id = id;
+        this.name = name;
+        this.action = action;
+        enabled = new Setting.Bool("an", name, false);
+        key = new KeyMapping("key.hausclient." + id, InputConstants.UNKNOWN.getValue(), Modules.KEYS);
+    }
+
+    protected Module(Category category, String id, String name) {
+        this(category, id, name, false);
+    }
+
+    /** Switched on and allowed on this server. */
+    public final boolean active() {
+        return active;
+    }
+
+    protected Setting.Bool bool(String key, String label, boolean value) {
+        return add(new Setting.Bool(key, label, value));
+    }
+
+    protected Setting.Num num(String key, String label, double value, double min, double max, double step) {
+        return add(new Setting.Num(key, label, value, min, max, step));
+    }
+
+    protected Setting.Text text(String key, String label, String value) {
+        return add(new Setting.Text(key, label, value));
+    }
+
+    protected Setting.Ids ids(String key, String label, boolean blocks, String... values) {
+        return add(new Setting.Ids(key, label, blocks, values));
+    }
+
+    private <S extends Setting<?>> S add(S setting) {
+        settings.add(setting);
+        return setting;
+    }
+
+    protected void tick(LocalPlayer p) {}
+
+    protected void onEnable(LocalPlayer p) {}
+
+    /** Takes back every change. @param p null after leaving the world */
+    protected void onDisable(LocalPlayer p) {}
+
+    /** Key press of an action. */
+    protected void run(LocalPlayer p) {}
+}

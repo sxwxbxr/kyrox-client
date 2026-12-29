@@ -1,0 +1,65 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev.legacyforge' version '2.0.152'
+}
+
+base { archivesName = 'hausclient-forge-1.20.1' }
+java { toolchain { languageVersion = JavaLanguageVersion.of(17) } }
+
+// Test driver and hidden window for a real game; never part of the released jar.
+sourceSets { hidden; ingame { compileClasspath += main.output; runtimeClasspath += main.output } }
+configurations { ingameImplementation.extendsFrom implementation; ingameCompileOnly.extendsFrom compileOnly }
+
+legacyForge {
+    version = '1.20.1-47.4.20'
+    validateAccessTransformers = true
+    accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
+    addModdingDependenciesTo sourceSets.ingame
+    addModdingDependenciesTo sourceSets.hidden
+}
+
+mixin {
+    add sourceSets.main, 'hausclient.refmap.json'
+    add sourceSets.hidden, 'hiddenwindow.refmap.json'
+}
+
+// The mod jars are not in git: Baritone is the GitHub release 1.10.1, Curios is the jar from the packs.
+repositories { flatDir { dirs '../libs' } }
+// libs/ is not in git: Baritone is the GitHub release 1.10.1, Curios is the jar from the packs.
+dependencies {
+    implementation project(':core')
+    modCompileOnly 'libs:baritone-api-forge:1.10.1'
+    modCompileOnly 'libs:curios-forge:5.14.1+1.20.1'
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    hiddenAnnotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+}
+
+processResources {
+    // Fonts and texts are the same as in the template; only the font definitions differ.
+    from('../neoforge-26.1.2/src/main/resources') { include 'assets/**/*.ttf', 'assets/**/OFL.txt', 'assets/**/lang/*.json' }
+    inputs.property 'version', version
+    filesMatching('META-INF/mods.toml') { expand version: project.version }
+}
+tasks.named('jar', Jar) {
+    from project(':core').sourceSets.main.output
+    manifest.attributes 'MixinConfigs': 'hausclient.mixins.json'
+}
+def testJar = tasks.register('testJar', Jar) {
+    archiveClassifier = 'selftest'
+    from sourceSets.main.output, project(':core').sourceSets.main.output, sourceSets.ingame.output
+    from(layout.buildDirectory.dir('mixin')) { include 'hausclient.refmap.json' }
+    dependsOn 'compileJava'
+    manifest.attributes 'MixinConfigs': 'hausclient.mixins.json'
+}
+def hiddenJar = tasks.register('hiddenJar', Jar) {
+    archiveBaseName = 'hiddenwindow'
+    from sourceSets.hidden.output
+    manifest.attributes 'MixinConfigs': 'hiddenwindow.mixins.json'
+}
+obfuscation {
+    reobfuscate(testJar, sourceSets.main)
+    reobfuscate(hiddenJar, sourceSets.main)
+}
+
+// Reobfuscation reads the mixin mappings of every source set, so all of them have to be compiled first.
+tasks.matching { it.name.startsWith('reobf') }.configureEach { dependsOn 'compileJava', 'compileHiddenJava', 'compileIngameJava' }
