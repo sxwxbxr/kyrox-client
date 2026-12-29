@@ -63,3 +63,6 @@ obfuscation {
 
 // Reobfuscation reads the mixin mappings of every source set, so all of them have to be compiled first.
 tasks.matching { it.name.startsWith('reobf') }.configureEach { dependsOn 'compileJava', 'compileHiddenJava', 'compileIngameJava' }
+
+// Else a build would leave old test jars lying beside the new release jar.
+tasks.named('assemble') { dependsOn 'reobfTestJar', 'reobfHiddenJar' }
