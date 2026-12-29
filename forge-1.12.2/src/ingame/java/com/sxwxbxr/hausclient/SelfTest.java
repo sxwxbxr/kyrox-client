@@ -419,7 +419,7 @@ public final class SelfTest {
 
         turn("anticactus", true);
         cmd("setblock 1 3 0 sand");
-        cmd("setblock 1 4 0 cactus");
+        for (int y = 4; y < 7; y++) cmd("setblock 1 " + y + " 0 cactus");
         cmd("effect @p instant_health 1 5 true");
         sleep(10);
         // First Aid does not heal everything at once.
