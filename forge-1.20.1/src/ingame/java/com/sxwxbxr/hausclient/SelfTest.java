@@ -154,11 +154,15 @@ public final class SelfTest {
     /** Leaving a world drops every waiting task, so a lost one is asked again. */
     private static <T> T get(Supplier<T> s) {
         while (true) {
-            var f = MC().submit(s);
+            var begun = new java.util.concurrent.atomic.AtomicBoolean();
+            var f = MC().submit(() -> { begun.set(true); return s.get(); });
             try {
-                return f.get(5, java.util.concurrent.TimeUnit.SECONDS);
-            } catch (java.util.concurrent.TimeoutException e) {
-                if (f.cancel(false)) continue;
+                // A disconnect drops waiting tasks, so one that never began is sent again.
+                while (true) try {
+                    return f.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.TimeoutException e) {
+                    if (!begun.get() && f.cancel(false)) break;
+                }
             } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
                 throw new IllegalStateException(e);
             }
