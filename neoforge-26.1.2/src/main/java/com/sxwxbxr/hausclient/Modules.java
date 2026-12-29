@@ -2,6 +2,9 @@ package com.sxwxbxr.hausclient;
 
 import com.sxwxbxr.hausclient.core.ServerLock;
 import com.sxwxbxr.hausclient.core.Setting;
+import com.sxwxbxr.hausclient.modules.Anti;
+import com.sxwxbxr.hausclient.modules.Combat;
+import com.sxwxbxr.hausclient.modules.Movement;
 import com.sxwxbxr.hausclient.modules.Render;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,9 +27,21 @@ public final class Modules {
     public static final Render.Xray XRAY = new Render.Xray();
     public static final Render.Esp ESP = new Render.Esp();
     public static final Render.Fullbright FULLBRIGHT = new Render.Fullbright();
+    public static final Module ANTI_CACTUS = new Anti.Flag(Module.Category.ANTI, "anticactus", "AntiCactus");
+    public static final Module ANTI_ENTITY_PUSH = new Anti.Flag(Module.Category.ANTI, "antientitypush", "AntiEntityPush");
+    public static final Module ANTI_HUNGER = new Anti.Flag(Module.Category.ANTI, "antihunger", "AntiHunger");
+    public static final Module ANTI_KNOCKBACK = new Anti.Flag(Module.Category.ANTI, "antiknockback", "AntiKnockback");
+    public static final Module ANTI_SPAM = new Anti.Flag(Module.Category.ANTI, "antispam", "AntiSpam");
+    public static final Module ANTI_WATER_PUSH = new Anti.Flag(Module.Category.ANTI, "antiwaterpush", "AntiWaterPush");
+    public static final Module NO_FALL = new Anti.Flag(Module.Category.BEWEGUNG, "nofall", "NoFall");
+    public static final Movement.Jesus JESUS = new Movement.Jesus();
+    public static final Movement.Flight FLIGHT = new Movement.Flight();
 
     public static final List<Module> ALL = List.of(
-            XRAY, ESP, FULLBRIGHT
+            XRAY, ESP, FULLBRIGHT,
+            new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
+            new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), new Combat.AutoSteal(),
+            JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL
     );
 
     private static Connection checked;
@@ -46,6 +61,8 @@ public final class Modules {
     }
 
     static void tick(LocalPlayer p) {
+        Module.MC = Minecraft.getInstance();
+        Hands.tick(p);
         boolean ok = p != null && allowed();
         for (Module m : ALL) {
             while (m.key.consumeClick()) if (p != null) pressed(m, p, ok);

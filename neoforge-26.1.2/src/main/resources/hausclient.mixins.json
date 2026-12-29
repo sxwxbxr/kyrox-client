@@ -3,7 +3,14 @@
   "package": "com.sxwxbxr.hausclient.mixin",
   "compatibilityLevel": "JAVA_25",
   "client": [
-    "LightmapMixin"
+    "CactusMixin",
+    "ChatMixin",
+    "EntityMixin",
+    "LightmapMixin",
+    "LivingEntityMixin",
+    "LocalPlayerMixin",
+    "PacketListenerMixin",
+    "PlayerMixin"
   ],
   "injectors": {"defaultRequire": 1}
 }

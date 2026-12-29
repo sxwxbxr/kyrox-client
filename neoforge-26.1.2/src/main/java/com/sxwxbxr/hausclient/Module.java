@@ -10,7 +10,8 @@ import net.minecraft.client.player.LocalPlayer;
 
 /** One switchable function. Everything it does must be gated by {@link #active}, which only the lock check in {@link Modules} sets. */
 public abstract class Module {
-    protected static final Minecraft MC = Minecraft.getInstance();
+    /** Set by the first tick: modules are built before Minecraft is. */
+    protected static Minecraft MC;
 
     public enum Category { SEHEN("Sehen"), ANTI("Anti"), KAMPF("Kampf"), BEWEGUNG("Bewegung"), DINGE("Items"), BARITONE("Baritone");
         public final String label;
