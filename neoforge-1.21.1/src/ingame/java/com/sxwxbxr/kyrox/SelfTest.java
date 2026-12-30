@@ -16,6 +16,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.Item;
@@ -100,6 +101,8 @@ public final class SelfTest {
             part(parts, "witchdeath", this::witchdeath);
             part(parts, "menu", this::menu);
             part(parts, "power", this::power);
+            part(parts, "network", this::network);
+            part(parts, "draconic", this::draconic);
             part(parts, "notes", this::notes);
             part(parts, "basic", this::basic);
             part(parts, "items", this::items);
@@ -2254,6 +2257,101 @@ public final class SelfTest {
         for (String slot : List.of("head", "chest", "legs", "feet")) cmd("item replace entity @p armor." + slot + " with air");
         reset();
         cmd("difficulty normal");
+    }
+
+    /** Own class, so that nothing of the mod is loaded when it is missing. */
+    private static final class DraconicSuit {
+        static net.minecraft.world.item.ItemStack make() {
+            var s = new net.minecraft.world.item.ItemStack(com.brandon3055.draconicevolution.init.DEContent.CHESTPIECE_DRACONIC.get());
+            try (var host = com.brandon3055.draconicevolution.api.capability.DECapabilities.getHost(s)) {
+                var context = new com.brandon3055.draconicevolution.api.modules.lib.StackModuleContext(s, null, EquipmentSlot.CHEST);
+                int x = 0;
+                for (var module : List.of(com.brandon3055.draconicevolution.init.DEModules.DRACONIC_SHIELD_CONTROL.get(), com.brandon3055.draconicevolution.init.DEModules.DRACONIC_LARGE_SHIELD_CAPACITY.get(),
+                        com.brandon3055.draconicevolution.init.DEModules.DRACONIC_ENERGY.get())) {
+                    var e = module.createEntity();
+                    e.setPos(x, 0);
+                    x += module.getProperties().getWidth();
+                    host.addModule(e, context);
+                }
+            }
+            return s;
+        }
+
+        /** @return points and capacity as the server knows them */
+        static double[] shield(net.minecraft.world.entity.player.Player p, double add) {
+            var s = p.getItemBySlot(EquipmentSlot.CHEST);
+            var op = new com.brandon3055.draconicevolution.api.modules.lib.StackModuleContext(s, p, EquipmentSlot.CHEST).getOpStorage();
+            if (op != null) op.modifyEnergyStored(op.getMaxOPStored());
+            try (var host = com.brandon3055.draconicevolution.api.capability.DECapabilities.getHost(s)) {
+                var c = host.getEntitiesByType(com.brandon3055.draconicevolution.api.modules.ModuleTypes.SHIELD_CONTROLLER)
+                        .map(e -> (com.brandon3055.draconicevolution.api.modules.entities.ShieldControlEntity) e).findAny().orElseThrow();
+                if (add != 0) c.subtractShieldPoints(-add);
+                return new double[] {c.getShieldPoints(), c.getShieldCapacity()};
+            }
+        }
+    }
+
+    private static double[] shieldOnServer(double add) {
+        var server = MC().getSingleplayerServer();
+        return server.submit(() -> DraconicSuit.shield(server.getPlayerList().getPlayers().get(0), add)).join();
+    }
+
+    /** Needs Draconic Evolution and the single player world. */
+    private void draconic() throws Exception {
+        reset();
+        equip(true);
+        cmd("difficulty hard");
+        cmd("gamerule doMobSpawning false");
+        var server = MC().getSingleplayerServer();
+        server.submit(() -> server.getPlayerList().getPlayers().get(0).setItemSlot(EquipmentSlot.CHEST, DraconicSuit.make())).join();
+        sleep(60);
+        double[] there = shieldOnServer(1000);
+        sleep(20);
+        there = shieldOnServer(0);
+        turn("autofight", true);
+        sleep(10);
+        int shown = get(() -> Modules.AUTO_FIGHT.charged());
+        check("reads the Draconic shield", there[1] > 0 && Math.abs(shown - 100 * Math.min(1, there[0] / there[1])) <= 3, "server " + there[0] + " of " + there[1] + ", client " + shown + " %");
+        cmd("summon zombie ~ ~ ~6 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:iron_sword\",count:1},{}]}");
+        until(() -> alive0("zombie") == 0, 30);
+        check("fights on with a full shield", alive("zombie") == 0 && !get(() -> Modules.SHELTER.running()), "shield " + shieldOnServer(0)[0] + ", health " + get(() -> p().getHealth()));
+        int before = deaths;
+        shieldOnServer(-there[1] * 0.95);
+        for (int i = 0; i < 2; i++) cmd("summon zombie ~" + (i * 2 - 1) + " ~ ~6 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:iron_sword\",count:1},{}],Health:100f,attributes:[{id:\"minecraft:generic.max_health\",base:100}]}");
+        boolean hidden = until(() -> Modules.SHELTER.closed(), 10);
+        check("cover when the shield runs out", hidden && deaths == before, "shield " + shieldOnServer(0)[0] + ", client " + get(() -> Modules.AUTO_FIGHT.charged()) + " %, " + get(() -> Modules.AUTO_FIGHT.status()));
+        turn("autofight", false);
+        on(Modules.SHELTER::reset);
+        cmd("kill @e[type=zombie]");
+        cmd("item replace entity @p armor.chest with air");
+        reset();
+        cmd("difficulty normal");
+    }
+
+    /** New pickaxes from Refined Storage and AE2 over their wireless terminals; both networks are built from commands. */
+    private void network() throws Exception {
+        cmd("recipe give @p *");
+        reset();
+        String stock = "{Items:[{Slot:0b,id:\"minecraft:iron_ingot\",count:9},{Slot:1b,id:\"minecraft:stick\",count:6},{Slot:2b,id:\"minecraft:crafting_table\",count:1}]}";
+        cmd("setblock 12 -60 12 refinedstorage:creative_controller");
+        cmd("setblock 13 -60 12 refinedstorage:external_storage[direction=east]");
+        cmd("setblock 14 -60 12 chest" + stock);
+        // Which way round it has to stand is not documented, one of the two fits.
+        cmd("setblock 12 -59 12 refinedstorage:wireless_transmitter[direction=down]");
+        cmd("setblock 11 -60 12 refinedstorage:wireless_transmitter[direction=west]");
+        sleep(60);
+        for (String at : List.of("12,-59,12", "11,-60,12"))
+            restock("from Refined Storage, transmitter at " + at, true, null, List.of("refinedstorage:creative_wireless_grid[refinedstorage:network_location={dimension:\"minecraft:overworld\",pos:[I;" + at + "]}]"), "refinedstorage:creative_wireless_grid 1");
+        cmd("fill 11 -60 12 14 -59 12 air");
+        cmd("setblock 12 -60 16 ae2:creative_energy_cell");
+        cmd("setblock 13 -60 16 ae2:drive{inv:[{Slot:0,id:\"ae2:item_storage_cell_64k\",count:1,components:{\"ae2:storage_cell_inv\":[{\"#\":9L,\"#t\":\"ae2:i\",id:\"minecraft:iron_ingot\"},"
+                + "{\"#\":6L,\"#t\":\"ae2:i\",id:\"minecraft:stick\"},{\"#\":1L,\"#t\":\"ae2:i\",id:\"minecraft:crafting_table\"}]}}]}");
+        cmd("setblock 12 -59 16 ae2:wireless_access_point[facing=up]");
+        cmd("setblock 11 -60 16 ae2:wireless_access_point[facing=west]");
+        sleep(100);
+        for (String at : List.of("12,-59,16", "11,-60,16"))
+            restock("from AE2, access point at " + at, true, null, List.of("ae2:wireless_crafting_terminal[ae2:wireless_link_target={dimension:\"minecraft:overworld\",pos:[I;" + at + "]},ae2:stored_energy=1000000d]"), "ae2:wireless_crafting_terminal 1");
+        cmd("fill 11 -60 16 14 -59 16 air");
     }
 
     private void flee() throws Exception {
