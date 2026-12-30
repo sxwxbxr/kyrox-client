@@ -1223,10 +1223,10 @@ public final class SelfTest {
             cmd("summon zombie 5 -60 5 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
         }, List.of("raw_iron 3", "stick 2", "crafting_table", "furnace", "coal 2"), "furnace 1", "crafting_table 1");
         restock("twice in a row", true, null, List.of("iron_ingot 6", "stick 4", "crafting_table"), "iron_ingot 3", "stick 2");
-        turn("nachschub", true);
+        cmd("clear @p iron_pickaxe");
         cmd("item replace entity @p hotbar.0 with iron_pickaxe[damage=225]");
-        for (int i = 1; i < 9; i++) cmd("item replace entity @p hotbar." + i + " with air");
-        cmd("clear @p iron_pickaxe[damage=0]");
+        sleep(5);
+        turn("nachschub", true);
         check("second one", until(() -> good() && !Modules.RESTOCK.running(), 60), "ingots left " + count("iron_ingot"));
         turn("nachschub", false);
     }

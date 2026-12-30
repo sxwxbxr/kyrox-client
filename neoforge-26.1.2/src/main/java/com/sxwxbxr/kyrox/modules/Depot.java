@@ -131,8 +131,11 @@ final class Depot {
 
     private void fail(String why) {
         Kyrox.LOG.info("Storing failed: {}", why);
-        chest = null;
-        pending = false;
+        if (!inBag) {
+            chest = null;
+            pending = false;
+        }
+        inBag = false;
         wait = PAUSE;
         phase = Phase.OFF;
     }
@@ -225,6 +228,7 @@ final class Depot {
             phase = Phase.OFF;
             Kyrox.LOG.info("Stored {} stacks in backpack {}{}", moved, bag, left ? ", it takes no more" : "");
             if (left) bag++;
+            else if (moved == 0) wait = PAUSE;
             return;
         }
         bag = 0;
