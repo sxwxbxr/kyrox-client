@@ -20,6 +20,7 @@
 ~ AutoFight: Schwäche und Gift zählen mit, wenn es Angriff und Rückzug abwägt.
 ~ Benennung: Vorabversionen heissen neu «Prerelease».
 * AFK-Mining: Das Schwert blieb nicht in der Hotbar, wenn Baritone eine Spitzhacke holte.
+* Menü: In Minecraft 1.12.2 war bei manchen Texten der letzte Buchstabe abgeschnitten.
 ! Beim Beitreten eines grossen Packs wie ATM10 steht die Figur rund eine Minute ungeschützt auf dem Server, während dein Spiel noch lädt.
 ! Der Nether ist mit AFK-Mining nicht geprüft.
 # AutoFight | Vor dem Einmauern weglaufen | – | an | AutoFight.weglaufen=true

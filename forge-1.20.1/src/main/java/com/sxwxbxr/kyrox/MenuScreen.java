@@ -353,7 +353,7 @@ final class MenuScreen extends Screen {
     }
 
     private static int values(Ui ui, Type type, int color, int x, int y, int w, String... cells) {
-        int[] from = {0, w * 27 / 100, w * 66 / 100, w * 82 / 100, w + ui.px(12)};
+        int[] from = {0, w * 30 / 100, w * 68 / 100, w * 83 / 100, w + ui.px(12)};
         int h = 0;
         for (int i = 0; i < 4; i++)
             h = Math.max(h, ui.paragraph(type, cells[i], x + from[i], y + ui.px(17), from[i + 1] - from[i] - ui.px(12), 5, ui.px(18),

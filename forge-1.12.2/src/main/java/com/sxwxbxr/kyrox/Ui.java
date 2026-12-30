@@ -128,21 +128,17 @@ final class Ui {
     /** A line of text, rendered once by Java because 1.12 has no vector fonts. */
     private static final class Line {
         final DynamicTexture texture;
-        final int w, h, ascent, advance;
+        final int w, h, ascent;
 
         Line(Type type, double u, String text) {
             Font font = font(type, u);
-            Graphics2D probe = new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB).createGraphics();
-            FontMetrics m = probe.getFontMetrics(font);
-            probe.dispose();
-            advance = m.stringWidth(text);
+            FontMetrics m = metrics(type, u);
+            int advance = m.stringWidth(text);
             ascent = m.getAscent();
             w = Math.max(1, advance + 4);
             h = Math.max(1, m.getAscent() + m.getDescent() + 2);
             BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
-            Graphics2D g = image.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+            Graphics2D g = graphics(image);
             g.setFont(font);
             g.drawString(text, 1, ascent);
             g.dispose();
@@ -150,6 +146,19 @@ final class Ui {
         }
     }
 
+    private static Graphics2D graphics(BufferedImage image) {
+        Graphics2D g = image.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_FRACTIONALMETRICS, RenderingHints.VALUE_FRACTIONALMETRICS_ON);
+        return g;
+    }
+
+    /** Measured with the hints of the drawing, otherwise the last letters are cut off. */
+    private static FontMetrics metrics(Type type, double u) {
+        return METRICS.computeIfAbsent(type.name() + u, key -> graphics(new BufferedImage(1, 1, BufferedImage.TYPE_INT_ARGB)).getFontMetrics(font(type, u)));
+    }
+
+    private static final Map<String, FontMetrics> METRICS = new HashMap<>();
     private static final Map<String, Font> FONTS = new HashMap<>();
     private static final Map<String, Line> LINES = new LinkedHashMap<String, Line>(64, 0.75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<String, Line> eldest) {
@@ -189,7 +198,7 @@ final class Ui {
     }
 
     int width(Type type, String text) {
-        int w = line(type, text).advance;
+        int w = metrics(type, u).stringWidth(text);
         // The last letter carries its spacing too.
         return type == Type.LABEL || type == Type.BUTTON ? Math.max(0, w - px(1.8)) : w;
     }
