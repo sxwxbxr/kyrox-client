@@ -116,6 +116,7 @@ public final class SelfTest {
             part(parts, "criticals", this::criticals);
             part(parts, "hunger", this::hunger);
             part(parts, "backpack", this::backpack);
+            part(parts, "storages", this::storages);
             part(parts, "restock", this::restock);
             part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
@@ -1722,6 +1723,48 @@ public final class SelfTest {
         turn("nachschub", true);
         check("second one", until(() -> good() && !Modules.RESTOCK.running(), 60), "ingots left " + count("iron_ingot"));
         turn("nachschub", false);
+    }
+
+    private interface Network { long of(net.minecraft.server.level.ServerLevel level, String id, long n); }
+
+    /** Material out of a wireless storage. */
+    private void storages() throws Exception {
+        cmd("recipe give @p *");
+        BlockPos at = new BlockPos(12, -60, 12);
+        String place = "{dimension:\"minecraft:overworld\",pos:[I;12,-60,12]}";
+        if (net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) {
+            cmd("setblock 12 -60 12 refinedstorage:creative_controller");
+            cmd("setblock 13 -60 12 refinedstorage:creative_storage_block");
+            cmd("setblock 12 -59 12 refinedstorage:wireless_transmitter[direction=up]");
+            storage("Refined Storage", "refinedstorage:creative_wireless_grid[refinedstorage:network_location=" + place + "]",
+                    (l, id, n) -> n > 0 ? StorageSetup.Refined.put(l, at, id, n) : StorageSetup.Refined.amount(l, at, id));
+        }
+        if (net.neoforged.fml.ModList.get().isLoaded("ae2")) {
+            cmd("setblock 12 -60 12 ae2:wireless_access_point[facing=up]");
+            cmd("setblock 12 -61 12 ae2:creative_energy_cell");
+            cmd("setblock 12 -62 12 ae2:drive");
+            BlockPos drive = at.below(2);
+            sleep(10);
+            server(l -> { StorageSetup.Applied.cell(l, drive); return 0L; });
+            storage("AE2", "ae2:wireless_terminal[ae2:wireless_link_target=" + place + ",ae2:stored_energy=1000000.0d]",
+                    (l, id, n) -> n > 0 ? StorageSetup.Applied.put(l, drive, id, n) : StorageSetup.Applied.amount(l, drive, id));
+        }
+    }
+
+    private void storage(String name, String device, Network net) throws Exception {
+        sleep(60);
+        long in = server(l -> net.of(l, "minecraft:iron_ingot", 2) + net.of(l, "minecraft:stick", 10));
+        check(name + " is filled", in == 12, "" + in);
+        restock("one short in " + name, false, null, List.of("crafting_table", device), "crafting_table 1", "iron_ingot 0", "stick 0");
+        server(l -> net.of(l, "minecraft:iron_ingot", 8));
+        restock("from " + name, true, null, List.of("crafting_table", device), "crafting_table 1", "iron_ingot 0", "stick 0", "iron_pickaxe 2");
+        long iron = server(l -> net.of(l, "minecraft:iron_ingot", 0)), sticks = server(l -> net.of(l, "minecraft:stick", 0));
+        check(name + " keeps the rest", iron == 7 && sticks == 8, iron + " ingots, " + sticks + " sticks");
+    }
+
+    private static long server(java.util.function.Function<net.minecraft.server.level.ServerLevel, Long> what) throws Exception {
+        var server = MC().getSingleplayerServer();
+        return server.submit(() -> what.apply(server.overworld())).get();
     }
 
     private static int count0or(net.minecraft.world.item.Item item) {

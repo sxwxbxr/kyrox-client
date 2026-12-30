@@ -51,6 +51,7 @@ dependencies {
     // Opened for the tool supply, all jars from ATM11.
     compileOnly files('../libs/refinedstorage-neoforge-3.2.1.jar', '../libs/appliedenergistics2-26.1.12-beta.jar',
             '../libs/sophisticatedbackpacks-26.1.2-3.26.2.2156.jar', '../libs/sophisticatedcore-26.1.2-1.5.0.2334.jar')
+    ingameCompileOnly files('../libs/refinedstorage-neoforge-3.2.1.jar', '../libs/appliedenergistics2-26.1.12-beta.jar')
 }
 
 jar { from project(':core').sourceSets.main.output }
