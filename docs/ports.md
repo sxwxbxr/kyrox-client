@@ -11,6 +11,8 @@ Modul-Ids (`autofight`, `afkmining`, `muell` …), gleiche deutschen Texte, glei
 | `Fight.decide(Self, List<Enemy>, List<Weapon>, Decision vorher)` | jeden Tick; `weapons` enthält immer mindestens die leere Hand, Schaden je Schlag vor Rüstung, Tempo in Ticks; `Enemy.hit` nach eigener Rüstung | Aktion, Ziel-Id, Index der Waffe, Begründung |
 | `Afk.missing(Kit)` / `Afk.decide(State)` | Vorrat beim Start / Zustand jeden Tick | fehlende Dinge / weiter, Müll, Neustart, trennen |
 | `Guard.tick` | Gegner und ob er erreichbar ist | ob Baritone pausieren muss |
+| `Held.tick` | ob die Flucht verlangt war, Position und verlorenes Leben | ob die Figur festsitzt und was die nächsten 3 Sekunden kosten |
+| `Resume.tick` | Pause, Auftrag und Position | ob Baritones Auftrag neu gegeben werden muss |
 | `Dodge.next` | Schützen, Pfeile, begehbare Stellen | nächster Schritt oder `null` |
 | `Bunker.plan` | volle Blöcke relativ zu den Füssen | Setzreihenfolge |
 | `Damage`, `DamageMemory` | Rüstung, Schutz, Resistenz, Schwierigkeit / erlittene Treffer | Schaden / gelernter Schaden je Gegnerart |

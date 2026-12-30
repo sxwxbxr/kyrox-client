@@ -131,6 +131,7 @@ public final class SelfTest {
             part(parts, "siege", this::siege);
             part(parts, "sight", this::sight);
             part(parts, "input", this::input);
+            part(parts, "stun", this::stun);
             part(parts, "rounds", this::rounds);
             part(parts, "afkshort", () -> afk(1, 2));
             part(parts, "afkcheck", () -> afk(4, 3));
@@ -1388,6 +1389,34 @@ public final class SelfTest {
     }
 
     /** Ten minutes of one mining job with a fight in every round; the job is only started again after it has stood still. */
+    /** Stunned by Born in Chaos between two strong enemies: five fights, then once unattended. */
+    private void stun() throws Exception {
+        for (int run = 1; run <= 6; run++) {
+            boolean leaves = run == 6;
+            if (run > 1) reset();
+            equip(true);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            if (leaves) for (int i = 0; i < 8; i++) cmd("setblock 0 -60 " + (6 + 2 * i) + " diamond_ore");
+            cmd("time set midnight");
+            String more = ",Health:" + (leaves ? 200 : 40) + "f,Attributes:[{Name:\"generic.max_health\",Base:" + (leaves ? 200 : 40) + "d},{Name:\"generic.attack_damage\",Base:7d}]";
+            turn(leaves ? "afkmining" : "autofight", true);
+            cmd("summon zombie 1.3 -60 1.3 {PersistenceRequired:1b" + more + ",ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
+            cmd("summon skeleton -0.3 -60 1.2 {PersistenceRequired:1b" + more + ",ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}],HandItems:[{id:\"minecraft:iron_sword\",Count:1b},{}]}");
+            float lowest = 20;
+            int before = deaths, ticks = 0;
+            for (; ticks < 600 && deaths == before && get(() -> p() != null) && alive0("zombie") + alive0("skeleton") > 0; ticks += 5) {
+                if (ticks % 20 == 0) cmd("effect give @p born_in_chaos_v1:stun 2 0 true");
+                lowest = Math.min(lowest, get(() -> p() == null ? 20f : p().getHealth()));
+                sleep(5);
+            }
+            LOG.info("SELFTEST stun {}: {} s, lowest {}, died {}, enemies left {}, {}", run, ticks / 20.0, lowest, deaths > before, get(() -> p() == null) ? "left the world" : alive0("zombie") + alive0("skeleton"), get(() -> Modules.AUTO_FIGHT.status()));
+            if (get(() -> p() == null)) return;
+            turn("autofight", false);
+            turn("afkmining", false);
+            if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+        }
+    }
+
     private void rounds() throws Exception {
         equip(true);
         set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
@@ -1395,6 +1424,8 @@ public final class SelfTest {
         int round = 0, stalls = 0, lost = 0, mined = 0, before = deaths;
         while (System.currentTimeMillis() < end) {
             round++;
+            // Baritone looks for more ores far away, where none are put.
+            if (get(() -> Math.abs(p().getX()) + Math.abs(p().getZ())) > 60) cmd("tp @p 0.5 -60 0.5 0 0");
             for (int i = 0; i < 12; i++) cmd("setblock " + (i % 4 * 5 - 8) + " -60 " + (8 + i / 4 * 5) + " diamond_ore");
             cmd("clear @p diamond");
             cmd("item replace entity @p hotbar.0 with diamond_sword");

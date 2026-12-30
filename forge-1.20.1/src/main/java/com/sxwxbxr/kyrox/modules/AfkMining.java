@@ -176,7 +176,7 @@ public final class AfkMining extends Module {
         if (free > 0) full = 0;
         // With chests there is more time to find a place for one.
         else if (!depot.running() && (!chests.value || Depot.chests(p) == 0 || p.tickCount % 6 == 0)) full++;
-        var d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
+        var d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.losing(), Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
                 p.getAirSupply(), p.getFoodData().getFoodLevel(), Use.meals(p), tools(p), free, full, idle, restarts));
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();

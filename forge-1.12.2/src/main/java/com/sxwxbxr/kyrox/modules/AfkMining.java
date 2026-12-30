@@ -195,7 +195,7 @@ public final class AfkMining extends Module {
             leaving = body;
             return;
         }
-        Afk.Decision d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem,
+        Afk.Decision d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.losing(), Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem,
                 p.isInLava(), p.getAir(), p.getFoodStats().getFoodLevel(), Use.meals(p), tools(p), free, full, idle, restarts));
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();

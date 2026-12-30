@@ -11,6 +11,7 @@ public final class Afk {
     public record Kit(boolean blocksChosen, boolean tools, boolean weapon, int meals, int bunkerBlocks, int freeSlots, boolean totem) {}
 
     /**
+     * @param losing what the next three seconds cost while the player cannot get away, else 0
      * @param worstHit the two largest hits that can land right now, 0 without an enemy in reach
      * @param overTime loss by poison, wither and fire until the world is left for sure
      * @param sheltered the walls of the bunker are closed and nothing came through them
@@ -18,7 +19,7 @@ public final class Afk {
      * @param air ticks of breath left @param idle ticks without any progress @param restarts attempts since the last progress
      * @param full ticks without a free slot
      */
-    public record State(double health, double threshold, double worstHit, double overTime, boolean sheltered, boolean totem, boolean hadTotem, boolean inLava,
+    public record State(double health, double threshold, double losing, double worstHit, double overTime, boolean sheltered, boolean totem, boolean hadTotem, boolean inLava,
                         int air, int foodLevel, int meals, boolean tools, int freeSlots, int full, int idle, int restarts) {}
 
     public record Decision(Action action, String reason) {
@@ -47,6 +48,7 @@ public final class Afk {
         if (s.inLava) return leave("In Lava geraten");
         if (s.air <= LAST_BREATH) return leave("Kaum noch Luft");
         if (!s.sheltered && s.health <= s.threshold) return leave("Leben zu niedrig");
+        if (!s.sheltered && s.losing > 0 && s.health - s.losing <= s.threshold) return leave("Komme nicht weg und verliere zu schnell Leben");
         double coming = s.overTime + (s.sheltered ? 0 : s.worstHit);
         if (!s.totem && coming > 0 && s.health <= coming) return leave("Nächster Treffer wäre tödlich");
         if (!s.tools) return leave("Werkzeug fast kaputt");

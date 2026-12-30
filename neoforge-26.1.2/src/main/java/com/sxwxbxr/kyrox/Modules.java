@@ -110,6 +110,7 @@ public final class Modules {
             }
         }
         BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running() || AFK_MINING.storing());
+        if (ok) BaritoneLink.resume(p.getX(), p.getY(), p.getZ());
         AFK_MINING.leaveIfWanted(p);
     }
 

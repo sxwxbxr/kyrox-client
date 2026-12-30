@@ -92,6 +92,7 @@ public final class Modules {
             }
         }
         BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running() || AFK_MINING.storing());
+        if (ok) BaritoneLink.resume(p.posX, p.posY, p.posZ);
         AFK_MINING.leaveIfWanted(p);
     }
 

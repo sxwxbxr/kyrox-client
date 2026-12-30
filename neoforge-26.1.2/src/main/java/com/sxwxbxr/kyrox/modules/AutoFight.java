@@ -19,6 +19,7 @@ import com.sxwxbxr.kyrox.core.Fight.Decision;
 import com.sxwxbxr.kyrox.core.Fight.Enemy;
 import com.sxwxbxr.kyrox.core.Fight.Style;
 import com.sxwxbxr.kyrox.core.Guard;
+import com.sxwxbxr.kyrox.core.Held;
 import com.sxwxbxr.kyrox.core.Kind;
 import com.sxwxbxr.kyrox.core.Reach;
 import com.sxwxbxr.kyrox.core.Setting;
@@ -69,6 +70,9 @@ public final class AutoFight extends Module {
     private final Setting.Bool show = bool("anzeige", "S, T und Stil beim Ziel zeigen", true);
 
     private final Guard guard = new Guard();
+    private Held held = new Held();
+    /** The last tick asked for running. */
+    private boolean runs;
     private final Dodge dodge = new Dodge(new Random());
     private final DamageMemory memory = new DamageMemory();
     private final Random random = new Random();
@@ -103,6 +107,11 @@ public final class AutoFight extends Module {
         return active() ? worstHit : 0;
     }
 
+    /** What the next three seconds cost while running gets nowhere or the walls are still open, else 0. */
+    public double losing() {
+        return active() && (held.held() || Modules.SHELTER.running() && !Modules.SHELTER.closed()) ? held.lostLately() : 0;
+    }
+
     public Fight.Outlook outlook() {
         return last.outlook();
     }
@@ -122,6 +131,7 @@ public final class AutoFight extends Module {
     @Override protected void onEnable(LocalPlayer p) {
         lastHealth = Weapons.health(p);
         estimate = new Courage();
+        held = new Held();
         waysUntil = attackedUntil = 0;
         guard.reset();
         last = Decision.NOTHING;
@@ -144,6 +154,8 @@ public final class AutoFight extends Module {
         now++;
         worstHit = 0;
         learn(p);
+        held.tick(runs, p.getX(), p.getZ(), lost);
+        runs = false;
         if (now % 1200 == 0) save();
         Map<Integer, LivingEntity> byId = new HashMap<>();
         List<Dodge.Shooter> shooters = new ArrayList<>();
@@ -173,7 +185,7 @@ public final class AutoFight extends Module {
         long close = enemies.stream().filter(e -> e.distance() < 3.5).count();
         boolean cornered = !enemies.isEmpty() && (away == null || close >= 3);
         var self = new Fight.Self(Weapons.health(p), p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
-                bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18, fled);
+                bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18, fled, held.held());
         Decision d = Fight.decide(self, enemies, hotbar.weapons(), last);
         last = d;
         fled = enemies.isEmpty() ? 0 : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
@@ -419,6 +431,7 @@ public final class AutoFight extends Module {
         } else {
             return false;
         }
+        runs = run && !p.isUsingItem();
         if (run) Control.look(p, p.getEyePosition().add(x * 5, 0, z * 5));
         Control.move(x, z, p.horizontalCollision && p.onGround(), run);
         return true;

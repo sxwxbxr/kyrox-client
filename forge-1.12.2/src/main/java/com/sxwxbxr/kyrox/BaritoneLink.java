@@ -10,6 +10,7 @@ import baritone.api.process.IBaritoneProcess;
 import baritone.api.process.IFollowProcess;
 import baritone.api.process.PathingCommand;
 import baritone.api.process.PathingCommandType;
+import com.sxwxbxr.kyrox.core.Resume;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,6 +24,9 @@ public final class BaritoneLink {
     private static boolean loaded = present();
     /** Set every tick: a module needs hands, look or movement. The job goes on once it is false. */
     private static boolean pause;
+    /** The last job given here, null when it is done. */
+    private static Runnable job;
+    private static final Resume RESUME = new Resume();
 
     private BaritoneLink() {}
 
@@ -48,6 +52,19 @@ public final class BaritoneLink {
         pause = wanted;
     }
 
+    /** Once per tick after {@link #setPause}: a job that got lost or stuck in a fight is given again. */
+    public static void resume(double x, double y, double z) {
+        boolean working = working();
+        if (RESUME.tick(pause, working, x, y, z) && job != null) {
+            Runnable again = job;
+            Kyrox.LOG.info("Baritone's job is given again after a pause, it was {}", working ? "stuck" : "lost");
+            stop();
+            again.run();
+        } else if (!pause && !working && !RESUME.waiting()) {
+            job = null;
+        }
+    }
+
     public static boolean working() {
         try {
             return loaded && Api.working();
@@ -64,14 +81,17 @@ public final class BaritoneLink {
     }
 
     public static void go(int x, Integer y, int z) {
+        job = () -> go(x, y, z);
         Api.go(x, y, z);
     }
 
     public static void mine(List<String> blocks) {
+        job = () -> mine(blocks);
         Api.main().getMineProcess().mineByName(blocks.toArray(new String[0]));
     }
 
     public static void follow(String player) {
+        job = () -> follow(player);
         Predicate<Object> who = e -> e instanceof EntityPlayer && ((EntityPlayer) e).getName().equalsIgnoreCase(player);
         try {
             // The released jar names Entity in this signature by its obfuscated name, which javac cannot resolve.
@@ -96,6 +116,8 @@ public final class BaritoneLink {
     }
 
     public static void stop() {
+        job = null;
+        RESUME.reset();
         Api.main().getPathingBehavior().cancelEverything();
     }
 

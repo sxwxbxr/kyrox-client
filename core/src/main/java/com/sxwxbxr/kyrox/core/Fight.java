@@ -28,8 +28,8 @@ public final class Fight {
     }
 
     /** @param health including absorption @param courage 0 careful to 1 brave, the one slider of the menu @param recovers health comes back by itself or by an item
-     * @param fled ticks spent running from these enemies */
-    public record Self(double health, double maxHealth, double courage, boolean canHeal, boolean cornered, boolean canBunker, boolean recovers, int fled) {
+     * @param fled ticks spent running from these enemies @param held running gets nowhere */
+    public record Self(double health, double maxHealth, double courage, boolean canHeal, boolean cornered, boolean canBunker, boolean recovers, int fled, boolean held) {
         /** Below this health the fight counts as lost, whatever the numbers say. */
         double lowHealth() {
             return maxHealth * (0.45 - 0.3 * courage);
@@ -64,6 +64,8 @@ public final class Fight {
     private static final int FLEE_LIMIT = 200;
     /** Arrows and potions keep hitting whoever runs from them. */
     private static final int FLEE_FROM_SHOOTERS = 40;
+    /** Who stands this close is in the way of the walls. */
+    private static final double IN_THE_WAY = 1.5;
     /** Below this margin running on is still better than turning around. */
     private static final double HOPELESS = 0.5;
     /** Hits a group still lands when it is met one by one, because every blow pushes the first one back. */
@@ -154,17 +156,18 @@ public final class Fight {
         for (Enemy e : enemies)
             if (e.exploding && e.distance < 5) return new Decision(Action.BACK_OFF, e.id, -1, o, "Creeper zündet");
 
-        if (self.canBunker && nearest <= MELEE_FROM && self.health <= self.lowHealth())
+        boolean canBunker = self.canBunker && !(self.held && nearest <= IN_THE_WAY);
+        if (canBunker && nearest <= MELEE_FROM && self.health <= self.lowHealth())
             return new Decision(Action.BUNKER, -1, -1, o, "Leben sehr niedrig, einmauern");
         if (o.style == Style.BAD) {
             String why = self.health <= self.returnHealth() ? "Leben niedrig" : "Kampf zu teuer";
-            if (self.cornered && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + ", eingekesselt");
+            if ((self.cornered || self.held) && canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + (self.held ? ", komme nicht weg" : ", eingekesselt"));
             boolean enough = self.fled >= FLEE_LIMIT;
             boolean shot = self.fled >= FLEE_FROM_SHOOTERS && order.stream().anyMatch(Enemy::ranged);
-            if ((enough || shot) && self.canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Rückzug zu lang, einmauern");
+            if ((enough || shot) && canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Rückzug zu lang, einmauern");
             if (self.canHeal && self.health < self.maxHealth * 0.8 && (nearest > 4 || self.cornered))
                 return new Decision(Action.HEAL, -1, -1, o, why + ", heile");
-            if (!self.cornered && !(enough && self.health > self.lowHealth() && o.margin >= HOPELESS)) return new Decision(Action.RETREAT, order.get(0).id, -1, o, why);
+            if (!self.cornered && !self.held && !(enough && self.health > self.lowHealth() && o.margin >= HOPELESS)) return new Decision(Action.RETREAT, order.get(0).id, -1, o, why);
             // Cornered without blocks or healing, or running for nothing: hitting back is better.
         }
         if (o.style == Style.TIGHT && self.canHeal && nearest > 4 && self.health < self.maxHealth * (0.8 - 0.3 * self.courage))
@@ -177,7 +180,7 @@ public final class Fight {
             // Walking past the first one to a weaker one behind it would bring both into reach.
             if (o.style != Style.BOLD) e = enemies.stream().filter(Enemy::reachable).min(Comparator.comparingDouble(Enemy::distance)).orElse(e);
             return new Decision(Action.FIGHT, e.id, bestWeapon(weapons, e, false, enemies.size()), o,
-                    o.style == Style.BOLD ? "Genug Reserve" : "Knapp, zuschlagen und zurück");
+                    o.style == Style.BAD && self.held ? "Komme nicht weg, schlage zurück" : o.style == Style.BOLD ? "Genug Reserve" : "Knapp, zuschlagen und zurück");
         }
         return new Decision(Action.NONE, -1, -1, o, "Nicht erreichbar");
     }
