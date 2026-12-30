@@ -127,6 +127,7 @@ public final class SelfTest {
             part(parts, "walls", this::walls);
             part(parts, "through", this::through);
             part(parts, "bridge", this::bridge);
+            part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
             part(parts, "afkshort", () -> afk(1, 2));
             part(parts, "afkcheck", () -> afk(4, 3));
@@ -968,6 +969,62 @@ public final class SelfTest {
             check("baritone settings are back", get(() -> baritone.api.BaritoneAPI.getSettings().allowPlace.value && baritone.api.BaritoneAPI.getSettings().acceptableThrowawayItems.value.size() < 6), "");
             cmd("fill -3 -44 -3 10 -30 3 air");
         }
+    }
+
+    /** What lies in the chests around, asked at the server. */
+    private static int inChests(net.minecraft.world.item.Item item) throws Exception {
+        var server = MC().getSingleplayerServer();
+        return server.submit(() -> {
+            int n = 0;
+            for (BlockPos at : BlockPos.betweenClosed(new BlockPos(-24, -61, -24), new BlockPos(24, -56, 24)))
+                if (server.overworld().getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity) {
+                    var c = (net.minecraft.world.level.block.entity.ChestBlockEntity) server.overworld().getBlockEntity(at);
+                    for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).getItem() == item) n += c.getItem(i).getCount();
+                }
+            return n;
+        }).join();
+    }
+
+    /** The inventory fills up twice while mining, the second time with a zombie coming during the storing. */
+    private void chests() throws Exception {
+        equip(true);
+        cmd("setblock 3 -60 3 chest");
+        for (int i = 0; i < 28; i++) cmd("setblock " + (i % 7 * 3 - 9) + " -60 " + (8 + i / 7 * 3) + " diamond_ore");
+        cmd("item replace entity @p hotbar.5 with chest 8");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(java.util.Arrays.asList("minecraft:diamond_ore")));
+        set("afkmining", "kistenorte", "");
+        sleep(20);
+        int before = deaths;
+        turn("afkmining", true);
+        check("afk mining starts with chests", get(() -> m("afkmining").enabled.value), "");
+        for (int run = 1; run <= 2; run++) {
+            for (int i = 0; i < 28; i++) cmd("give @p raw_iron 64");
+            boolean[] seen = new boolean[1];
+            boolean opened = until(() -> p().containerMenu instanceof net.minecraft.world.inventory.ChestMenu, 30);
+            shot("kiste-" + run);
+            if (run == 2) cmd("summon zombie 4 -60 4 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
+            int all = run * 28 * 64;
+            until(() -> { seen[0] |= Modules.AUTO_FIGHT.defending(); return count0or(net.minecraft.world.item.Items.RAW_IRON) <= 256 && !Modules.AFK_MINING.storing(); }, 60);
+            if (run == 2) until(() -> alive0("zombie") == 0, 30);
+            sleep(20);
+            check("ores are in own chests, run " + run, opened && inChests(net.minecraft.world.item.Items.RAW_IRON) + get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) == all && get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) <= 256 && (run == 1 || seen[0]), "opened " + opened + ", fought " + seen[0] + ", stored " + inChests(net.minecraft.world.item.Items.RAW_IRON) + " of " + all
+                    + ", carried " + get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) + ", places " + get(() -> ((Setting.Text) m("afkmining").settings.stream().filter(s -> s.key.equals("kistenorte")).findFirst().orElseThrow(IllegalStateException::new)).value));
+        }
+        for (int i = 0; i < 7; i++) cmd("setblock " + (i * 3 - 9) + " -60 -8 diamond_ore");
+        int diamonds = get(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND));
+        check("mining goes on afterwards", until(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) > diamonds, 40) && get(() -> m("afkmining").enabled.value), get(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND)) + " diamonds");
+        check("own things are still there", count("diamond_sword") == 1 && count("diamond_pickaxe") == 1 && count("golden_apple") >= 1 && count("cooked_beef") >= 8 && count("cobblestone") >= 32, "blocks " + count("cobblestone") + ", food " + count("cooked_beef"));
+        int stored = inChests(net.minecraft.world.item.Items.RAW_IRON);
+        cmd("setblock 3 -60 3 air");
+        sleep(10);
+        check("the foreign chest was not used", inChests(net.minecraft.world.item.Items.RAW_IRON) == stored, "");
+        check("nobody died", deaths == before && get(() -> p().isAlive()), "");
+        turn("afkmining", false);
+        check("chests may be broken again", get(() -> baritone.api.BaritoneAPI.getSettings().blocksToDisallowBreaking.value.isEmpty()), "");
+    }
+
+    private static int count0or(net.minecraft.world.item.Item item) {
+        return p().getInventory().countItem(item);
     }
 
     /** A witch, a creeper and a skeleton around somebody who is hurt already. */

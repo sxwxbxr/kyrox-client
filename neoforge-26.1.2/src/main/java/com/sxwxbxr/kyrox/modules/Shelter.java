@@ -229,7 +229,15 @@ public final class Shelter extends Module {
         // Asked before the block is taken in hand, or the weapon would never charge.
         if (!p.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) return false;
         List<Integer> slots = materials(p);
-        if (slots.isEmpty()) return false;
+        if (slots.isEmpty() || !put(p, pos, slots)) return false;
+        Block block = p.level().getBlockState(pos).getBlock();
+        placed.put(pos.immutable(), block);
+        used.add(block);
+        return true;
+    }
+
+    /** Places one of these blocks against a neighbour that does not open a window. */
+    static boolean put(LocalPlayer p, BlockPos pos, List<Integer> slots) {
         for (Direction d : Direction.values()) {
             BlockPos next = pos.relative(d);
             BlockState s = p.level().getBlockState(next);
@@ -241,8 +249,6 @@ public final class Shelter extends Module {
             MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(face, d.getOpposite(), next, false));
             if (!p.level().getBlockState(pos).is(item.getBlock())) return false;
             p.swing(InteractionHand.MAIN_HAND);
-            placed.put(pos.immutable(), item.getBlock());
-            used.add(item.getBlock());
             return true;
         }
         return false;

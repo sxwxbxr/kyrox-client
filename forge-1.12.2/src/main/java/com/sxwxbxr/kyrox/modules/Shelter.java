@@ -225,7 +225,15 @@ public final class Shelter extends Module {
         // Asked before the block is taken in hand, or the weapon would never charge.
         if (!p.world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(pos), EntityLivingBase::isEntityAlive).isEmpty()) return false;
         List<Integer> slots = materials(p);
-        if (slots.isEmpty()) return false;
+        if (slots.isEmpty() || !put(p, pos, slots)) return false;
+        Block block = p.world.getBlockState(pos).getBlock();
+        placed.put(pos.toImmutable(), block);
+        used.add(block);
+        return true;
+    }
+
+    /** Places one of these blocks against a neighbour that does not open a window. */
+    static boolean put(EntityPlayerSP p, BlockPos pos, List<Integer> slots) {
         for (EnumFacing d : EnumFacing.values()) {
             BlockPos next = pos.offset(d);
             IBlockState s = p.world.getBlockState(next);
@@ -238,8 +246,6 @@ public final class Shelter extends Module {
             MC.playerController.processRightClickBlock(p, MC.world, next, d.getOpposite(), face, EnumHand.MAIN_HAND);
             if (p.world.getBlockState(pos).getBlock() != item) return false;
             p.swingArm(EnumHand.MAIN_HAND);
-            placed.put(pos.toImmutable(), item);
-            used.add(item);
             return true;
         }
         return false;

@@ -20,6 +20,7 @@ import net.minecraft.client.gui.screens.DisconnectedScreen;
 import net.minecraft.client.gui.screens.GenericDirtMessageScreen;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -34,8 +35,14 @@ public final class AfkMining extends Module {
     private static final List<String> HELPERS = List.of("autofight", "autoeat", "autototem", "nofall");
     /** Baritone stops using a tool here, so it never breaks and Mending can still repair it. */
     private static final int TOOL_RESERVE = 10;
+    /** Counts down from 100 after tidying up; from here on its result is known. */
+    private static final int TRASHED = 90;
 
     private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 4, 1, 16, 1);
+    private final Setting.Bool chests = bool("kisten", "Volles Inventar in mitgebrachte Kisten legen", true);
+    private final Setting.Text places = text("kistenorte", "Kisten mit Erzen (neuste zuerst)", "");
+
+    private final Depot depot = new Depot(this::remember);
 
     private final Map<Module, Boolean> before = new HashMap<>();
     private boolean hadTotem, running;
@@ -102,10 +109,26 @@ public final class AfkMining extends Module {
         running = true;
         self = p;
         idle = full = restarts = trashWait = 0;
+        depot.begin(p);
         place = p.position();
         BaritoneLink.careful(TOOL_RESERVE, BuiltInRegistries.ITEM.stream().filter(i -> i instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())).toList());
         BaritoneLink.mine(blocks());
-        Modules.message(hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft, aber ohne Totem");
+        int brought = chests.value ? Depot.chests(p) : 0;
+        Modules.message((hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft ohne Totem") + (brought > 0 ? ", Kisten dabei: " + brought : ", ohne Kisten"));
+    }
+
+    public boolean storing() {
+        return depot.running();
+    }
+
+    private void remember(BlockPos chest) {
+        String at = chest.getX() + " " + chest.getY() + " " + chest.getZ() + " " + MC.level.dimension().location().getPath();
+        List<String> all = new java.util.ArrayList<>(List.of(places.value.split(", ")));
+        all.removeIf(s -> s.isEmpty() || s.equals(at));
+        all.add(0, at);
+        places.value = String.join(", ", all);
+        Modules.save();
+        Modules.message("Erze in der Kiste bei " + at);
     }
 
     private void refuse(String why) {
@@ -118,6 +141,7 @@ public final class AfkMining extends Module {
         enabled.value = false;
         if (!running) return;
         running = false;
+        depot.stop(p);
         before.forEach((m, on) -> m.enabled.value = on);
         before.clear();
         BaritoneLink.stop();
@@ -137,6 +161,8 @@ public final class AfkMining extends Module {
             return;
         }
         boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
+        depot.tick(p, chests.value && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
+        busy |= depot.running();
         if (p.position().distanceTo(place) > 3) {
             place = p.position();
             idle = restarts = 0;
@@ -147,7 +173,9 @@ public final class AfkMining extends Module {
         // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
         BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
         int free = free(p);
-        full = free == 0 ? full + 1 : 0;
+        if (free > 0) full = 0;
+        // With chests there is more time to find a place for one.
+        else if (!depot.running() && (!chests.value || Depot.chests(p) == 0 || p.tickCount % 6 == 0)) full++;
         var d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
                 p.getAirSupply(), p.getFoodData().getFoodLevel(), Use.meals(p), tools(p), free, full, idle, restarts));
         switch (d.action()) {
@@ -164,7 +192,7 @@ public final class AfkMining extends Module {
                     trashWait = 100;
                 }
             }
-            case GO_ON -> {}
+            case GO_ON -> trashWait = 0;
         }
     }
 

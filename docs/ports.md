@@ -42,3 +42,6 @@ Modul-Ids (`autofight`, `afkmining`, `muell` …), gleiche deutschen Texte, glei
   sie treffen trotzdem.
 - Brücken: Baritone darf Bruchstein und Ähnliches setzen, solange genug für einen Bunker übrig bleibt. Beim Ausschalten
   gelten Baritones alte Einstellungen wieder.
+- Volles Inventar (`Depot`): zuerst Müll weg, dann in mitgebrachte `minecraft:chest`, die die Mod selbst setzt. Hinein kommt, was
+  seit dem Start dazugekommen ist, nie Totems und nie die letzten 64 Bunkerblöcke. Kommt ein Gegner, geht das Fenster zu und
+  es geht danach in derselben Kiste weiter. Orte stehen in der Einstellung `kistenorte`. Rucksäcke werden nicht benutzt.

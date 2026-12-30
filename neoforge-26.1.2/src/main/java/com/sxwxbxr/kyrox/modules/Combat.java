@@ -2,6 +2,7 @@ package com.sxwxbxr.kyrox.modules;
 
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Module;
+import com.sxwxbxr.kyrox.Modules;
 import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.Weapons;
 import com.sxwxbxr.kyrox.core.Kind;
@@ -143,6 +144,7 @@ public final class Combat {
         }
 
         @Override protected void tick(LocalPlayer p) {
+            if (Modules.AFK_MINING.storing()) return;
             var m = p.containerMenu;
             if (!(m instanceof ChestMenu || m instanceof ShulkerBoxMenu) || !m.getCarried().isEmpty()) return;
             if (m.containerId != menu) {

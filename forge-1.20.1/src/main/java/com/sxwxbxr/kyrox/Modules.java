@@ -44,7 +44,7 @@ public final class Modules {
     public static final Criticals CRITICALS = new Criticals();
     public static final Combat.Timing TIMING = new Combat.Timing();
     public static final Jobs.Mine MINE = new Jobs.Mine();
-    private static final AfkMining AFK_MINING = new AfkMining();
+    public static final AfkMining AFK_MINING = new AfkMining();
 
     public static final List<Module> ALL = List.of(
             XRAY, ESP, FULLBRIGHT,
@@ -107,7 +107,7 @@ public final class Modules {
                 failed(m, e);
             }
         }
-        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running());
+        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running() || AFK_MINING.storing());
         AFK_MINING.leaveIfWanted(p);
     }
 
@@ -144,7 +144,7 @@ public final class Modules {
         AFK_MINING.enabled.value = false;
     }
 
-    static void save() {
+    public static void save() {
         Properties out = new Properties();
         out.setProperty("menue.ruhig", String.valueOf(Ui.calm));
         for (Module m : ALL) {

@@ -2,6 +2,7 @@ package com.sxwxbxr.kyrox.modules;
 
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Module;
+import com.sxwxbxr.kyrox.Modules;
 import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.Weapons;
 import com.sxwxbxr.kyrox.core.Kind;
@@ -136,6 +137,7 @@ public final class Combat {
         }
 
         @Override protected void tick(EntityPlayerSP p) {
+            if (Modules.AFK_MINING.storing()) return;
             Container m = p.openContainer;
             // Chests of mods with their own container class are left alone.
             if (!(m instanceof ContainerChest || m instanceof ContainerShulkerBox) || !p.inventory.getItemStack().isEmpty()) return;

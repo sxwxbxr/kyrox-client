@@ -137,6 +137,11 @@ public final class BaritoneLink {
             change(s.itemSaver, true);
             change(s.itemSaverThreshold, toolReserve);
             change(s.allowParkour, false);
+            // Never digs through the chests with the ores.
+            Settings.Setting unbroken = s.blocksToDisallowBreaking;
+            List<Object> kept = new java.util.ArrayList<>((List<Object>) unbroken.value);
+            kept.add(net.minecraft.init.Blocks.CHEST);
+            change(unbroken, kept);
             change(s.allowWaterBucketFall, false);
         }
 
