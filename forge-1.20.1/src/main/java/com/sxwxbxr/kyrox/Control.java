@@ -73,6 +73,12 @@ public final class Control {
         p.setXRot((float) -Math.toDegrees(Mth.atan2(d.y, d.horizontalDistance())));
     }
 
+    /** A jump leads onto the block in the way; before a wall it would only be hopping. */
+    public static boolean climbs(LocalPlayer p, double dx, double dz) {
+        double l = Math.hypot(dx, dz);
+        return l > 1e-3 && p.horizontalCollision && p.onGround() && p.level().noCollision(p, p.getBoundingBox().move(dx * 0.6 / l, 1.05, dz * 0.6 / l));
+    }
+
     /** Walking straight to this place stays out of walls, lava, fire and deep drops. */
     public static boolean walkable(LocalPlayer p, double tx, double tz) {
         double x = p.getX(), z = p.getZ(), y = Math.floor(p.getY() + 0.01);

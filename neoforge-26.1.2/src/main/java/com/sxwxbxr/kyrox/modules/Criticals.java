@@ -26,9 +26,14 @@ public final class Criticals extends Module {
         return active() ? rate.share() : 0;
     }
 
-    /** No jump is needed for a critical hit from here. */
+    /** This server counts its hits as critical ones, so jumping for them is not needed. */
+    public boolean works() {
+        return active() && !rate.refused();
+    }
+
+    /** The next hit from here will be a critical one. */
     public boolean replacesLeap(LocalPlayer p) {
-        return active() && !rate.refused() && p.onGround() && safe(p);
+        return works() && p.onGround() && safe(p);
     }
 
     private static boolean safe(LocalPlayer p) {

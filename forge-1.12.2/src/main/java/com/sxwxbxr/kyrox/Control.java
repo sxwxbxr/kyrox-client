@@ -71,6 +71,12 @@ public final class Control {
         p.rotationPitch = (float) -Math.toDegrees(MathHelper.atan2(d.y, Math.hypot(d.x, d.z)));
     }
 
+    /** A jump leads onto the block in the way; before a wall it would only be hopping. */
+    public static boolean climbs(EntityPlayerSP p, double dx, double dz) {
+        double l = Math.hypot(dx, dz);
+        return l > 1e-3 && p.collidedHorizontally && p.onGround && p.world.getCollisionBoxes(p, p.getEntityBoundingBox().offset(dx * 0.6 / l, 1.05, dz * 0.6 / l)).isEmpty();
+    }
+
     /** Walking straight to this place stays out of walls, lava, fire and deep drops. */
     public static boolean walkable(EntityPlayerSP p, double tx, double tz) {
         double x = p.posX, z = p.posZ, y = Math.floor(p.posY + 0.01);
