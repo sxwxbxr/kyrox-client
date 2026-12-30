@@ -47,6 +47,8 @@ final class Depot {
     private Phase phase = Phase.OFF;
     private BlockPos chest;
     private int age, next, moved, wait;
+    /** Ticks in which a window asked for before an interruption may still open. */
+    private int late;
     /** The backpack to fill next; behind the last one it is the turn of the chests. */
     private int bag;
     private boolean inBag;
@@ -66,7 +68,7 @@ final class Depot {
         }
         phase = Phase.OFF;
         chest = null;
-        wait = bag = 0;
+        wait = bag = late = 0;
         pending = false;
     }
 
@@ -85,6 +87,10 @@ final class Depot {
             if (moved > 0 && !inBag) stored.accept(chest);
             pending = !inBag;
         }
+        if (phase == Phase.BAG || phase == Phase.OPEN) {
+            inBag = phase == Phase.BAG;
+            late = ANSWER;
+        }
         phase = Phase.OFF;
     }
 
@@ -95,6 +101,14 @@ final class Depot {
     /** Called every tick while mining. @param wanted the inventory is nearly full @param busy fighting, eating or in the shelter */
     void tick(LocalPlayer p, boolean wanted, boolean busy) {
         if (wait > 0) wait--;
+        if (late > 0 && !running()) {
+            late--;
+            if (open(p, inBag)) {
+                p.closeContainer();
+                late = 0;
+            }
+            return;
+        }
         if (!running() && (!wanted && !(pending && chest != null && there(p)) || wait > 0)) return;
         if (busy || enemies(p)) {
             stop(p);
