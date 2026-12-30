@@ -54,7 +54,11 @@ public final class Combat {
         protected abstract void strike(LocalPlayer p, List<LivingEntity> targets);
 
         @Override protected void tick(LocalPlayer p) {
-            if (!p.isAlive()) return;
+            // Two of them would take the hands from each other, and AutoFight could not look at its enemy any more.
+            if (!p.isAlive() || Modules.AUTO_FIGHT.defending()) {
+                fighting = false;
+                return;
+            }
             List<LivingEntity> targets = Targets.near(p, range.value, players.value, animals.value, true);
             fighting = guard.tick(++now, targets.isEmpty() ? -1 : targets.get(0).getId(), targets.isEmpty() ? 0 : targets.get(0).getHealth(), false);
             boolean charged = p.getAttackStrengthScale(0) >= 1;
@@ -75,6 +79,11 @@ public final class Combat {
     public static final class Killaura extends Aura {
         public Killaura() {
             super("killaura", "Killaura", 3, 6);
+        }
+
+        /** How far AutoFight may hit, which strikes in its place during a fight. */
+        double reach(LocalPlayer p) {
+            return active() ? Math.max(range.value, p.entityInteractionRange()) : p.entityInteractionRange();
         }
 
         @Override protected void strike(LocalPlayer p, List<LivingEntity> targets) {

@@ -118,6 +118,7 @@ public final class SelfTest {
             part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
+            part(parts, "look", this::look);
             part(parts, "baritone", this::baritone);
             part(parts, "rest", this::rest);
             part(parts, "again", this::again);
@@ -137,6 +138,7 @@ public final class SelfTest {
             part(parts, "afkcheck", () -> afk(4, 3, 0));
             part(parts, "afkone", () -> afk(1, 4, 8));
             part(parts, "afkstress", () -> afk(4, 3, 20));
+            part(parts, "afkalone", () -> alone(Integer.getInteger("kyrox.selftest.minutes", 65)));
             part(parts, "afk", () -> afk(4, 30, 0));
             if (SERVER != null && parts.contains("stopserver")) cmd("stop");
         } catch (Throwable e) {
@@ -1266,6 +1268,128 @@ public final class SelfTest {
         }
     }
 
+    // ---- Steady look in a fight ----
+
+    /** One value per tick of a fight, taken after everything has moved. */
+    private static final class Gaze {
+        int ticks, fight, onEnemy, onBlock, jumps, turns, states, targets, lines;
+        double turned;
+        float yaw, pitch;
+        double lastTurn;
+        String state = "";
+        int target = -1;
+
+        void tick() {
+            var p = p();
+            if (p == null) return;
+            double turn = net.minecraft.util.Mth.wrapDegrees(p.getYRot() - yaw);
+            boolean first = ticks++ == 0;
+            yaw = p.getYRot();
+            pitch = p.getXRot();
+            if (first || !Modules.AUTO_FIGHT.defending()) { lastTurn = 0; return; }
+            fight++;
+            turned += Math.abs(turn);
+            if (Math.abs(turn) > 30) jumps++;
+            // To and fro is what the eye sees as trembling.
+            if (Math.abs(turn) > 8 && Math.abs(lastTurn) > 8 && turn * lastTurn < 0) turns++;
+            lastTurn = turn;
+            Vec3 eye = p.getEyePosition(), view = p.getViewVector(1);
+            boolean seen = false;
+            for (LivingEntity e : Targets.near(p, 12, false, false, false)) seen |= e.getBoundingBox().getCenter().subtract(eye).normalize().dot(view) > 0.87 || e.getEyePosition().subtract(eye).normalize().dot(view) > 0.87;
+            if (seen) onEnemy++;
+            else if (MC().hitResult instanceof BlockHitResult hit && hit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) onBlock++;
+            String now = Modules.AUTO_FIGHT.status().replaceAll("  S .*", "");
+            if (!now.equals(state)) states++;
+            state = now;
+            var t = Modules.AUTO_FIGHT.shownTarget();
+            int id = t == null ? -1 : t.getId();
+            if (id >= 0 && target >= 0 && id != target) targets++;
+            if (id >= 0) target = id;
+            if (Boolean.getBoolean("kyrox.selftest.gaze") && lines++ < 400) LOG.info("SELFTEST gaze yaw {} pitch {} turn {} enemy {} target {} hand {} using {} : {}", (int) yaw, (int) pitch, (int) turn, seen, id, p.getInventory().selected, p.isUsingItem(), now);
+        }
+    }
+
+    private static volatile Gaze gaze;
+
+    /** Both ways through the connection take this long, like a distant server; 0 removes it. */
+    private static void delay(int ms) {
+        on(() -> {
+            var pipe = MC().getConnection().getConnection().channel().pipeline();
+            if (pipe.get("kyrox_delay") != null) pipe.remove("kyrox_delay");
+            if (ms > 0) pipe.addFirst("kyrox_delay", new io.netty.channel.ChannelDuplexHandler() {
+                @Override public void channelRead(io.netty.channel.ChannelHandlerContext c, Object msg) {
+                    c.executor().schedule(() -> { c.fireChannelRead(msg); c.fireChannelReadComplete(); }, ms / 2, java.util.concurrent.TimeUnit.MILLISECONDS);
+                }
+
+                @Override public void write(io.netty.channel.ChannelHandlerContext c, Object msg, io.netty.channel.ChannelPromise done) {
+                    c.executor().schedule(() -> { c.writeAndFlush(msg, done); }, ms / 2, java.util.concurrent.TimeUnit.MILLISECONDS);
+                }
+            });
+        });
+    }
+
+    private void look() throws Exception {
+        Map<String, List<String>> scenes = new java.util.TreeMap<>(Map.of("1 zombie", List.of("zombie"), "2 two zombies", List.of("zombie", "zombie"), "3 zombie and skeleton", List.of("zombie", "skeleton"),
+                "4 four zombies", List.of("zombie", "zombie", "zombie", "zombie"), "5 slime and spider", List.of("slime", "spider"), "6 blaze and vex", List.of("blaze", "vex"),
+                "7 strong husk", List.of("husk"), "8 ravager", List.of("ravager"), "9 vindicators", List.of("vindicator", "vindicator")));
+        String only = System.getProperty("kyrox.selftest.scenes", "");
+        if (!only.isEmpty()) scenes.keySet().removeIf(k -> only.indexOf(k.charAt(0)) < 0);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> { Gaze g = gaze; if (g != null) g.tick(); });
+        for (String mode : List.of(" flat 0", " rough 100", "killaura flat 100", "killaura rough 0", "killaura rough 100")) {
+            String[] parts = mode.split(" ");
+            String helpers = parts[0];
+            boolean rough = parts[1].equals("rough");
+            int ms = Integer.parseInt(parts[2]);
+            int[] sum = new int[8];
+            double all = 0;
+            int died = deaths;
+            for (var scene : scenes.entrySet()) {
+                reset();
+                equip(true);
+                for (String id : List.of("criticals", "timing", "antihunger", "nofall")) turn(id, true);
+                if (!helpers.isEmpty()) { set("killaura", "reichweite", 5.0); turn("killaura", true); }
+                // Some walls, as in the open field nothing is ever in the way.
+                cmd("fill 5 -60 -3 5 -58 3 stone");
+                // Rocks, steps and holes like in a cave: most ways away are shut and change with every step.
+                if (rough) {
+                    java.util.Random dice = new java.util.Random(7);
+                    for (int n = 0; n < 70; n++) {
+                        int x = dice.nextInt(30) - 15, z = dice.nextInt(30) - 15, h = dice.nextInt(3);
+                        if (Math.abs(x) < 2 && Math.abs(z) < 2 || Math.abs(x) < 5 && z == 7) continue;
+                        cmd(n % 6 == 0 ? "setblock " + x + " -61 " + z + " air" : "fill " + x + " -60 " + z + " " + (x + dice.nextInt(3)) + " " + (-60 + h) + " " + z + " stone");
+                    }
+                }
+                cmd("time set midnight");
+                int i = 0;
+                for (String mob : scene.getValue()) cmd("summon " + mob + " " + (i++ * 3 - 3) + " -60 7 {PersistenceRequired:1b" + (scene.getKey().contains("strong") ? ",Health:60f,attributes:[{id:\"minecraft:generic.max_health\",base:60},{id:\"minecraft:generic.attack_damage\",base:9}]"
+                        : mob.equals("slime") ? ",Size:3" : mob.equals("zombie") || mob.equals("skeleton") ? ",ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]" : "") + (mob.equals("skeleton") ? ",HandItems:[{id:\"minecraft:bow\"},{}]" : mob.equals("vindicator") ? ",HandItems:[{id:\"minecraft:iron_axe\"},{}]" : "") + "}");
+                delay(ms);
+                sleep(10);
+                BLOCKED.set(0);
+                LANDED.set(0);
+                Gaze g = new Gaze();
+                long start = System.currentTimeMillis();
+                int before = deaths;
+                turn("autofight", true);
+                gaze = g;
+                boolean won = until(() -> scene.getValue().stream().allMatch(t -> alive0(t) == 0) || deaths > before, 40);
+                gaze = null;
+                delay(0);
+                LOG.info("SELFTEST look {}, {} ms, {}: {} s, won {}, died {}, fight {} ticks, jumps {}, to and fro {}, on enemy {} %, on block {} %, states {}, targets {}, blocked {} of {}, turned {} per tick", (helpers.isEmpty() ? "alone" : "with " + helpers) + (rough ? ", rough" : ", flat"), ms, scene.getKey(),
+                        (System.currentTimeMillis() - start) / 1000, won, deaths - before, g.fight, g.jumps, g.turns, 100 * g.onEnemy / Math.max(1, g.fight), 100 * g.onBlock / Math.max(1, g.fight), g.states, g.targets, BLOCKED.get(), BLOCKED.get() + LANDED.get(), (int) (g.turned / Math.max(1, g.fight)));
+                int[] add = {g.fight, g.jumps, g.turns, g.onEnemy, g.onBlock, g.states, g.targets, won ? 1 : 0};
+                for (int k = 0; k < 8; k++) sum[k] += add[k];
+                all += (System.currentTimeMillis() - start) / 1000.0;
+                if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+            }
+            double s = Math.max(1, sum[0]) / 20.0;
+            LOG.info("SELFTEST look sum {}, {} ms: jumps {} per s, to and fro {} per s, on enemy {} %, on block {} %, states {} per s, targets {} per s, won {} of 9, deaths {}, {} s", (helpers.isEmpty() ? "alone" : "with " + helpers) + (rough ? ", rough" : ", flat"), ms,
+                    String.format("%.2f", sum[1] / s), String.format("%.2f", sum[2] / s), 100 * sum[3] / Math.max(1, sum[0]), 100 * sum[4] / Math.max(1, sum[0]), String.format("%.2f", sum[5] / s), String.format("%.2f", sum[6] / s), sum[7], deaths - died, (int) all);
+        }
+        cmd("time set noon");
+        reset();
+    }
+
     // ---- AntiFall ----
 
     /** A platform that ends at x = 1 with the feet at -30, and beyond it: stone or lava the given depth below, or the void. */
@@ -1884,6 +2008,81 @@ public final class SelfTest {
             LOG.info("SELFTEST afk sum {}: {} min mining, deaths {}, lowest health {}, disconnects {}, ores {} = {} per hour",
                     name, spent / 60000, deaths - died, low, left, total, spent == 0 ? 0 : total * 3600000L / spent);
         }
+    }
+
+    /** One place, equipped once and never again: iron tools, material for new ones, chests. Goes on by hand after leaving, as a player would. */
+    private void alone(int minutes) throws Exception {
+        for (String c : List.of("gamerule doMobSpawning true", "gamerule doDaylightCycle true", "gamerule keepInventory false")) cmd(c);
+        List<String> wanted = new java.util.ArrayList<>();
+        for (String o : List.of("iron", "gold", "copper", "coal", "diamond", "emerald", "redstone", "lapis")) wanted.addAll(List.of("minecraft:" + o + "_ore", "minecraft:deepslate_" + o + "_ore"));
+        set("abbauen", "bloecke", wanted);
+        set("bunker", "tempo", 4.0);
+        turn("criticals", true);
+        turn("nachschub", true);
+        supply(Integer.getInteger("kyrox.selftest.place", (int) (System.currentTimeMillis() / 60000 % 5000)), false, false, false);
+        // The first pickaxe is needed anew within minutes.
+        cmd("item replace entity @p hotbar.1 with iron_pickaxe[damage=120]");
+        for (int i = 2; i < 5; i++) cmd("item replace entity @p hotbar." + i + " with air");
+        String[] kit = {"iron_ingot 48", "oak_log 16", "chest 16", "cobblestone 64", "cooked_beef 64"};
+        for (int i = 0; i < kit.length; i++) cmd("item replace entity @p inventory." + i + " with " + kit[i]);
+        sleep(20);
+        long begin = System.currentTimeMillis(), end = begin + minutes * 60000L, noted = 0, since = begin, longest = 0;
+        int died = deaths, left = 0, mined = 0, was = get(SelfTest::ores), fresh = 0, uses = 0;
+        float low = 20;
+        on(() -> m("afkmining").enabled.value = true);
+        sleep(10);
+        check("alone starts", get(() -> m("afkmining").enabled.value), "");
+        while (System.currentTimeMillis() < end) {
+            // ores, uses left on all pickaxes, pickaxes, ingots, sticks and logs, chests, food
+            int[] now = get(() -> {
+                if (p() == null || MC().level == null) return null;
+                int[] n = {ores(), 0, 0, 0, 0, 0, m("afkmining").enabled.value ? 1 : 0};
+                for (int i = 0; i < 36; i++) {
+                    var s = p().getInventory().getItem(i);
+                    if (s.is(net.minecraft.world.item.Items.IRON_PICKAXE)) { n[1] += s.getMaxDamage() - s.getDamageValue(); n[2]++; }
+                    if (s.is(net.minecraft.world.item.Items.IRON_INGOT)) n[3] += s.getCount();
+                    if (s.is(net.minecraft.world.item.Items.CHEST)) n[4] += s.getCount();
+                    if (s.is(net.minecraft.world.item.Items.COOKED_BEEF)) n[5] += s.getCount();
+                }
+                return n;
+            });
+            if (deaths > died) { LOG.info("SELFTEST alone DIED after {} s", (System.currentTimeMillis() - begin) / 1000); break; }
+            if (now == null || now[6] == 0) {
+                String why = get(() -> MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen d ? d.getNarrationMessage().getString() : "switched itself off");
+                left++;
+                longest = Math.max(longest, System.currentTimeMillis() - since);
+                LOG.info("SELFTEST alone left after {} s in one piece: {}", (System.currentTimeMillis() - since) / 1000, why.replaceAll("\\s+", " "));
+                if (left > 12) break;
+                if (now == null) rejoin();
+                sleep(100);
+                on(() -> m("afkmining").enabled.value = true);
+                sleep(20);
+                since = System.currentTimeMillis();
+                was = get(() -> p() == null ? 0 : ores());
+                continue;
+            }
+            mined += Math.max(0, now[0] - was);
+            was = now[0];
+            if (now[1] > uses + 100) fresh++;
+            uses = now[1];
+            low = Math.min(low, get(() -> p() == null ? 20f : p().getHealth()));
+            if (System.currentTimeMillis() - noted > 60000) {
+                noted = System.currentTimeMillis();
+                int ores = mined, crafted = fresh, gone = left;
+                float lowest = low;
+                on(() -> LOG.info("SELFTEST alone {} min: health {}, lowest {}, ores {}, pickaxes {} with {} uses, crafted {}, ingots {}, chests {}, food {}, left {}, at {}", (noted(begin)), p().getHealth(), lowest, ores,
+                        now[2], now[1], crafted, now[3], now[4], now[5], gone, p().blockPosition().toShortString()));
+            }
+            Thread.sleep(200);
+        }
+        longest = Math.max(longest, System.currentTimeMillis() - since);
+        LOG.info("SELFTEST alone sum: {} min, longest {} min in one piece, deaths {}, left {}, lowest health {}, ores {}, pickaxes crafted {}", noted(begin), longest / 60000, deaths - died, left, low, mined, fresh - 1);
+        on(() -> { m("afkmining").enabled.value = false; m("nachschub").enabled.value = false; });
+        sleep(40);
+    }
+
+    private static long noted(long begin) {
+        return (System.currentTimeMillis() - begin) / 60000;
     }
 
     private static final java.util.Random DICE = new java.util.Random(1);

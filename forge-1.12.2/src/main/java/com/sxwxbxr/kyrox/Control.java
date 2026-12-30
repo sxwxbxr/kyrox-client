@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox;
 
+import com.sxwxbxr.kyrox.core.Steady;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
@@ -73,6 +74,14 @@ public final class Control {
         in.moveForward = (float) forward * slow;
         in.moveStrafe = (float) left * slow;
         if (sprint && forward > 0.8) e.getEntityPlayer().setSprinting(true);
+    }
+
+    /** Towards it, but no faster than a head turns. */
+    public static void turn(EntityPlayerSP p, Vec3d at, float most) {
+        float yaw = p.rotationYaw, pitch = p.rotationPitch;
+        look(p, at);
+        p.rotationYaw = Steady.turn(yaw, p.rotationYaw, most);
+        p.rotationPitch = Steady.turn(pitch, p.rotationPitch, most);
     }
 
     public static void look(EntityPlayerSP p, Vec3d at) {

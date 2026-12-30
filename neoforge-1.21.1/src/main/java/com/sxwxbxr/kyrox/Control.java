@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox;
 
+import com.sxwxbxr.kyrox.core.Steady;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
@@ -75,6 +76,14 @@ public final class Control {
         input.leftImpulse = (float) left * scale;
         // There is no sprint key in the input here; the game keeps it up while walking forward.
         if (sprint && !sneak && input.up && e.getEntity() instanceof LocalPlayer p && p.getFoodData().getFoodLevel() > 6) p.setSprinting(true);
+    }
+
+    /** Towards it, but no faster than a head turns. */
+    public static void turn(LocalPlayer p, Vec3 at, float most) {
+        float yaw = p.getYRot(), pitch = p.getXRot();
+        look(p, at);
+        p.setYRot(Steady.turn(yaw, p.getYRot(), most));
+        p.setXRot(Steady.turn(pitch, p.getXRot(), most));
     }
 
     public static void look(LocalPlayer p, Vec3 at) {

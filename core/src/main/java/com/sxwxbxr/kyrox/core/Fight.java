@@ -205,6 +205,8 @@ public final class Fight {
             if (!e.reachable) continue;
             // Walking past the first one to a weaker one behind it would bring both into reach.
             if (o.style != Style.BOLD) e = enemies.stream().filter(Enemy::reachable).min(Comparator.comparingDouble(Enemy::distance)).orElse(e);
+            // The same one until it is dead, or the look would swing between two that are as near.
+            if (previous.action == Action.FIGHT) for (Enemy old : enemies) if (old.id == previous.target && old.reachable && old.distance <= Math.max(3, e.distance + 1)) e = old;
             return new Decision(Action.FIGHT, e.id, bestWeapon(weapons, e, false, enemies.size()), o,
                     o.style == Style.BAD && self.held ? "Komme nicht weg, schlage zurück" : o.style == Style.BOLD ? "Genug Reserve" : "Knapp, zuschlagen und zurück");
         }

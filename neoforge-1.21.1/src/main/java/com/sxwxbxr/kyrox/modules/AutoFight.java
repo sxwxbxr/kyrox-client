@@ -23,6 +23,7 @@ import com.sxwxbxr.kyrox.core.Held;
 import com.sxwxbxr.kyrox.core.Kind;
 import com.sxwxbxr.kyrox.core.Reach;
 import com.sxwxbxr.kyrox.core.Parry;
+import com.sxwxbxr.kyrox.core.Steady;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -77,6 +78,12 @@ public final class AutoFight extends Module {
     private long threat = -1000;
     private final Guard guard = new Guard();
     private Held held = new Held();
+    private Steady steady = new Steady();
+    /** Degrees per tick: half around takes a quarter of a second. */
+    private static final float TURN = 36;
+    /** Up to here from the middle of the view a shield still covers a hit, with something to spare. */
+    private static final double COVERED = Math.cos(Math.toRadians(70));
+    private double[] fleeing;
     /** The last tick asked for running. */
     private boolean runs;
     private final Dodge dodge = new Dodge(new Random());
@@ -143,6 +150,8 @@ public final class AutoFight extends Module {
         lastHealth = Weapons.health(p);
         estimate = new Courage();
         held = new Held();
+        steady = new Steady();
+        fleeing = null;
         waysUntil = attackedUntil = 0;
         guard.reset();
         parry.reset();
@@ -198,10 +207,10 @@ public final class AutoFight extends Module {
         Weapons.Hotbar hotbar = Weapons.hotbar(p);
         double[] away = flee(p, byId.values());
         long close = enemies.stream().filter(e -> e.distance() < 3.5).count();
-        boolean cornered = !enemies.isEmpty() && (away == null || close >= 3);
+        boolean cornered = steady.cornered(now, !enemies.isEmpty() && (away == null || close >= 3)) && !enemies.isEmpty();
         var self = new Fight.Self(Weapons.health(p), p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
                 bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18, fled, held.held());
-        Decision d = Fight.decide(self, enemies, hotbar.weapons(), last);
+        Decision d = steady.decide(now, Fight.decide(self, enemies, hotbar.weapons(), last), enemies, hotbar.weapons().size());
         last = d;
         fled = enemies.isEmpty() ? 0 : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
         LivingEntity target = byId.get(d.target());
@@ -216,7 +225,7 @@ public final class AutoFight extends Module {
     }
 
     private static boolean canHit(LocalPlayer p, LivingEntity e) {
-        return Targets.distance(p, e) <= p.entityInteractionRange() && p.hasLineOfSight(e);
+        return Targets.distance(p, e) <= Modules.KILLAURA.reach(p) && p.hasLineOfSight(e);
     }
 
     // ---- What is going on ----
@@ -240,13 +249,15 @@ public final class AutoFight extends Module {
 
     private List<Enemy> enemies(LocalPlayer p, Map<Integer, LivingEntity> byId, List<Dodge.Shooter> shooters) {
         List<Enemy> out = new ArrayList<>();
+        // Running away goes on past the edge, or it would forget the enemy there, stop, and start again a step later.
+        double noticed = radius.value * (last.action() == Action.RETREAT || last.action() == Action.HEAL ? 1.5 : 1);
         Damage.Defence mine = Weapons.defence(p);
         for (LivingEntity e : Targets.near(p, SHOOTER_RANGE, players.value, animals.value, false)) {
             double distance = Targets.distance(p, e);
             boolean sees = p.hasLineOfSight(e), aims = sees && aims(p, e);
             boolean exploding = e instanceof Creeper c && (c.getSwellDir() > 0 || c.isIgnited());
             boolean harms = e.getId() == attacker && now < attackedUntil || exploding && distance < 5;
-            if (!aims && !harms && (distance > radius.value || !sees && !hasWay(p, e))) continue;
+            if (!aims && !harms && (distance > noticed || !sees && !hasWay(p, e))) continue;
             if (guard.ignored(e.getId(), now, canHit(p, e))) continue;
             if (aims) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
             byId.put(e.getId(), e);
@@ -256,7 +267,7 @@ public final class AutoFight extends Module {
             // Mods and Apotheosis bosses change damage without telling the client: known is only what has really hit or is plain vanilla.
             boolean known = hit >= 0 || type.startsWith("minecraft:") && !e.hasGlowingTag();
             if (hit < 0) hit = e instanceof Witch ? HARMING : Damage.taken(e instanceof net.minecraft.world.entity.player.Player ? raw(e, aims) : Damage.scaled(raw(e, aims), p.level().getDifficulty().getId()), mine);
-            boolean reachable = sees && (distance <= p.entityInteractionRange() || Math.abs(e.getY() - p.getY()) <= 2.5);
+            boolean reachable = sees && (distance <= Modules.KILLAURA.reach(p) || Math.abs(e.getY() - p.getY()) <= 2.5);
             out.add(new Enemy(e.getId(), Weapons.health(e), Weapons.defence(e), hit, e instanceof Creeper ? 60 : aims ? 40 : 20, distance, aims, exploding, reachable, known));
         }
         return out;
@@ -335,7 +346,10 @@ public final class AutoFight extends Module {
                 if (hands && !Hands.using(this)) Use.start(this, p, Use.healing(p));
             }
             case BACK_OFF, RETREAT, NONE -> {
-                boolean moved = evade(p, shooters, arrows, away, true);
+                // Somebody out of reach is watched, there is nothing to run from.
+                boolean watch = d.action() == Action.NONE && shooters.isEmpty() && arrows.isEmpty();
+                boolean moved = !watch && evade(p, shooters, arrows, away, true);
+                if (watch && hands) byId.values().stream().min(Comparator.comparingDouble(p::distanceToSqr)).ifPresent(e -> Control.turn(p, e.getEyePosition(), TURN));
                 if (target != null && hands && canHit(p, target) && p.getAttackStrengthScale(0) >= 1 && !Hands.using(this)) Hands.attack(p, target);
                 else if (!moved && hands && first != null) block(p, first);
                 else if (raised(p)) Hands.release(this, p);
@@ -346,7 +360,7 @@ public final class AutoFight extends Module {
     }
 
     private void fight(LocalPlayer p, LivingEntity t, int slot, Map<Integer, LivingEntity> byId, List<Dodge.Arrow> arrows, double aggression, double[] back, boolean hands, List<Blow> blows) {
-        double distance = Targets.distance(p, t), reach = p.entityInteractionRange();
+        double distance = Targets.distance(p, t), reach = Modules.KILLAURA.reach(p);
         float charge = p.getAttackStrengthScale(0);
         // With reserve it stays close all the time, in a tight fight it only steps in for the hit.
         boolean step = charge >= 0.9 - 0.7 * aggression;
@@ -383,7 +397,7 @@ public final class AutoFight extends Module {
         Control.move(mx, mz, leap || Control.climbs(p, mx, mz), distance > 4);
         if (!hands) return;
 
-        Control.look(p, t.getBoundingBox().getCenter());
+        Control.turn(p, t.getBoundingBox().getCenter(), TURN);
         if (Hands.using() && !raised(p)) Hands.release(this, p);
         if (Hands.using() && !raised(p)) return;
         if (p.getInventory().selected != slot) {
@@ -399,7 +413,8 @@ public final class AutoFight extends Module {
             Hands.attack(p, t);
         }
         // Down again at once afterwards, because it slows every step.
-        if (first != null) block(p, first);
+        // The eyes stay on the enemy as long as the shield covers the other one from there.
+        if (first != null) block(p, first, t);
         else Hands.release(this, p);
     }
 
@@ -482,9 +497,18 @@ public final class AutoFight extends Module {
     }
 
     private void block(LocalPlayer p, Blow b) {
-        Control.look(p, b.from());
+        block(p, b, null);
+    }
+
+    private void block(LocalPlayer p, Blow b, LivingEntity target) {
+        if (target == null || !covers(p, target.position(), b.from())) Control.turn(p, b.from(), b.explosion() ? 180 : 2 * TURN);
         if (Hands.using(this) && !raised(p)) Hands.release(this, p);
         if (!Hands.using(this)) Hands.use(this, p, Hands.OFFHAND, 200);
+    }
+
+    private static boolean covers(LocalPlayer p, Vec3 looked, Vec3 from) {
+        Vec3 a = looked.subtract(p.position()).multiply(1, 0, 1).normalize(), b = from.subtract(p.position()).multiply(1, 0, 1).normalize();
+        return a.dot(b) > COVERED;
     }
 
     private void wearShield(LocalPlayer p) {
@@ -508,7 +532,7 @@ public final class AutoFight extends Module {
             return false;
         }
         runs = run && !p.isUsingItem();
-        if (run) Control.look(p, p.getEyePosition().add(x * 5, 0, z * 5));
+        if (run) Control.turn(p, p.getEyePosition().add(x * 5, 0, z * 5), TURN);
         Control.move(x, z, Control.climbs(p, x, z), run);
         return true;
     }
@@ -523,8 +547,8 @@ public final class AutoFight extends Module {
     }
 
     /** Direction that brings the most distance to the nearest enemy, or null when none gains any. */
-    private static double[] flee(LocalPlayer p, Iterable<LivingEntity> enemies) {
-        double best = nearest(enemies, p.getX(), p.getZ()) + 0.5;
+    private double[] flee(LocalPlayer p, Iterable<LivingEntity> enemies) {
+        double here = nearest(enemies, p.getX(), p.getZ()), best = here + 0.5;
         double[] out = null;
         for (int i = 0; i < 16; i++) {
             double x = Math.cos(Math.PI * i / 8), z = Math.sin(Math.PI * i / 8);
@@ -534,7 +558,12 @@ public final class AutoFight extends Module {
                 out = new double[] {x, z};
             }
         }
-        return out;
+        // The way taken stays the way as long as it leads on, even when another one is a little better now.
+        if (fleeing != null && out != null) {
+            double tx = p.getX() + fleeing[0] * 2.5, tz = p.getZ() + fleeing[1] * 2.5, d = nearest(enemies, tx, tz);
+            if (d > here + 0.5 && d > best - 1 && Control.walkable(p, tx, tz)) return fleeing;
+        }
+        return fleeing = out;
     }
 
     private static double nearest(Iterable<LivingEntity> enemies, double x, double z) {
@@ -557,12 +586,14 @@ public final class AutoFight extends Module {
         double speed = s.getItem() instanceof CrossbowItem ? 3.15 : 3;
         double ticks = p.distanceTo(t) / speed;
         // Arrows lose 0.05 per tick of vertical speed; the target keeps moving meanwhile.
-        Control.look(p, t.getEyePosition().add(t.getDeltaMovement().multiply(ticks, 0, ticks)).add(0, 0.025 * ticks * ticks, 0));
+        Vec3 at = t.getEyePosition().add(t.getDeltaMovement().multiply(ticks, 0, ticks)).add(0, 0.025 * ticks * ticks, 0);
+        Control.turn(p, at, TURN);
+        boolean aimed = at.subtract(p.getEyePosition()).normalize().dot(p.getViewVector(1)) > 0.999;
         if (!Hands.using(this)) {
             Hands.use(this, p, slot, 80);
             return;
         }
         int needed = s.getItem() instanceof CrossbowItem ? CrossbowItem.getChargeDuration(s, p) + 1 : 21;
-        if (p.getTicksUsingItem() >= needed && p.hasLineOfSight(t)) Hands.release(this, p);
+        if (p.getTicksUsingItem() >= needed && p.hasLineOfSight(t) && aimed) Hands.release(this, p);
     }
 }

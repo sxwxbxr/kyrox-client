@@ -46,6 +46,8 @@ public final class Restock extends Module {
 
     /** Ticks: the server has answered, a refused block is gone again, a window has its content, quiet after a fight, walking back. */
     private static final int ANSWER = 60, CONFIRMED = 10, CONTENT = 10, CALM = 40, WALK = 200;
+    /** Ticks until the next try when only the place is wrong. */
+    private static final int SOON = 60;
     /** Ticks until the next try when material is missing, and until it gives up during a long fight. */
     private static final int RETRY = 1200, TOO_LONG = 2400;
     private static final int LARGEST_BATCH = 16;
@@ -365,7 +367,10 @@ public final class Restock extends Module {
             return;
         }
         if (age > ANSWER) {
-            fail(p, "no place for a block");
+            // In a narrow shaft: a few steps further on there is one, long before the tool breaks.
+            Kyrox.LOG.info("No place for a block here, trying again soon");
+            retry.put(target, SOON);
+            finish();
             return;
         }
         int slot = slot(p, smelting() ? Craft.FURNACE : Craft.TABLE, s -> true);
