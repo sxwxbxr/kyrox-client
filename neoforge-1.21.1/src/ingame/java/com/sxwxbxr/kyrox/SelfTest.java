@@ -846,6 +846,8 @@ public final class SelfTest {
         turn("autofight", true);
         on(() -> m("abbauen").run(p()));
         until(() -> broken("stone", null) + broken("iron_ore", null) >= 6, 40);
+        // Read while the job runs: this Baritone gives it up once nothing is left.
+        boolean own = get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value);
         cmd("execute at @p run summon zombie ~3 ~ ~3 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
         boolean done = mined(17, 240);
         sleep(5);
@@ -853,7 +855,6 @@ public final class SelfTest {
         check("every block with its tool", done && soft == 34 && ores == 34 && broken("oak_log", "iron_axe") == 17 && broken("gravel", "iron_shovel") == broken("gravel", null), new java.util.TreeMap<>(BROKEN).toString());
         check("wear of the pickaxes", worn("iron_pickaxe") == soft && worn("diamond_pickaxe") == ores, "iron " + worn("iron_pickaxe") + ", diamond " + worn("diamond_pickaxe") + ", sword " + worn("diamond_sword"));
         check("the zombie died", alive("zombie") == 0, "");
-        boolean own = get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value);
         on(BaritoneLink::stop);
         sleep(5);
         check("baritone's setting is back", own && !get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value), "");
@@ -2305,10 +2306,10 @@ public final class SelfTest {
         on(() -> p().getInventory().selected = 0);
         turn("autotool", true);
         sleep(6);
-        on(() -> MC().options.keyAttack.setDown(true));
+        dig(true);
         sleep(6);
         int slot = get(() -> p().getInventory().selected);
-        on(() -> MC().options.keyAttack.setDown(false));
+        dig(false);
         check("autotool takes the pickaxe for stone", slot == 1, "slot " + slot + ", looking at " + get(() -> String.valueOf(MC().hitResult.getType())));
         turn("autotool", false);
 
