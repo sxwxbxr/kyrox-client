@@ -9,7 +9,7 @@ Modul-Ids (`autofight`, `afkmining`, `muell` …), gleiche deutschen Texte, glei
 | Klasse | Die Minecraft-Schicht liefert | `core` antwortet |
 |---|---|---|
 | `Fight.decide(Self, List<Enemy>, List<Weapon>, Decision vorher)` | jeden Tick; `weapons` enthält immer mindestens die leere Hand, Schaden je Schlag vor Rüstung, Tempo in Ticks; `Enemy.hit` nach eigener Rüstung | Aktion, Ziel-Id, Index der Waffe, Begründung |
-| `Afk.missing(Kit)` / `Afk.decide(State)` | Vorrat beim Start / Zustand jeden Tick | fehlende Dinge / weiter, Müll, Neustart, trennen |
+| `Afk.missing(Kit)` / `Afk.decide(State, leaves)` | Vorrat beim Start / Zustand jeden Tick | fehlende Dinge / weiter, Müll, Neustart, Ende (Notbunker), trennen |
 | `Guard.tick` | Gegner und ob er erreichbar ist | ob Baritone pausieren muss |
 | `Held.tick` | ob die Flucht verlangt war, Position und verlorenes Leben | ob die Figur festsitzt und was die nächsten 3 Sekunden kosten |
 | `Resume.tick` | Pause, Auftrag und Position | ob Baritones Auftrag neu gegeben werden muss |
@@ -34,6 +34,9 @@ Modul-Ids (`autofight`, `afkmining`, `muell` …), gleiche deutschen Texte, glei
   `Modules.NEEDS` sagt, welche Funktion daran hängt. Fehlt eines, ist nur diese Funktion aus, mit Grund im Menü und im Log.
 - Wirft eine Funktion beim Laufen einen Fehler, geht nur sie aus (`Modules.failed`).
 - AFK-Mining startet nicht, wenn eine Schutzfunktion fehlt, und verlässt die Welt, wenn eine ausfällt.
+- Geht die Arbeit nicht weiter (`END`: kein Weg, Inventar voll, Werkzeug, Essen), hält AFK-Mining Baritone an und wartet in `Shelter.stay`. Dieser
+  Bunker öffnet sich nur durch Bewegen, seine Taste oder das Ausschalten von AFK-Mining. Lässt er sich nicht bauen oder hält er nicht, wird getrennt.
+- Der Schalter `verlassen` gilt für jedes Trennen durch AFK-Mining, auch bei wenig Leben. Ist er aus, bleibt die Figur in jedem Fall in der Welt.
 - Erkannt wird über Tags oder das Erzwörterbuch, Block-Entitys, Menü-Slots und Attribute, nicht über Mod-Ids.
 
 ## AutoFight und AFK-Mining
