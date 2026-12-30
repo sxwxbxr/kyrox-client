@@ -86,13 +86,18 @@ public enum Stores {
 
     public final String label;
     private final String mod, items;
-    private boolean loaded;
+    /** Set when the installed version does not fit. */
+    private boolean unusable;
 
     Stores(String label, String mod, String items) {
         this.label = label;
         this.mod = mod;
         this.items = items;
-        loaded = ModList.get().isLoaded(mod);
+    }
+
+    /** Asked late: the modules are built before the list of mods is complete. */
+    private boolean loaded() {
+        return !unusable && ModList.get().isLoaded(mod);
     }
 
     abstract void request(LocalPlayer p);
@@ -111,7 +116,7 @@ public enum Stores {
 
     /** The player has a device for it in the inventory or a Curios slot. */
     public boolean carried(LocalPlayer p) {
-        return loaded && (has(p, this::device) || CuriosLink.wears(p, this::device));
+        return loaded() && (has(p, this::device) || CuriosLink.wears(p, this::device));
     }
 
     private static boolean has(LocalPlayer p, Predicate<ItemStack> what) {
@@ -158,10 +163,10 @@ public enum Stores {
 
     /** A version of the mod that does not fit only costs this way. */
     private void guard(Runnable what) {
-        if (loaded) try {
+        if (loaded()) try {
             what.run();
         } catch (LinkageError e) {
-            loaded = false;
+            unusable = true;
             Kyrox.LOG.error("This version of {} does not fit", mod, e);
             Modules.message(label + ": diese Version wird nicht unterstützt");
         }
