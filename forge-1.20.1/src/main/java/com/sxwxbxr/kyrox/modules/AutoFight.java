@@ -100,6 +100,7 @@ public final class AutoFight extends Module {
     private Set<Reach.Cell> ways = Set.of();
     private Courage estimate = new Courage();
     private double lastHealth, lost, worstHit;
+    private long covered;
     private int side = 1, sideUntil, fled;
 
     public AutoFight() {
@@ -258,6 +259,18 @@ public final class AutoFight extends Module {
                 target == null || canHit(p, target) || hunt.after(target));
         defending = busy || !arrows.isEmpty();
         if (d.action() != Action.NONE || !arrows.isEmpty()) threat = now;
+        // Unattended mining would leave the world now; walls are better, and leaving is still there when they do not hold.
+        if (Modules.AFK_MINING.active() && bunker.value && now >= covered && worstHit > 0 && Weapons.health(p) <= worstHit + poison(p) + 1
+                && !Modules.SHELTER.running() && Modules.SHELTER.canBuild(p) && !Control.playerSteers()) {
+            Kyrox.LOG.info("Cover before the next hit gets deadly");
+            covered = now + 100;
+            defending = true;
+            threat = now;
+            hunt.reset();
+            Hands.release(this, p);
+            shelter(p, byId.values());
+            return;
+        }
         if (defending) act(p, d, target, hotbar, byId, shooters, arrows, away, blows(p, enemies, byId, arrows(p, false)));
         else Hands.release(this, p);
         shown = target;
