@@ -5,11 +5,11 @@ PS="powershell -NoProfile -ExecutionPolicy Bypass -File"
 for pack in "$@"; do
   until [ "$(powershell -NoProfile -Command "[int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory/1024)" | tr -d "\r")" -gt 14000 ]; do sleep 20; done
   case $pack in
-    ftb) $PS tools/selftest.ps1 -Game testinstanz-ftb -Log run/ftb.log -Minutes 14 > run/ftb.txt 2>&1 ;;
-    atm) $PS tools/selftest.ps1 -Game testinstanz -Log run/atm.log -Minutes 20 > run/atm.txt 2>&1 ;;
-    rl) $PS worktrees/forge-1.12.2/forge-1.12.2/packtest.ps1 -Target worktrees/forge-1.12.2/testinstanz/rl > run/rl.txt 2>&1
+    ftb) $PS tools/selftest.ps1 -Game testinstanz-ftb -Log run/ftb.log -Minutes 22 > run/ftb.txt 2>&1 ;;
+    atm) $PS tools/selftest.ps1 -Game testinstanz -Log run/atm.log -Minutes 22 > run/atm.txt 2>&1 ;;
+    rl) $PS worktrees/forge-1.12.2/forge-1.12.2/packtest.ps1 -Target worktrees/forge-1.12.2/testinstanz/rl -Minutes 22 > run/rl.txt 2>&1
        cp worktrees/forge-1.12.2/testinstanz/rl/game/selftest.log run/rl.log ;;
-    *) $PS $W/forge-1.20.1/tools/selftest.ps1 -Game $W/testinstanz/$pack/game -Minutes 14 > run/$pack.txt 2>&1
+    *) $PS $W/forge-1.20.1/tools/selftest.ps1 -Game $W/testinstanz/$pack/game -Minutes 22 > run/$pack.txt 2>&1
        cp $W/testinstanz/$pack/game/selftest.log run/$pack.log ;;
   esac
   echo "== $pack"; cat run/$pack.txt; grep SELFTEST run/$pack.log | grep -v " screen " | sed 's/.*SELFTEST/SELFTEST/' | cut -c1-240

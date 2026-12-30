@@ -46,7 +46,7 @@ public final class AfkMining extends Module {
     private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 10, 1, 18, 1);
     private final Setting.Bool noTotem = bool("ohnetotem", "Auch ohne Totem starten (gefährlich)", false);
     private final Setting.Bool chests = bool("kisten", "Volles Inventar in mitgebrachte Kisten legen", true);
-    private final Setting.Text places = text("kistenorte", "Kisten mit Erzen (neuste zuerst)", "");
+    private final Setting.Text places = text("kistenorte", "Kisten mit Erzen (neuste zuletzt)", "");
 
     private final Depot depot = new Depot(this::remember);
 
@@ -139,7 +139,7 @@ public final class AfkMining extends Module {
         String at = chest.getX() + " " + chest.getY() + " " + chest.getZ() + " " + MC.world.provider.getDimensionType().getName();
         List<String> all = new java.util.ArrayList<>(java.util.Arrays.asList(places.value.split(", ")));
         all.removeIf(s -> s.isEmpty() || s.equals(at));
-        all.add(0, at);
+        all.add(at);
         places.value = String.join(", ", all);
         Modules.save();
         Modules.message("Erze in der Kiste bei " + at);

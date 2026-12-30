@@ -335,7 +335,7 @@ public final class SelfTest {
         shot("panel-xray");
         on(() -> screen[0].show(Module.Category.BARITONE, m("abbauen")));
         shot("panel-abbauen");
-        set("afkmining", "kistenorte", "-2 -60 7 overworld, -1 -60 4 overworld");
+        set("afkmining", "kistenorte", "-1 -60 4 overworld, -2 -60 7 overworld");
         on(() -> screen[0].show(Module.Category.BARITONE, m("afkmining")));
         shot("panel-afkmining");
         int before = get(() -> MC().options.guiScale().get());
