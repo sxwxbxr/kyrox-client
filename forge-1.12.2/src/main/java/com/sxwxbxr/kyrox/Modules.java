@@ -45,6 +45,7 @@ public final class Modules {
     public static final AutoFight AUTO_FIGHT = new AutoFight();
     public static final Criticals CRITICALS = new Criticals();
     public static final Combat.Timing TIMING = new Combat.Timing();
+    public static final Items.AutoTool AUTO_TOOL = new Items.AutoTool();
     public static final Jobs.Mine MINE = new Jobs.Mine();
     public static final AfkMining AFK_MINING = new AfkMining();
 
@@ -52,7 +53,7 @@ public final class Modules {
             XRAY, ESP, FULLBRIGHT,
             new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
-            new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
+            new Items.AutoEat(), AUTO_TOOL, new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
             JESUS, FLIGHT, new Movement.Speed(), new Movement.Step(), NO_FALL,
             AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop(),
             // Last: its steering in the air has to win over everything else.
@@ -96,6 +97,7 @@ public final class Modules {
             }
         }
         BaritoneLink.setPause(Hands.using() || fighting() || AUTO_FIGHT.holdsJob() || SHELTER.running() || AFK_MINING.storing() || ANTI_FALL.rescuing());
+        BaritoneLink.ownTools(ok && AUTO_TOOL.assigned());
         if (ok) BaritoneLink.resume(p.posX, p.posY, p.posZ);
         AFK_MINING.leaveIfWanted(p);
     }

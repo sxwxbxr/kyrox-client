@@ -106,6 +106,18 @@ final class Ui {
      * Area with frame, drawn without overlap: Minecraft sorts layers by rounded GUI coordinates
      * and would put a one pixel line at the edge below the area.
      */
+    void item(net.minecraft.item.ItemStack s, int x, int y, int size) {
+        Minecraft mc = Minecraft.getMinecraft();
+        GlStateManager.pushMatrix();
+        GlStateManager.translate(x, y, 0);
+        GlStateManager.scale(size / 16f, size / 16f, 1);
+        net.minecraft.client.renderer.RenderHelper.enableGUIStandardItemLighting();
+        mc.getRenderItem().renderItemAndEffectIntoGUI(s, 0, 0);
+        mc.getRenderItem().renderItemOverlays(mc.fontRenderer, s, 0, 0);
+        net.minecraft.client.renderer.RenderHelper.disableStandardItemLighting();
+        GlStateManager.popMatrix();
+    }
+
     void box(int x, int y, int w, int h, int area, int frame) {
         int l = line();
         fill(x + l, y + l, w - 2 * l, h - 2 * l, area);

@@ -51,6 +51,10 @@ public final class Jobs {
             super("abbauen", "Abbauen");
         }
 
+        boolean wants(String block) {
+            return blocks.value.contains(block);
+        }
+
         /** Without tags, which Baritone does not know. */
         List<String> plain() {
             return blocks.value.stream().filter(b -> !b.startsWith("#")).collect(java.util.stream.Collectors.toList());

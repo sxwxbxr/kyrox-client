@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.BaritoneLink;
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
@@ -7,23 +8,31 @@ import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.Weapons;
 import com.sxwxbxr.kyrox.core.Setting;
 import com.sxwxbxr.kyrox.core.SortPlan;
+import com.sxwxbxr.kyrox.core.ToolChoice;
 import com.sxwxbxr.kyrox.core.TotemPlan;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import net.minecraft.block.Block;
 import net.minecraft.block.BlockCrops;
 import net.minecraft.block.BlockFarmland;
 import net.minecraft.block.BlockNetherWart;
 import net.minecraft.block.BlockSoulSand;
+import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.client.multiplayer.PlayerControllerMP;
+import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.init.Blocks;
 import net.minecraft.init.Enchantments;
 import net.minecraft.inventory.ClickType;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.client.CPacketHeldItemChange;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.BlockPos;
@@ -34,6 +43,7 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
+import net.minecraftforge.oredict.OreDictionary;
 
 public final class Items {
     private Items() {}
@@ -86,16 +96,83 @@ public final class Items {
     }
 
     public static final class AutoTool extends Module {
+        /** A chosen tool with no more uses than this left stays unused, as with Baritone's own choice. */
+        private static final int RESERVE = 10;
+
+        private final Setting.Tool stone = tool("stein", "Stein und andere normale Blöcke"), ore = tool("erze", "Erze"),
+                wood = tool("holz", "Holz"), earth = tool("erde", "Erde, Sand und Kies");
+
         public AutoTool() {
             super(Category.ALLTAG, "autotool", "AutoTool");
         }
 
+        /** Then it also chooses for Baritone, even while switched off. */
+        public boolean assigned() {
+            return List.of(stone, ore, wood, earth).stream().anyMatch(t -> !t.value.isEmpty());
+        }
+
+        public static String describe(ItemStack s) {
+            Map<String, Integer> out = new HashMap<>();
+            EnchantmentHelper.getEnchantments(s).forEach((e, level) -> out.put(String.valueOf(e.getRegistryName()), level));
+            return ToolChoice.of(id(s), out);
+        }
+
+        private String choice(IBlockState state) {
+            Block b = state.getBlock();
+            ItemStack item = new ItemStack(b, 1, b.damageDropped(state));
+            if (!item.isEmpty()) for (int id : OreDictionary.getOreIDs(item)) if (OreDictionary.getOreName(id).startsWith("ore")) return ore.value;
+            // Lit while somebody looks at it, and without an item.
+            if (b == Blocks.LIT_REDSTONE_ORE) return ore.value;
+            String tool = b.getHarvestTool(state);
+            Material m = state.getMaterial();
+            if ("axe".equals(tool) || tool == null && m == Material.WOOD) return wood.value;
+            if ("shovel".equals(tool)) return earth.value;
+            if (b == Blocks.STONE || b == Blocks.COBBLESTONE || b == Blocks.NETHERRACK) return stone.value;
+            // Whatever else is being looked for: ores of mods without a list entry, obsidian.
+            if (Modules.MINE.wants(String.valueOf(b.getRegistryName()))) return ore.value;
+            return "pickaxe".equals(tool) || m == Material.ROCK ? stone.value : "";
+        }
+
+        private static boolean harvests(ItemStack s, IBlockState state) {
+            return state.getMaterial().isToolNotRequired() || s.canHarvestBlock(state);
+        }
+
+        /** @return inventory slot 0 to 35 of the chosen tool, or the automatic choice when it is missing, nearly broken or too weak */
+        private int wanted(EntityPlayerSP p, IBlockState state) {
+            String choice = choice(state);
+            int best = -1, top = 0;
+            if (!choice.isEmpty()) for (int i = 0; i < 36; i++) {
+                ItemStack s = p.inventory.getStackInSlot(i);
+                if (s.isEmpty() || left(s) <= RESERVE || !harvests(s, state)) continue;
+                int fits = ToolChoice.fits(choice, describe(s));
+                if (fits > top) {
+                    top = fits;
+                    best = i;
+                }
+            }
+            return best >= 0 ? best : best(p, state, BaritoneLink.digging() ? RESERVE : 1);
+        }
+
+        /** Called before the first hit at a block. */
+        public void before(EntityPlayerSP p, BlockPos pos) {
+            if (p.isCreative() || Modules.fighting() || !active() && !(assigned() && BaritoneLink.digging())) return;
+            IBlockState state = p.world.getBlockState(pos);
+            int slot = state.getMaterial() == Material.AIR ? p.inventory.currentItem : wanted(p, state);
+            if (slot == p.inventory.currentItem || !Hands.claim(this) || !Hands.select(p, slot)) return;
+            // Vanilla tells the server only with the next hit, and soft blocks are gone by then.
+            p.connection.sendPacket(new CPacketHeldItemChange(p.inventory.currentItem));
+        }
+
         /** @return hotbar slot that breaks this block fastest, the current one on a tie */
         public static int best(EntityPlayerSP p, IBlockState state) {
+            return best(p, state, 1);
+        }
+
+        private static int best(EntityPlayerSP p, IBlockState state, int reserve) {
             int best = p.inventory.currentItem;
-            double top = speed(p.inventory.getStackInSlot(best), state);
+            double top = speed(p, p.inventory.getStackInSlot(best), state, reserve);
             for (int i = 0; i < 9; i++) {
-                double v = speed(p.inventory.getStackInSlot(i), state);
+                double v = speed(p, p.inventory.getStackInSlot(i), state, reserve);
                 if (v > top) {
                     top = v;
                     best = i;
@@ -104,20 +181,17 @@ public final class Items {
             return best;
         }
 
-        private static double speed(ItemStack s, IBlockState state) {
-            if (Weapons.breaking(s)) return 0;
+        private static int left(ItemStack s) {
+            return s.isItemStackDamageable() ? s.getMaxDamage() - s.getItemDamage() : Integer.MAX_VALUE;
+        }
+
+        private static double speed(EntityPlayerSP p, ItemStack s, IBlockState state, int reserve) {
+            if (left(s) <= reserve) return 0;
             double v = s.getDestroySpeed(state);
             int efficiency = Weapons.level(s, Enchantments.EFFICIENCY);
             if (v > 1 && efficiency > 0) v += efficiency * efficiency + 1;
             // Without drops breaking also takes 100 instead of 30 parts.
-            return !state.getMaterial().isToolNotRequired() && !s.canHarvestBlock(state) ? v * 0.3 : v;
-        }
-
-        @Override protected void tick(EntityPlayerSP p) {
-            if (MC.currentScreen != null || p.isCreative() || !MC.gameSettings.keyBindAttack.isKeyDown() || MC.objectMouseOver == null
-                    || MC.objectMouseOver.typeOfHit != RayTraceResult.Type.BLOCK) return;
-            IBlockState state = p.world.getBlockState(MC.objectMouseOver.getBlockPos());
-            if (state.getMaterial() != net.minecraft.block.material.Material.AIR && Hands.claim(this)) p.inventory.currentItem = best(p, state);
+            return !harvests(s, state) ? v * 0.3 : v;
         }
     }
 
