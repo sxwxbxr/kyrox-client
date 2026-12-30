@@ -74,6 +74,16 @@ class SmallLogicTest {
         assertTrue(SortPlan.swaps(slots, Comparator.<Integer>naturalOrder()).isEmpty());
     }
 
+    @Test void placesKeepTheNewestFirst() {
+        var l = new Setting.Places("a", "a", p -> {});
+        l.load("1 2 3 overworld, 4 5 6 overworld");
+        l.add("7 8 9 the_nether");
+        l.add("4 5 6 overworld");
+        assertEquals("4 5 6 overworld,7 8 9 the_nether,1 2 3 overworld", l.save());
+        l.load("");
+        assertTrue(l.value.isEmpty());
+    }
+
     @Test void damagedSettingsKeepTheDefault() {
         var n = new Setting.Num("a", "a", 4, 1, 6, 1);
         n.load("quatsch");

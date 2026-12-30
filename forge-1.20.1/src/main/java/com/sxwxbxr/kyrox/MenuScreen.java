@@ -242,7 +242,7 @@ final class MenuScreen extends Screen {
         ui.fill(0, 0, ui.width, ui.height, Ui.fade(Ui.SCRIM, a));
         zone("scrim", 0, 0, ui.width, ui.height, this::closePanel);
         int w = Math.min(ui.px(640), ui.width - ui.px(64)), pad = ui.px(24), head = ui.px(picking == null ? 146 : 152), row = ui.px(42);
-        int content = picking == null ? (open.settings.size() + 1) * row + pad : ui.height;
+        int content = picking == null ? rows(open) * row + pad : ui.height;
         int h = Math.min(head + content + ui.px(8), ui.height - ui.px(40));
         int x = (ui.width - w) / 2, y = (ui.height - h) / 2 + ui.px(24 * (1 - a));
         zone("panel", x, y, w, h, () -> editing = null);
@@ -290,7 +290,7 @@ final class MenuScreen extends Screen {
     }
 
     private void settings(Ui ui, Area area, int x, int y, int w, int row, int visible) {
-        panelScrollMax = Math.max(0, (open.settings.size() + 1) * row + ui.px(16) - visible);
+        panelScrollMax = Math.max(0, rows(open) * row + ui.px(16) - visible);
         panelScroll = Mth.clamp(panelScroll, 0, panelScrollMax);
         y -= (int) panelScroll;
         Module m = open;
@@ -319,9 +319,33 @@ final class MenuScreen extends Screen {
             } else if (s instanceof Setting.Text t) {
                 ui.text(Type.BODY, s.label, x, y, 0, row, 0, Ui.TEXT);
                 field(ui, new Field(id, () -> t.value, v -> t.value = v), "", x + w - ui.px(260), y + ui.px(4), ui.px(260), ui.px(34));
+            } else if (s instanceof Setting.Places l) {
+                places(ui, id, l, x, y, w, row);
+                y += Math.max(1, l.value.size()) * row;
             } else {
                 throw new IllegalStateException(s.key);
             }
+        }
+    }
+
+    /** The key, one row for every setting, and the entries of a list. */
+    private static int rows(Module m) {
+        int n = 1 + m.settings.size();
+        for (Setting<?> s : m.settings) if (s instanceof Setting.Places) n += Math.max(1, ((Setting.Places) s).value.size());
+        return n;
+    }
+
+    private void places(Ui ui, String id, Setting.Places l, int x, int y, int w, int row) {
+        int bw = ui.px(150);
+        if (l.value.isEmpty()) ui.text(Type.BODY, "Noch keine Kiste gesetzt", x + ui.px(16), y + row, 0, row, 0, Ui.MUTED);
+        else button(ui, id, "LISTE LEEREN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> l.value.clear());
+        for (String place : new java.util.ArrayList<>(l.value)) {
+            y += row;
+            ui.text(Type.BODY, place, x + ui.px(16), y, 0, row, 0, Ui.MUTED);
+            button(ui, id + "." + place, "HINGEHEN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
+                onClose();
+                l.go.accept(place);
+            });
         }
     }
 

@@ -3,6 +3,7 @@ package com.sxwxbxr.kyrox.core;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** One stored value with its German label. */
 public abstract class Setting<T> {
@@ -71,6 +72,30 @@ public abstract class Setting<T> {
         public Ids(String key, String label, boolean blocks, String... values) {
             super(key, label, new ArrayList<>(List.of(values)));
             this.blocks = blocks;
+        }
+
+        @Override List<String> parse(String text) {
+            return new ArrayList<>(text.isBlank() ? List.of() : List.of(text.trim().split("\\s*,\\s*")));
+        }
+
+        @Override String write() {
+            return String.join(",", value);
+        }
+    }
+
+    /** Places the function has noted itself, newest first; only shown. */
+    public static final class Places extends Setting<List<String>> {
+        /** Walks to one of them. */
+        public final Consumer<String> go;
+
+        public Places(String key, String label, Consumer<String> go) {
+            super(key, label, new ArrayList<>());
+            this.go = go;
+        }
+
+        public void add(String place) {
+            value.remove(place);
+            value.add(0, place);
         }
 
         @Override List<String> parse(String text) {

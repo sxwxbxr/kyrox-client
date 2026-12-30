@@ -1034,7 +1034,7 @@ public final class SelfTest {
         for (int i = 0; i < 28; i++) cmd("setblock " + (i % 7 * 3 - 9) + " 4 " + (8 + i / 7 * 3) + " diamond_ore");
         slot("hotbar.5", "chest 8");
         set("abbauen", "bloecke", new java.util.ArrayList<>(java.util.Arrays.asList("minecraft:diamond_ore")));
-        set("afkmining", "kistenorte", "");
+        set("afkmining", "kistenorte", new java.util.ArrayList<String>());
         sleep(20);
         int before = deaths;
         turn("afkmining", true);
@@ -1050,7 +1050,7 @@ public final class SelfTest {
             if (run == 2) until(() -> alive0("zombie") == 0, 30);
             sleep(20);
             check("ores are in own chests, run " + run, opened && inChests(net.minecraft.init.Items.COAL) + get(() -> count0or(net.minecraft.init.Items.COAL)) == all && get(() -> count0or(net.minecraft.init.Items.COAL)) <= 256 && (run == 1 || seen[0]), "opened " + opened + ", fought " + seen[0] + ", stored " + inChests(net.minecraft.init.Items.COAL) + " of " + all
-                    + ", carried " + get(() -> count0or(net.minecraft.init.Items.COAL)) + ", places " + get(() -> ((Setting.Text) m("afkmining").settings.stream().filter(s -> s.key.equals("kistenorte")).findFirst().orElseThrow(IllegalStateException::new)).value));
+                    + ", carried " + get(() -> count0or(net.minecraft.init.Items.COAL)) + ", places " + get(() -> ((Setting.Places) m("afkmining").settings.stream().filter(s -> s.key.equals("kistenorte")).findFirst().orElseThrow(IllegalStateException::new)).value));
         }
         for (int i = 0; i < 7; i++) cmd("setblock " + (i * 3 - 9) + " 4 -8 diamond_ore");
         int diamonds = get(() -> count0(net.minecraft.init.Items.DIAMOND));

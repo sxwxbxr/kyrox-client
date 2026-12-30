@@ -62,6 +62,10 @@ public abstract class Module {
         return add(new Setting.Text(key, label, value));
     }
 
+    protected Setting.Places places(String key, String label, java.util.function.Consumer<String> go) {
+        return add(new Setting.Places(key, label, go));
+    }
+
     protected Setting.Ids ids(String key, String label, boolean blocks, String... values) {
         return add(new Setting.Ids(key, label, blocks, values));
     }

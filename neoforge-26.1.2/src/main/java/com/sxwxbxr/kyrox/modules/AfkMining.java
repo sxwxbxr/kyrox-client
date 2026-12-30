@@ -40,7 +40,7 @@ public final class AfkMining extends Module {
 
     private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 4, 1, 16, 1);
     private final Setting.Bool chests = bool("kisten", "Volles Inventar in mitgebrachte Kisten legen", true);
-    private final Setting.Text places = text("kistenorte", "Kisten mit Erzen (neuste zuletzt)", "");
+    private final Setting.Places places = places("kistenorte", "Kisten mit Erzen", this::go);
 
     private final Depot depot = new Depot(this::remember);
 
@@ -123,12 +123,20 @@ public final class AfkMining extends Module {
 
     private void remember(BlockPos chest) {
         String at = chest.getX() + " " + chest.getY() + " " + chest.getZ() + " " + MC.level.dimension().identifier().getPath();
-        List<String> all = new java.util.ArrayList<>(List.of(places.value.split(", ")));
-        all.removeIf(s -> s.isEmpty() || s.equals(at));
-        all.add(at);
-        places.value = String.join(", ", all);
+        places.add(at);
         Modules.save();
         Modules.message("Erze in der Kiste bei " + at);
+    }
+
+    private void go(String place) {
+        String[] at = place.split(" ");
+        if (!BaritoneLink.loaded()) Modules.message("Baritone ist nicht installiert");
+        else if (running) Modules.message("Zuerst AFK-Mining ausschalten");
+        else if (at.length < 4 || !at[3].equals(MC.level.dimension().identifier().getPath())) Modules.message("Diese Kiste steht in einer anderen Dimension");
+        else {
+            BaritoneLink.go(Integer.parseInt(at[0]), Integer.parseInt(at[1]) + 1, Integer.parseInt(at[2]));
+            Modules.message("Unterwegs zur Kiste bei " + place);
+        }
     }
 
     private void refuse(String why) {
