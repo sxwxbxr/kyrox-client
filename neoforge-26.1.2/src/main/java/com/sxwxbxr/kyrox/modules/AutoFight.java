@@ -67,7 +67,7 @@ public final class AutoFight extends Module {
     private final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
     private final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", false);
     private final Setting.Bool shield = bool("schild", "Schild benutzen", true);
-    private final Setting.Num ahead = num("schildvorlauf", "Schild so viele Sekunden vor einem Treffer heben", 0.5, 0.3, 2, 0.1);
+    private final Setting.Num ahead = num("schildvorlauf", "Schild so viele Sekunden vor einem Treffer heben", 0.3, 0.3, 2, 0.1);
     private final Setting.Num rest = num("pause", "Baritone wartet nach dem Kampf (Sekunden)", 3, 0, 30, 1);
     private final Setting.Bool potions = bool("traenke", "Tränke vor knappen Kämpfen", true);
     private final Setting.Bool bunker = bool("bunker", "Notbunker bauen", true);

@@ -103,6 +103,7 @@ public final class SelfTest {
             part(parts, "items", this::items);
             part(parts, "farm", this::farm);
             part(parts, "curios", this::curios);
+            part(parts, "curioslots", this::curioslots);
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
             part(parts, "axe", this::axe);
@@ -546,6 +547,38 @@ public final class SelfTest {
         }
     }
 
+    /** Do Curios survive leaving and entering the world? Slots come from curios-common.toml, or by command if that is empty. */
+    private void curioslots() throws Exception {
+        reset();
+        cmd("curios clear @p");
+        sleep(10);
+        if (CuriosSlots.size("ring") < 27) for (String s : List.of("ring @p 25", "necklace @p 15", "feet @p 5")) cmd("curios add " + s);
+        sleep(20);
+        note("slots: " + CuriosSlots.all());
+        String ring = "irons_jewelry:ring[irons_jewelry:jewelry_data={pattern:\"irons_jewelry:simple_band\",parts:{\"irons_jewelry:band_simple\":\"irons_jewelry:gold\"}}]";
+        String chain = "irons_jewelry:necklace[irons_jewelry:jewelry_data={pattern:\"irons_jewelry:simple_chain\",parts:{\"irons_jewelry:chain_simple\":\"irons_jewelry:copper\"}}]";
+        for (int i = 0; i < 20; i++) cmd("curios replace ring " + i + " @p with " + ring);
+        for (int i = 0; i < 11; i++) cmd("curios replace necklace " + i + " @p with " + chain);
+        List<String> feet = List.of("steadfast_spikes", "strider_shoes", "flippers");
+        for (int i = 0; i < 3; i++) cmd("curios replace feet " + i + " @p with artifacts:" + feet.get(i));
+        cmd("curios replace belt 0 @p with artifacts:obsidian_skull");
+        cmd("curios replace back 0 @p with sophisticatedbackpacks:gold_backpack");
+        sleep(40);
+        String before = CuriosSlots.all();
+        note("worn: " + before);
+        for (int i = 1; i <= 3; i++) {
+            String id = get(() -> MC().getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).normalize().getFileName().toString());
+            MC().execute(() -> MC().disconnectFromWorld(net.minecraft.network.chat.Component.literal("rejoin test")));
+            Thread.sleep(3000);
+            until(() -> MC().level == null && MC().getSingleplayerServer() == null, 120);
+            MC().execute(() -> MC().createWorldOpenFlows().openWorld(id, () -> {}));
+            until(() -> MC().player != null && MC().level != null && MC().screen == null, 300);
+            sleep(100);
+            String now = CuriosSlots.all();
+            check("curios after rejoin " + i, now.equals(before), now + ", in the inventory " + get(() -> p().getInventory().getNonEquipmentItems().stream().filter(x -> !x.isEmpty()).count()) + " stacks");
+        }
+    }
+
     /** Three zombies against somebody almost dead without armour. */
     private void losing() throws Exception {
         for (boolean blocks : new boolean[] {true, false}) {
@@ -628,7 +661,7 @@ public final class SelfTest {
 
     /** What the lead costs and brings, against one and two. */
     private void lead() throws Exception {
-        for (int foes = 1; foes <= 2; foes++) for (double ahead : new double[] {0.3, 0.4, 0.5}) shield(ahead, foes, 40);
+        for (double ahead : new double[] {0.3, 0.4, 0.5}) shield(ahead, 2, 60);
         set("autofight", "schildvorlauf", 0.5);
     }
 
