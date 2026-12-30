@@ -55,6 +55,7 @@ public final class Kyrox {
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {
             Minecraft mc = Minecraft.getInstance();
             while (MENU.consumeClick()) if (mc.player != null) mc.setScreen(new MenuScreen());
+            if (mc.level != null && mc.player != null) BaritoneLink.warmUp();
             Modules.tick(mc.level == null ? null : mc.player);
         });
     }

@@ -11,6 +11,8 @@ import baritone.api.process.PathingCommand;
 import baritone.api.process.PathingCommandType;
 import com.sxwxbxr.kyrox.core.Resume;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.neoforged.fml.ModList;
@@ -30,6 +32,23 @@ public final class BaritoneLink {
 
     public static boolean loaded() {
         return loaded;
+    }
+
+    private static boolean warm;
+
+    /** Once, in a world: Baritone 1.11.3 joins its own resource load on the render thread, which that load needs to finish. */
+    public static void warmUp() {
+        if (warm || !loaded) return;
+        warm = true;
+        try {
+            var stub = Class.forName("baritone.api.utils.BlockOptionalMeta$ServerLevelStub");
+            var load = stub.getDeclaredField("registryAccess");
+            load.setAccessible(true);
+            // managedBlock keeps running the render thread's tasks while it waits.
+            Minecraft.getInstance().managedBlock(((CompletableFuture<?>) load.get(null))::isDone);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Kyrox.LOG.warn("Could not load Baritone's block data ahead, its first #mine may freeze the game", e);
+        }
     }
 
     public static void setPause(boolean wanted) {
