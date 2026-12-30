@@ -4,6 +4,7 @@ import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Recipes;
 import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.Use;
 import java.util.HashMap;
@@ -92,7 +93,7 @@ final class Depot {
         phase = Phase.OFF;
     }
 
-    private static boolean enemies(EntityPlayerSP p) {
+    static boolean enemies(EntityPlayerSP p) {
         return Targets.near(p, 8, true, false, false).stream().anyMatch(e -> Targets.distance(p, e) < 4 || p.canEntityBeSeen(e));
     }
 
@@ -160,7 +161,7 @@ final class Depot {
     }
 
     /** Nearest free place in sight where a chest opens and does not join another one. */
-    private static BlockPos spot(EntityPlayerSP p) {
+    static BlockPos spot(EntityPlayerSP p) {
         BlockPos best = null;
         BlockPos feet = new BlockPos(p);
         for (BlockPos at : BlockPos.getAllInBox(feet.add(-2, -1, -2), feet.add(2, 1, 2))) {
@@ -217,6 +218,7 @@ final class Depot {
 
     private boolean spare(EntityPlayerSP p, ItemStack s) {
         if (s.isEmpty() || s.getItem() == CHEST || Items.AutoTotem.totem(s)) return false;
+        if (Recipes.count(p, Recipes.id(s)) - s.getCount() < Modules.RESTOCK.needed(s)) return false;
         if (s.getItem() instanceof ItemBlock && Modules.SHELTER.allowed(((ItemBlock) s.getItem()).getBlock())) return Modules.SHELTER.stock(p) - s.getCount() >= BLOCKS_KEPT;
         return count(p, s.getItem()) - s.getCount() >= own.getOrDefault(s.getItem(), 0);
     }

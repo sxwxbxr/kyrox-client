@@ -46,7 +46,8 @@ public final class Shelter extends Module {
     private final Setting.Num rate = num("tempo", "Blöcke pro Tick", 4, 1, 12, 1);
 
     private Phase phase = Phase.OFF;
-    private BlockPos feet, digging;
+    private BlockPos feet;
+    BlockPos digging;
     private double dx, dz;
     private boolean byKey, breached;
     private int age, closed, dug;
@@ -338,7 +339,7 @@ public final class Shelter extends Module {
      * Digs with own packets: the game resets its own digging every tick without a held mouse button, and an unfocused
      * window never has one.
      */
-    private void dig(EntityPlayerSP p, BlockPos pos) {
+    void dig(EntityPlayerSP p, BlockPos pos) {
         IBlockState state = p.world.getBlockState(pos);
         p.inventory.currentItem = Items.AutoTool.best(p, state);
         Control.look(p, new Vec3d(pos).add(0.5, 0.5, 0.5));
