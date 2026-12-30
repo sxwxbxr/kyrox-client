@@ -99,6 +99,7 @@ public final class SelfTest {
             part(parts, "replaywitch", () -> replay(20, "witch"));
             part(parts, "witchdeath", this::witchdeath);
             part(parts, "menu", this::menu);
+            part(parts, "power", this::power);
             part(parts, "notes", this::notes);
             part(parts, "basic", this::basic);
             part(parts, "items", this::items);
@@ -2188,6 +2189,72 @@ public final class SelfTest {
     }
 
     /** With little health in a tunnel in front of a witch: around the corner when there is a safe way, else walls right here. */
+    /** The MekaSuit with so much of its charge, in percent. */
+    private void suit(double percent) {
+        String[] parts = {"head", "helmet", "chest", "bodyarmor", "legs", "pants", "feet", "boots"};
+        for (int i = 0; i < 8; i += 2)
+            cmd("item replace entity @p armor." + parts[i] + " with mekanism:mekasuit_" + parts[i + 1] + "[mekanism:energy={energy_containers:[" + (long) (400000 * percent) + "L]}]");
+    }
+
+    /** Needs Mekanism on both sides. */
+    private void power() throws Exception {
+        if (!net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            check("mekanism is there", false, "");
+            return;
+        }
+        for (String way : List.of("full", "runs out", "charges", "charging stops", "empty all along")) {
+            reset();
+            equip(true);
+            cmd("difficulty hard");
+            cmd("gamerule doMobSpawning false");
+            suit(way.equals("empty all along") ? 2 : 100);
+            sleep(40);
+            turn("autofight", true);
+            sleep(10);
+            int shown = get(() -> Modules.AUTO_FIGHT.charged()), before = deaths;
+            float start = get(() -> p().getHealth());
+            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + ".5 ~ 7.5 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:iron_sword\",count:1},{}],Health:200f,attributes:[{id:\"minecraft:generic.max_health\",base:200}]}");
+            float low = 20;
+            int closed = -1, opened = -1, at = 0;
+            double percent = 100;
+            for (int i = 0; i < 60; i++) {
+                if (i == 8 && !way.equals("full") && !way.startsWith("empty")) suit(percent = 8);
+                if (i > 8 && way.startsWith("charg") && (way.equals("charges") || i < 16)) suit(percent = Math.min(100, percent + 1));
+                sleep(20);
+                low = Math.min(low, get(() -> p() == null ? 0 : p().getHealth()));
+                boolean running = get(() -> Modules.SHELTER.running());
+                if (closed < 0 && get(() -> Modules.SHELTER.closed())) {
+                    closed = i;
+                    cmd("kill @e[type=zombie]");
+                }
+                if (closed >= 0 && opened < 0 && !running) {
+                    opened = i;
+                    at = get(() -> Modules.AUTO_FIGHT.charged());
+                }
+            }
+            String about = "shown " + shown + " %, health " + start + ", lowest " + low + ", closed after " + closed + " s, open after " + opened + " s at " + at + " %, deaths " + (deaths - before);
+            boolean ok = switch (way) {
+                case "full" -> shown == 100 && closed < 0 && low > 18;
+                case "runs out", "charging stops" -> closed >= 8 && closed < 16 && opened > 0;
+                case "charges" -> closed >= 8 && closed < 16 && opened > 0 && at >= 24;
+                default -> shown < 5;
+            };
+            check("armour with power, " + way, ok && deaths == before, about);
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+            cmd("kill @e[type=zombie]");
+        }
+        suit(10);
+        sleep(20);
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:stone")));
+        on(() -> m("afkmining").enabled.value = true);
+        sleep(10);
+        check("no unattended mining below the reserve", !get(() -> m("afkmining").enabled.value) && get(() -> Modules.AUTO_FIGHT.uncharged()), "");
+        for (String slot : List.of("head", "chest", "legs", "feet")) cmd("item replace entity @p armor." + slot + " with air");
+        reset();
+        cmd("difficulty normal");
+    }
+
     private void flee() throws Exception {
         for (String way : List.of("open", "open", "closed", "lava", "drop")) {
             reset();

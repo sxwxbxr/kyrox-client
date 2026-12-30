@@ -138,15 +138,15 @@ public final class AutoFight extends Module {
     }
 
     /** Too little charge in the armour to count on it. */
-    boolean uncharged() {
+    public boolean uncharged() {
         return charge.value && power.below(reserve.value / 100);
     }
 
-    boolean charging() {
+    public boolean charging() {
         return charge.value && power.rising();
     }
 
-    int charged() {
+    public int charged() {
         return power.percent();
     }
 
