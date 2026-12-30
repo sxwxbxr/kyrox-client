@@ -1860,6 +1860,8 @@ public final class SelfTest {
         reset();
         equip(true);
         cmd("gamerule doMobSpawning false");
+        // Out in the open it would go on searching for ever.
+        cmd("fill -8 -61 -8 8 -55 8 bedrock outline");
         set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
         set("afkmining", "kisten", false);
         turn("afkmining", true);

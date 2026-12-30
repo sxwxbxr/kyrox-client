@@ -54,8 +54,10 @@ public final class AfkMining extends Module {
 
     private final Map<Module, Boolean> before = new HashMap<>();
     private boolean hadTotem, running;
-    private int idle, full, restarts, trashWait;
-    private Vec3d place;
+    /** Restarts count together until the player is this far away or this many ticks went well; walking to and fro is no progress. */
+    private static final int AWAY = 24, WELL = 2400;
+    private int idle, full, restarts, trashWait, well;
+    private Vec3d place, trouble;
     private String leaving;
     /** Why the work has ended and since when, while the player waits in the shelter; else null. */
     private String parked;
@@ -200,11 +202,12 @@ public final class AfkMining extends Module {
         busy |= depot.running();
         if (p.getPositionVector().distanceTo(place) > 3) {
             place = p.getPositionVector();
-            idle = restarts = 0;
+            idle = 0;
         } else if (!busy) {
             // Finished or without a path counts faster than standing at a hard block.
             idle += BaritoneLink.working() ? 1 : 10;
         }
+        if (restarts > 0 && (++well > WELL || p.getPositionVector().distanceTo(trouble) > AWAY)) restarts = 0;
         int free = free(p);
         if (free > 0) full = 0;
         // With chests there is more time to find a place for one.
@@ -223,7 +226,8 @@ public final class AfkMining extends Module {
                 if (!busy) park(p, d.reason());
             }
             case RESTART -> {
-                restarts++;
+                if (restarts++ == 0) trouble = p.getPositionVector();
+                well = 0;
                 idle = 0;
                 BaritoneLink.stop();
                 BaritoneLink.mine(Modules.MINE.plain());
