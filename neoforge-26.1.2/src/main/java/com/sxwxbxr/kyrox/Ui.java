@@ -98,6 +98,15 @@ final class Ui {
         border(x, y, w, h, area & 0xFF000000 | mix(area, frame, a) & 0xFFFFFF);
     }
 
+    void item(net.minecraft.world.item.ItemStack s, int x, int y, int size) {
+        g.pose().pushMatrix();
+        g.pose().translate(x, y);
+        g.pose().scale(size / 16f);
+        g.item(s, 0, 0);
+        g.itemDecorations(font, s, 0, 0);
+        g.pose().popMatrix();
+    }
+
     private Component styled(Type type, String text) {
         var id = Identifier.fromNamespaceAndPath("kyrox", type.name().toLowerCase(java.util.Locale.ROOT) + "_" + (int) (u * 10));
         return Component.literal(text).withStyle(Style.EMPTY.withFont(new FontDescription.Resource(id)));

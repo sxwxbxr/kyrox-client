@@ -4,6 +4,8 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.sxwxbxr.kyrox.Ui.Area;
 import com.sxwxbxr.kyrox.Ui.Type;
 import com.sxwxbxr.kyrox.core.Setting;
+import com.sxwxbxr.kyrox.core.ToolChoice;
+import com.sxwxbxr.kyrox.modules.Items;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -19,8 +21,12 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.util.Util;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 /** The whole menu. Every frame draws the widgets and records where they are, input then looks into that list. */
 final class MenuScreen extends Screen {
@@ -39,6 +45,7 @@ final class MenuScreen extends Screen {
     private String search = "", query = "";
     private Module open;
     private Setting.Ids picking;
+    private Setting.Tool choosing;
     private Module waitingForKey;
     private Field editing;
     private String focus;
@@ -247,8 +254,8 @@ final class MenuScreen extends Screen {
         float a = ui.animate("panel", true, 0.22);
         ui.fill(0, 0, ui.width, ui.height, Ui.fade(Ui.SCRIM, a));
         zone("scrim", 0, 0, ui.width, ui.height, this::closePanel);
-        int w = Math.min(ui.px(640), ui.width - ui.px(64)), pad = ui.px(24), head = ui.px(picking == null ? 146 : 152), row = ui.px(42);
-        int content = picking == null ? rows(open) * row + pad : ui.height;
+        int w = Math.min(ui.px(640), ui.width - ui.px(64)), pad = ui.px(24), head = ui.px(picking == null && choosing == null ? 146 : 152), row = ui.px(42);
+        int content = choosing != null ? ui.px(SLOT * 4 + 72) : picking == null ? rows(open) * row + pad : ui.height;
         int h = Math.min(head + content + ui.px(8), ui.height - ui.px(40));
         int x = (ui.width - w) / 2, y = (ui.height - h) / 2 + ui.px(24 * (1 - a));
         zone("panel", x, y, w, h, () -> editing = null);
@@ -258,7 +265,8 @@ final class MenuScreen extends Screen {
         clipTop = y + head;
         clipBottom = y + h - ui.line();
         ui.g.enableScissor(x, clipTop, x + w, clipBottom);
-        if (picking == null) settings(ui, area, x + pad, y + head + ui.px(8), w - 2 * pad, row, clipBottom - clipTop);
+        if (choosing != null) tools(ui, area, x + pad, clipTop, w - 2 * pad, clipBottom - clipTop);
+        else if (picking == null) settings(ui, area, x + pad, y + head + ui.px(8), w - 2 * pad, row, clipBottom - clipTop);
         else picker(ui, area, x + pad, clipTop, w - 2 * pad, clipBottom - clipTop);
         ui.g.disableScissor();
         scrollBar(ui, x + w - ui.px(8), clipTop, clipBottom - clipTop, panelScroll, panelScrollMax);
@@ -271,12 +279,17 @@ final class MenuScreen extends Screen {
         ui.border(x, y, w, h, Ui.BORDER_STRONG);
         ui.fill(x, y + head - ui.line(), w, ui.line(), Ui.BORDER);
         ui.fill(x, y, w, ui.px(2), area.solid);
-        ui.text(Type.LABEL, picking == null ? "EINSTELLUNGEN" : open.name.toUpperCase(Locale.GERMAN), x + pad, y + ui.px(41), Ui.MUTED);
+        ui.text(Type.LABEL, picking == null && choosing == null ? "EINSTELLUNGEN" : open.name.toUpperCase(Locale.GERMAN), x + pad, y + ui.px(41), Ui.MUTED);
         int box = ui.px(34), cx = x + w - pad - box, cy = y + ui.px(20);
         float hover = hover(ui, "panel.close", cx, cy, box, box, this::back);
         ui.border(cx, cy, box, box, Ui.mix(Ui.BORDER, Ui.BORDER_STRONG, hover));
         cross(ui, cx + box / 2, cy + box / 2, Ui.mix(Ui.MUTED, Ui.STRONG, hover));
-        if (picking == null) {
+        if (choosing != null) {
+            ui.text(Type.NAME, ui.shorten(Type.NAME, choosing.label, w - 2 * pad), x + pad, y + ui.px(80), Ui.STRONG);
+            int bw = ui.px(150);
+            ui.text(Type.BODY, "Werkzeug im Inventar anklicken", x + pad, y + ui.px(100), 0, ui.px(34), 0, Ui.MUTED);
+            button(ui, "automatic", "AUTOMATISCH", x + w - pad - bw, y + ui.px(100), bw, ui.px(34), true, () -> choose(""));
+        } else if (picking == null) {
             name(ui, ui.width(Type.BIG, open.name) <= w - 2 * pad ? Type.BIG : Type.NAME, open, x + pad, y + ui.px(92));
             String info = open == Modules.AUTO_FIGHT && open.active() ? Modules.AUTO_FIGHT.status() : info(open);
             ui.text(Type.BODY, ui.shorten(Type.BODY, info, w - 2 * pad), x + pad, y + ui.px(122), Ui.MUTED);
@@ -327,6 +340,14 @@ final class MenuScreen extends Screen {
                     ui.text(Type.BODY, s.label, x, y, 0, row, 0, Ui.TEXT);
                     field(ui, new Field(id, () -> t.value, v -> t.value = v), "", x + w - ui.px(260), y + ui.px(4), ui.px(260), ui.px(34));
                 }
+                case Setting.Tool t -> {
+                    int bw = ui.px(220);
+                    button(ui, id, toolName(t).toUpperCase(Locale.GERMAN), x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
+                        choosing = t;
+                        panelScroll = 0;
+                        focus = null;
+                    });
+                }
                 case Setting.Places l -> {
                     places(ui, id, l, x, y, w, row);
                     y += Math.max(1, l.value.size()) * row;
@@ -355,6 +376,47 @@ final class MenuScreen extends Screen {
                 l.go.accept(place);
             });
         }
+    }
+
+    /** Side of an inventory slot in design points. */
+    private static final int SLOT = 58;
+
+    private static String toolName(Setting.Tool t) {
+        if (t.value.isEmpty()) return "Automatisch";
+        Identifier id = Identifier.tryParse(ToolChoice.item(t.value));
+        String name = id == null || !BuiltInRegistries.ITEM.containsKey(id) ? t.value : BuiltInRegistries.ITEM.getValue(id).getDefaultInstance().getHoverName().getString();
+        return t.value.contains(" ") ? name + " (verzaubert)" : name;
+    }
+
+    private void choose(String tool) {
+        choosing.value = tool;
+        choosing = null;
+        focus = null;
+    }
+
+    /** The own inventory, the hotbar below; only tools can be chosen. */
+    private void tools(Ui ui, Area area, int x, int y, int w, int visible) {
+        int size = ui.px(SLOT), item = ui.px(32), left = x + (w - 9 * size) / 2;
+        panelScrollMax = Math.max(0, ui.px(SLOT * 4 + 64) - visible);
+        panelScroll = Mth.clamp(panelScroll, 0, panelScrollMax);
+        y += ui.px(16) - (int) panelScroll;
+        ItemStack shown = ItemStack.EMPTY;
+        for (int i = 0; i < 36; i++) {
+            int slot = (i + 9) % 36, sx = left + i % 9 * size, sy = y + i / 9 * size + (i >= 27 ? ui.px(8) : 0), box = size - ui.px(4);
+            ItemStack s = minecraft.player.getInventory().getItem(slot);
+            boolean tool = s.isDamageableItem();
+            String id = "tool." + slot, described = tool ? Items.AutoTool.describe(minecraft.player, s) : "";
+            float hover = tool ? hover(ui, id, sx, sy, box, box, () -> choose(described)) : 0;
+            if (tool && on(id, sx, sy, box, box)) shown = s;
+            boolean chosen = tool && described.equals(choosing.value);
+            ui.box(sx, sy, box, box, Ui.mix(Ui.BG, Ui.SUNKEN, tool ? 1 : 0), chosen ? area.solid : tool ? Ui.mix(Ui.BORDER_STRONG, Ui.TEXT, hover) : Ui.BORDER);
+            if (!s.isEmpty()) ui.item(s, sx + (box - item) / 2, sy + (box - item) / 2, item);
+            if (!s.isEmpty() && !tool) ui.fill(sx + ui.line(), sy + ui.line(), box - 2 * ui.line(), box - 2 * ui.line(), Ui.fade(Ui.BG, 0.7f));
+        }
+        if (shown.isEmpty()) return;
+        StringBuilder text = new StringBuilder(shown.getHoverName().getString()).append(", ").append(shown.getMaxDamage() - shown.getDamageValue()).append(" Nutzungen");
+        for (var e : EnchantmentHelper.getEnchantmentsForCrafting(shown).entrySet()) text.append(", ").append(Enchantment.getFullname(e.getKey(), e.getIntValue()).getString());
+        ui.text(Type.BODY, ui.shorten(Type.BODY, text.toString(), w), x, y + 4 * size + ui.px(8), 0, ui.px(32), 0, Ui.TEXT);
     }
 
     private void slider(Ui ui, String id, Setting.Num n, Area area, int x, int y, int w, int h) {
@@ -592,7 +654,10 @@ final class MenuScreen extends Screen {
 
     private void back() {
         if (editing != null) editing = null;
-        else if (picking != null) {
+        else if (choosing != null) {
+            choosing = null;
+            focus = null;
+        } else if (picking != null) {
             picking = null;
             panelScroll = 0;
         } else if (open != null) closePanel();
@@ -602,6 +667,7 @@ final class MenuScreen extends Screen {
     private void closePanel() {
         open = null;
         picking = null;
+        choosing = null;
         editing = null;
         focus = null;
     }
@@ -611,6 +677,10 @@ final class MenuScreen extends Screen {
         category = area;
         if (panel == null) closePanel();
         else openAction(panel).run();
+    }
+
+    void showTools(String key) {
+        for (Setting<?> s : open.settings) if (s.key.equals(key)) choosing = (Setting.Tool) s;
     }
 
     @Override public void removed() {

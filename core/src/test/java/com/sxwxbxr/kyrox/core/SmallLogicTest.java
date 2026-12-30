@@ -75,6 +75,12 @@ class SmallLogicTest {
     }
 
     @Test void placesKeepTheNewestFirst() {
+        String fortune = ToolChoice.of("minecraft:diamond_pickaxe", java.util.Map.of("minecraft:unbreaking", 3, "minecraft:fortune", 2));
+        assertEquals("minecraft:diamond_pickaxe minecraft:fortune=2 minecraft:unbreaking=3", fortune);
+        assertEquals(2, ToolChoice.fits(fortune, fortune));
+        assertEquals(1, ToolChoice.fits(fortune, "minecraft:diamond_pickaxe"));
+        assertEquals(0, ToolChoice.fits(fortune, "minecraft:iron_pickaxe"));
+        assertEquals(0, ToolChoice.fits("", "minecraft:iron_pickaxe"));
         var l = new Setting.Places("a", "a", p -> {});
         l.load("1 2 3 overworld, 4 5 6 overworld");
         l.add("7 8 9 the_nether");

@@ -3,6 +3,7 @@ package com.sxwxbxr.kyrox;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.EntityHitResult;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
@@ -13,6 +14,7 @@ import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 
@@ -37,6 +39,10 @@ public final class Kyrox {
                 e.setSwingHand(false);
                 e.setCanceled(true);
             } else Modules.CRITICALS.before(mc.player, hit.getEntity());
+        });
+        // Before the first hit at every new block, from the player or from Baritone.
+        NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.LeftClickBlock.class, e -> {
+            if (e.getEntity() instanceof LocalPlayer p) Modules.AUTO_TOOL.before(p, e.getPos());
         });
         NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, Control::apply);
         NeoForge.EVENT_BUS.addListener(RenderGuiEvent.Post.class, e -> Hud.draw(e.getGuiGraphics(), e.getPartialTick().getGameTimeDeltaPartialTick(true)));

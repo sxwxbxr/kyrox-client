@@ -23,6 +23,7 @@ public final class BaritoneLink {
     private static boolean pause;
     /** The last job given here, null when it is done. */
     private static Runnable job;
+    private static boolean ownTools;
     private static final Resume RESUME = new Resume();
 
     private BaritoneLink() {}
@@ -93,6 +94,28 @@ public final class BaritoneLink {
         Api.building(allowed);
     }
 
+    /** While a job runs Baritone leaves the choice of the tool to {@link com.sxwxbxr.kyrox.modules.Items.AutoTool}. */
+    static void ownTools(boolean wanted) {
+        wanted &= working();
+        if (wanted == ownTools) return;
+        ownTools = wanted;
+        try {
+            Api.ownTools(wanted);
+        } catch (LinkageError e) {
+            unusable(e);
+        }
+    }
+
+    /** Baritone is hitting a block. */
+    public static boolean digging() {
+        try {
+            return loaded && Api.digging();
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
     public static void normal() {
         Api.normal();
     }
@@ -155,6 +178,18 @@ public final class BaritoneLink {
         static void normal() {
             OLD.forEach((s, v) -> ((Settings.Setting<Object>) s).value = v);
             OLD.clear();
+        }
+
+        private static boolean external;
+
+        static void ownTools(boolean on) {
+            var s = settings().assumeExternalAutoTool;
+            if (on) external = s.value;
+            s.value = on || external;
+        }
+
+        static boolean digging() {
+            return main().getInputOverrideHandler().isInputForcedDown(baritone.api.utils.input.Input.CLICK_LEFT);
         }
 
         static void register() {

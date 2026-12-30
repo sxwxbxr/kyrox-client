@@ -65,6 +65,17 @@ public abstract class Setting<T> {
         }
     }
 
+    /** A carried tool, see {@link ToolChoice}; empty chooses automatically. */
+    public static final class Tool extends Setting<String> {
+        public Tool(String key, String label) {
+            super(key, label, "");
+        }
+
+        @Override String parse(String text) {
+            return text.trim();
+        }
+    }
+
     /** Registry ids chosen in the menu. */
     public static final class Ids extends Setting<List<String>> {
         public final boolean blocks;
