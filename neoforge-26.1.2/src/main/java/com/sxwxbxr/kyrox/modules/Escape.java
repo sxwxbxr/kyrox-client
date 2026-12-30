@@ -24,17 +24,16 @@ final class Escape {
     private static final double FAR = 16, THROW = 10;
     /** Out of sight an archer needs no such distance. Not every arrow hits somebody who runs. */
     private static final double ASIDE = 5, HITS = 0.4;
-    /** 0 straight, 1 across, 2 across with short turns. */
-    static int style = 2;
+    /** Off only to compare. */
+    static boolean across = true;
     /** Ticks per block at a run, ticks a run may take, and the pause before the next one. */
     private static final int PACE = 4, LIMIT = 160, PAUSE = 200;
 
-    private final Random random = new Random();
-    private final Dodge dodge = new Dodge(random);
+    private final Dodge dodge = new Dodge(new Random());
     private List<LivingEntity> from = new ArrayList<>();
     private List<Way.Step> way;
     private BlockPos start;
-    private int at, age, still, turn;
+    private int at, age, still;
     private long now, next;
     private double lastX, lastZ;
 
@@ -72,7 +71,7 @@ final class Escape {
         double expected = (witches() ? hit : hit * HITS) * from.size() * Math.ceil(exposed * PACE / 50.0);
         if (Weapons.health(p) - expected < 2) return false;
         way = found;
-        at = age = still = turn = 0;
+        at = age = still = 0;
         Kyrox.LOG.info("Running {} blocks from {}, {} of them in reach", way.size(), from.get(0).getType(), exposed);
         return true;
     }
@@ -102,7 +101,7 @@ final class Escape {
             to = c;
             break;
         }
-        if (style > 0 && !witches() && zigzag(p, to)) return false;
+        if (across && !witches() && across(p, to)) return false;
         double x = to.getX() + 0.5 - p.getX(), z = to.getZ() + 0.5 - p.getZ();
         Control.look(p, new Vec3(to.getX() + 0.5, p.getEyeY(), to.getZ() + 0.5));
         Control.move(x, z, p.onGround() && (to.getY() > feet.getY() && Math.hypot(x, z) < 1.6 || Control.climbs(p, x, z)), true);
@@ -113,17 +112,17 @@ final class Escape {
         return from.stream().anyMatch(e -> e instanceof Witch);
     }
 
-    /** Across the line of fire on the way to the cover, so that archers have to turn. @return false where there is no room for it */
-    private boolean zigzag(LocalPlayer p, BlockPos to) {
+    /**
+     * Across the line of fire on the way to the cover, so that the archer has to turn. Measured on hard: one skeleton hit 0 times in 12 runs instead of 8,
+     * but from three of them the longer way costs as much as it saves, and short turns gain nothing.
+     * @return false where there is no room for it
+     */
+    private boolean across(LocalPlayer p, BlockPos to) {
         List<Dodge.Shooter> shooters = new ArrayList<>();
         for (LivingEntity e : from) if (e.isAlive() && p.hasLineOfSight(e)) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
         double x = to.getX() + 0.5 - p.getX(), z = to.getZ() + 0.5 - p.getZ(), l = Math.hypot(x, z);
         // The last blocks into the cover are better straight.
-        if (shooters.isEmpty() || l < 1e-3 || way.size() - at < 3) return false;
-        if (style == 2 && --turn <= 0) {
-            dodge.turn();
-            turn = 6 + random.nextInt(9);
-        }
+        if (shooters.size() != 1 || l < 1e-3 || way.size() - at < 3) return false;
         Dodge.Step s = dodge.next(p.getX(), p.getZ(), 0.28, shooters, AutoFight.arrows(p, true), (a, b) -> Control.walkable(p, a, b), (a, b) -> false, x / l, z / l);
         if (s == null) return false;
         Control.look(p, p.getEyePosition().add(s.dx() * 5, 0, s.dz() * 5));

@@ -118,6 +118,8 @@ final class Hunt {
             BlockPos at = feet.add(x, y, z);
             IBlockState s = p.world.getBlockState(at);
             if (Control.dangerous(s)) return -1;
+            // Not to where the breath runs out.
+            if (s.getMaterial().isLiquid() && p.world.getBlockState(at.up()).getMaterial().isLiquid()) return -1;
             if (s.getCollisionBoundingBox(p.world, at) == null) return 0;
             if (!digs || s.getBlock().hasTileEntity(s) || s.getBlock() instanceof BlockFalling) return -1;
             // Nothing that lets water or lava in or comes down.

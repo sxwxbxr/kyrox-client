@@ -2070,11 +2070,11 @@ public final class SelfTest {
         cmd("fill -2 -60 -2 2 -52 10 air");
     }
 
-    /** Arrows that hit on the way to a wall on open ground: straight, across, and across with turns, from one and from three skeletons. */
+    /** Arrows that hit on the way to a wall on open ground, straight and across, from one and from three skeletons. */
     private void arrows() throws Exception {
         cmd("gamerule doMobSpawning false");
-        String[] styles = {"straight", "across", "zigzag"};
-        for (int count : new int[] {1, 3}) for (int style = 0; style < 3; style++) {
+        String[] styles = {"straight", "across"};
+        for (int count : new int[] {1, 3}) for (int style = 0; style < 2; style++) {
             int hits = 0, arrived = 0, runs = 0, rounds = Integer.getInteger("kyrox.selftest.rounds", 16);
             double lost = 0, ticks = 0;
             for (int round = 0; round < rounds; round++) {
@@ -2096,7 +2096,7 @@ public final class SelfTest {
                 });
                 // Switching it on resets the run, so one tick later.
                 sleep(2);
-                on(() -> com.sxwxbxr.kyrox.modules.EscapeProbe.start(p(), s));
+                on(() -> com.sxwxbxr.kyrox.modules.EscapeProbe.start(p(), s == 1));
                 float seen = get(() -> p().getHealth());
                 int t = 0;
                 long began = System.currentTimeMillis();
@@ -2343,7 +2343,8 @@ public final class SelfTest {
         String[][] places = {
             {"shaft", "fill 0 -60 0 0 -49 0 water"},
             {"around a corner", "fill 0 -60 0 5 -59 0 water", "fill 5 -60 0 5 -49 0 water"},
-            {"closed chamber", "fill 0 -60 0 0 -59 0 water"}};
+            {"closed chamber", "fill 0 -60 0 0 -59 0 water"},
+            {"closed chamber beside a witch", "fill 0 -60 0 0 -59 0 water", "fill 3 -60 0 3 -59 0 air", "fill 1 -59 0 2 -59 0 glass", "summon witch 3.5 -60 0.5 {PersistenceRequired:1b}"}};
         for (String[] place : places) {
             reset();
             equip(true);
@@ -2368,7 +2369,7 @@ public final class SelfTest {
                 low[1] = Math.min(low[1], p().getAirSupply());
                 return p().getAirSupply() >= 280;
             }, 40) && get(() -> p() != null);
-            check("comes up for air, " + place[0], dived && up && low[0] == 20 && deaths == before, String.format("dived %s, lowest air %.0f, lowest health %.1f, at %s", dived, low[1], low[0], get(() -> p() == null ? "left: " + MC().screen : p().blockPosition().toShortString())));
+            check("comes up for air, " + place[0], dived && up && low[0] >= (place[0].endsWith("witch") ? 10 : 20) && deaths == before, String.format("dived %s, lowest air %.0f, lowest health %.1f, at %s", dived, low[1], low[0], get(() -> p() == null ? "left: " + MC().screen : p().blockPosition().toShortString())));
             if (get(() -> p() == null)) return;
             turn("afkmining", false);
         }

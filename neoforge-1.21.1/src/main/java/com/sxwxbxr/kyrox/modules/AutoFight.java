@@ -224,6 +224,13 @@ public final class AutoFight extends Module {
             escape.stop();
             return;
         }
+        // Air first: with both at it the pickaxe goes out of the hand again and again.
+        if (Modules.AFK_MINING.surfacing()) {
+            hunt.reset();
+            escape.stop();
+            Hands.release(this, p);
+            return;
+        }
         // Once it runs it runs, or it would turn around at every corner.
         if (escape.running()) {
             defending = true;

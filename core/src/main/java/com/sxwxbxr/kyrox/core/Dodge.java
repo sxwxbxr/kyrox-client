@@ -37,11 +37,6 @@ public final class Dodge {
         return next(x, z, speed, shooters, arrows, walkable, covered, 0, 0);
     }
 
-    /** The other side of the line of fire from now on. */
-    public void turn() {
-        side = -side;
-    }
-
     /** @param gx,gz direction it should get on in, of length one, or zero */
     public Step next(double x, double z, double speed, List<Shooter> shooters, List<Arrow> arrows,
                      BiPredicate<Double, Double> walkable, BiPredicate<Double, Double> covered, double gx, double gz) {

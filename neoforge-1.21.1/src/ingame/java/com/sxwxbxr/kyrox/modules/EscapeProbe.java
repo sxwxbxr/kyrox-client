@@ -8,8 +8,8 @@ import net.minecraft.client.player.LocalPlayer;
 public final class EscapeProbe {
     private EscapeProbe() {}
 
-    public static void start(LocalPlayer p, int style) {
-        Escape.style = style;
+    public static void start(LocalPlayer p, boolean across) {
+        Escape.across = across;
         Modules.AUTO_FIGHT.escape.reset();
         Modules.AUTO_FIGHT.escape.begin(p, Targets.near(p, 32, false, false, false), 4);
     }
