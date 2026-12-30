@@ -56,6 +56,13 @@ class FightTest {
         assertEquals(0, Fight.bestWeapon(List.of(pickaxe.held(1), HAND), zombie(1, 2), false, 1));
     }
 
+    @Test void hidesFromAShooterOutOfReach() {
+        Enemy witch = new Enemy(1, 26, Defence.NONE, 6, 40, 6, true, false, false, true);
+        assertEquals(Action.NONE, Fight.decide(self(20, false, false, true), List.of(witch), List.of(SWORD), Decision.NOTHING).action());
+        assertEquals(Action.BUNKER, Fight.decide(self(17, false, false, true), List.of(witch), List.of(SWORD), Decision.NOTHING).action());
+        assertNotEquals(Action.BUNKER, Fight.decide(self(17, false, false, false), List.of(witch), List.of(SWORD), Decision.NOTHING).action());
+    }
+
     @Test void fightsOneZombieFleesFromTwelve() {
         var one = Fight.decide(self(20, false, false, false), List.of(zombie(1, 2)), List.of(HAND, SWORD), Decision.NOTHING);
         assertEquals(Action.FIGHT, one.action());

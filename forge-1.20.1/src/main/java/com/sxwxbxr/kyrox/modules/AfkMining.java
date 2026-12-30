@@ -1,6 +1,7 @@
 package com.sxwxbxr.kyrox.modules;
 
 import com.sxwxbxr.kyrox.BaritoneLink;
+import net.minecraft.world.inventory.ClickType;
 import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.CuriosLink;
 import com.sxwxbxr.kyrox.Hands;
@@ -207,6 +208,7 @@ public final class AfkMining extends Module {
         boolean busy = rising || Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Modules.RESTOCK.running() || Hands.using();
         depot.tick(p, chests.value && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
         busy |= depot.running();
+        if (!busy) arm(p);
         if (p.position().distanceTo(place) > 3) {
             place = p.position();
             idle = 0;
@@ -248,6 +250,25 @@ public final class AfkMining extends Module {
             }
             case GO_ON -> trashWait = 0;
         }
+    }
+
+    /** Baritone takes the best pickaxe from the backpack into the first slot, and the sword there goes the other way. */
+    private static void arm(LocalPlayer p) {
+        int from = -1, to = -1;
+        double top = 0;
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            // The first and the last slot are the ones Baritone swaps with.
+            if (i > 0 && i < 8 && !s.isDamageableItem()) to = i;
+            if (s.isEmpty() || s.isDamageableItem() && s.getDamageValue() >= s.getMaxDamage() - 10) continue;
+            var w = Weapons.melee(p, s);
+            double worth = w.damage() / Math.max(10, w.cooldown());
+            // Only a clearly better one is worth the change.
+            if (worth <= top * (i < 9 ? 1 : 1.25)) continue;
+            top = worth;
+            from = i;
+        }
+        if (from >= 9 && to >= 0 && Hands.inventoryFree(p)) Hands.click(p, from, to, ClickType.SWAP);
     }
 
     private void again(LocalPlayer p) {

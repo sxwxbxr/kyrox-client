@@ -135,6 +135,8 @@ public final class SelfTest {
             part(parts, "siege", this::siege);
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
+            part(parts, "arm", this::arm);
+            part(parts, "ledge", this::ledge);
             part(parts, "fetch", this::fetch);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
             part(parts, "afkshort", () -> afk(1, 2, 0));
@@ -1998,6 +2000,63 @@ public final class SelfTest {
         check("fetch, " + name, good, String.format("%.0f s, searched %s, parked %s, diamonds %d, deaths %d", (System.currentTimeMillis() - start) / 1000.0, looked[0], here ? get(SelfTest::parked) : leftBecause(), then - diamonds, deaths - before));
         if (!here) rejoin();
         turn("afkmining", false);
+    }
+
+    /** Baritone swaps the pickaxe from the backpack with the sword in the first slot. */
+    private void arm() throws Exception {
+        reset();
+        cmd("clear @p");
+        cmd("gamerule doMobSpawning false");
+        cmd("item replace entity @p hotbar.0 with iron_sword");
+        cmd("item replace entity @p inventory.0 with iron_pickaxe");
+        cmd("item replace entity @p inventory.1 with cooked_beef 32");
+        cmd("item replace entity @p inventory.2 with cobblestone 64");
+        cmd("fill 3 -62 -6 9 -58 6 stone");
+        cmd("setblock 6 -60 0 iron_ore");
+        sleep(10);
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:iron_ore")));
+        set("afkmining", "kisten", false);
+        turn("afkmining", true);
+        boolean pick = until(() -> p() != null && p().getInventory().getItem(0).is(net.minecraft.world.item.Items.IRON_PICKAXE), 20);
+        sleep(40);
+        String bar = get(() -> {
+            StringBuilder b = new StringBuilder();
+            for (int i = 0; i < 9; i++) b.append(p().getInventory().getItem(i)).append(' ');
+            return b.toString();
+        });
+        check("the sword stays in the hotbar", pick && bar.contains("iron_sword") && bar.contains("iron_pickaxe"), "Baritone swapped " + pick + ": " + bar);
+        turn("afkmining", false);
+        cmd("fill 3 -60 -6 9 -58 6 air");
+    }
+
+    /** A witch where no way leads, in a dead end without room to dodge. */
+    private void ledge() throws Exception {
+        for (int round = 1; round <= 3; round++) {
+            reset();
+            equip(true);
+            cmd("difficulty hard");
+            cmd("gamerule doMobSpawning false");
+            cmd("fill -2 -60 -2 2 -52 10 stone");
+            cmd("fill 0 -60 0 0 -53 7 air");
+            cmd("fill 0 -60 4 0 -57 7 stone");
+            cmd("tp @p 0.5 -60 0.5");
+            sleep(10);
+            turn("autofight", true);
+            int before = deaths;
+            cmd("summon witch 0.5 -56 5.5");
+            float[] low = {20};
+            boolean closed = false;
+            for (int i = 0; i < 100; i++) {
+                sleep(4);
+                low[0] = Math.min(low[0], get(() -> p() == null ? 0 : p().getHealth()));
+                closed |= get(() -> Modules.SHELTER.closed());
+            }
+            check("hides from the witch on the ledge " + round, closed && low[0] > 6 && deaths == before, "closed " + closed + ", lowest health " + low[0]);
+            turn("autofight", false);
+            cmd("kill @e[type=witch]");
+        }
+        cmd("difficulty normal");
+        cmd("fill -2 -60 -2 2 -52 10 air");
     }
 
     /** Under water during unattended mining: a deep shaft, a way around a corner and a chamber without a way out. */

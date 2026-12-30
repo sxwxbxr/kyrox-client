@@ -108,7 +108,7 @@ public final class Items {
         @Override protected void tick(LocalPlayer p) {
             int food = p.getFoodData().getFoodLevel();
             // Hurt players only regenerate at 18 and above.
-            if (food <= below.value || food < 18 && p.getHealth() < p.getMaxHealth() * 0.7) Use.start(this, p, Use.food(p));
+            if (food <= below.value || food < 18 && p.getHealth() < p.getMaxHealth() * 0.9) Use.start(this, p, Use.food(p));
         }
 
         @Override protected void onDisable(LocalPlayer p) {

@@ -80,6 +80,9 @@ public final class Fight {
     /** Hits a group still lands when it is met one by one, because every blow pushes the first one back. */
     private static final double SINGLED = 0.6;
 
+    /** Below this share of the health a shooter out of reach has done enough. */
+    private static final double HURT = 0.9;
+
     private Fight() {}
 
     /** Ticks until this weapon kills the enemy. */
@@ -210,6 +213,9 @@ public final class Fight {
             return new Decision(Action.FIGHT, e.id, bestWeapon(weapons, e, false, enemies.size()), o,
                     o.style == Style.BAD && self.held ? "Komme nicht weg, schlage zurück" : o.style == Style.BOLD ? "Genug Reserve" : "Knapp, zuschlagen und zurück");
         }
+        // A witch on a ledge would go on throwing for ever.
+        if (canBunker && self.health < self.maxHealth * HURT && order.stream().anyMatch(Enemy::ranged))
+            return new Decision(Action.BUNKER, -1, -1, o, "Schütze nicht erreichbar, einmauern");
         return new Decision(Action.NONE, -1, -1, o, "Nicht erreichbar");
     }
 }
