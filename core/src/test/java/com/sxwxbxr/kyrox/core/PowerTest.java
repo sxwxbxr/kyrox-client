@@ -38,7 +38,7 @@ class PowerTest {
         double left = run(p, 30, 100, 4, 0, 60);
         assertEquals(4 / 20.0, p.rate(), 0.02);
         assertEquals(left - 25 + 12, p.extra(RESERVE, 60), 0.5);
-        run(p, left, 100, 0, 0, 21);
+        run(p, left, 100, 0, 0, 41);
         assertEquals(0, p.rate(), 1e-9);
         assertEquals(left - 25, p.extra(RESERVE, 60), 1e-9);
     }

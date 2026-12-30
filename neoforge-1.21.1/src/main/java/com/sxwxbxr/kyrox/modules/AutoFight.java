@@ -81,7 +81,7 @@ public final class AutoFight extends Module {
     private final Setting.Num reserve = num("reserve", "Reserve der Rüstung in Prozent", 25, 0, 90, 5);
     private final Setting.Num empty = num("deckung", "In Deckung unter so viel Prozent Ladung", 10, 0, 50, 5);
 
-    private final Power power = new Power();
+    private Power power = new Power();
     /** Hits the armour swallows before the reserve is reached, in health points. */
     private double extra;
     private final Parry parry = new Parry();
@@ -187,6 +187,7 @@ public final class AutoFight extends Module {
         estimate = new Courage();
         held = new Held();
         steady = new Steady();
+        power = new Power();
         fleeing = null;
         waysUntil = attackedUntil = 0;
         struck = -1000;

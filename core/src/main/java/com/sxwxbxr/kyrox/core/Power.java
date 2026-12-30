@@ -2,7 +2,7 @@ package com.sxwxbxr.kyrox.core;
 
 /** Armour that swallows damage from a charge or a shield, which recharges meanwhile. Everything in health points. */
 public final class Power {
-    private static final int WINDOW = 60, PAUSE = 20, FIGHT = 600;
+    private static final int WINDOW = 60, PAUSE = 40, FIGHT = 600;
     /** Changes per tick without the hits. */
     private final double[] steps = new double[WINDOW];
     private double left, full;
