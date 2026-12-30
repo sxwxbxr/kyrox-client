@@ -85,6 +85,7 @@ public final class AutoFight extends Module {
     private long threat = -1000;
     private final Guard guard = new Guard();
     private final Hunt hunt = new Hunt();
+    private final Escape escape = new Escape();
     private Held held = new Held();
     private Steady steady = new Steady();
     /** Up to here from the middle of the view a shield still covers a hit, with something to spare. */
@@ -156,6 +157,7 @@ public final class AutoFight extends Module {
         lastHealth = Weapons.health(p);
         guard.reset();
         hunt.reset();
+        escape.reset();
         parry.reset();
         threat = -1000;
         estimate = new Courage();
@@ -174,6 +176,7 @@ public final class AutoFight extends Module {
 
     @Override protected void onDisable(EntityPlayerSP p) {
         hunt.reset();
+        escape.reset();
         defending = false;
         shown = null;
         last = Decision.NOTHING;
@@ -189,6 +192,7 @@ public final class AutoFight extends Module {
     @Override protected void tick(EntityPlayerSP p) {
         now++;
         hunt.tick(now);
+        escape.tick(now);
         worstHit = 0;
         learn(p);
         held.tick(runs, p.posX, p.posZ, lost);
@@ -214,6 +218,18 @@ public final class AutoFight extends Module {
             defending = false;
             shown = null;
             fled = 0;
+            escape.stop();
+            return;
+        }
+        // Once it runs it runs, or it would turn around at every corner.
+        if (escape.running()) {
+            defending = true;
+            threat = now;
+            Hands.release(this, p);
+            if (escape.step(p, HARMING) && Modules.SHELTER.canBuild(p) && !Control.playerSteers()) {
+                Vec3d from = threat(p, byId.values());
+                Modules.SHELTER.start(p, from.x, from.z, false);
+            }
             return;
         }
         List<Dodge.Arrow> arrows = arrows(p, true);
@@ -240,6 +256,17 @@ public final class AutoFight extends Module {
         hide(p, d);
     }
 
+    /** Away from those who throw and shoot first, walls right here only when that is not possible. */
+    private void shelter(EntityPlayerSP p, java.util.Collection<EntityLivingBase> enemies) {
+        List<EntityLivingBase> shooters = new ArrayList<>();
+        for (EntityLivingBase e : enemies) if (e instanceof EntityWitch || aims(p, e)) shooters.add(e);
+        // Somebody who strikes would come along.
+        boolean chased = enemies.stream().anyMatch(e -> !shooters.contains(e) && Targets.distance(p, e) < 6);
+        if (!chased && escape.begin(p, shooters, HARMING)) return;
+        Vec3d from = threat(p, enemies);
+        Modules.SHELTER.start(p, from.x, from.z, false);
+    }
+
     /** Hurt by somebody it neither sees nor reaches, or has given up on: behind walls it is over. */
     private void hide(EntityPlayerSP p, Decision d) {
         // The source of a hit is not known here.
@@ -250,8 +277,7 @@ public final class AutoFight extends Module {
         // Unattended, an attacker that cannot be found is reason enough.
         if (near.isEmpty() && !Modules.AFK_MINING.active()) return;
         Kyrox.LOG.info("Hiding from {} out of reach", near.isEmpty() ? "somebody" : near.get(0).getName());
-        Vec3d from = threat(p, near);
-        Modules.SHELTER.start(p, from.x, from.z, false);
+        shelter(p, near);
     }
 
     /** What poison takes in the next five seconds; it never kills. */
@@ -407,10 +433,7 @@ public final class AutoFight extends Module {
             return;
         }
         switch (d.action()) {
-            case BUNKER -> {
-                Vec3d threat = threat(p, byId.values());
-                Modules.SHELTER.start(p, threat.x, threat.z, false);
-            }
+            case BUNKER -> shelter(p, byId.values());
             case FIGHT -> fight(p, target, hotbar.slots().get(d.weapon()), byId, arrows, aggression, d.outlook().style() == Style.BOLD ? null : away, hands, blows);
             case SHOOT -> {
                 evade(p, shooters, arrows, null, false);

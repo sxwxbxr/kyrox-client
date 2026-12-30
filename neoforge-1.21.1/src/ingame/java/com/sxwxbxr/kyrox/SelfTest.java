@@ -139,6 +139,7 @@ public final class SelfTest {
             part(parts, "ledge", this::ledge);
             part(parts, "snipe", this::snipe);
             part(parts, "witch", this::witch);
+            part(parts, "flee", this::flee);
             part(parts, "back", this::back);
             part(parts, "fetch", this::fetch);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
@@ -2067,6 +2068,51 @@ public final class SelfTest {
         cmd("fill -2 -60 -2 2 -52 10 air");
     }
 
+    /** With little health in a tunnel in front of a witch: around the corner when there is a safe way, else walls right here. */
+    private void flee() throws Exception {
+        for (String way : List.of("open", "open", "closed", "lava", "drop")) {
+            reset();
+            equip(true);
+            cmd("difficulty hard");
+            cmd("gamerule doMobSpawning false");
+            cmd("item replace entity @p hotbar.4 with air");
+            cmd("fill -20 -61 -20 22 -56 20 stone");
+            cmd("fill 0 -60 -8 0 -59 8 air");
+            cmd("fill 0 -60 8 20 -59 8 air");
+            if (way.equals("closed")) cmd("fill 0 -60 3 0 -59 3 stone");
+            if (way.equals("lava")) cmd("fill 0 -61 4 0 -61 5 lava");
+            if (way.equals("drop")) cmd("fill 0 -64 4 0 -61 5 air");
+            cmd("tp @p 0.5 -60 0.5");
+            sleep(20);
+            cmd("damage @p 11 minecraft:generic_kill");
+            sleep(3);
+            int before = deaths;
+            float start = get(() -> p().getHealth());
+            cmd("summon witch 0.5 -60 -5.5 {PersistenceRequired:1b}");
+            turn("autofight", true);
+            float low = 20;
+            double far = 0;
+            boolean closed = false;
+            for (int i = 0; i < 75; i++) {
+                sleep(4);
+                float now = get(() -> p() == null ? 0 : p().getHealth());
+                low = Math.min(low, now);
+                if (!closed && get(() -> Modules.SHELTER.closed())) {
+                    closed = true;
+                    far = get(() -> p().position().distanceTo(new Vec3(0.5, -60, 0.5)));
+                }
+            }
+            boolean ran = far > 8;
+            check("flees from the witch, way " + way, deaths == before && closed && ran == way.equals("open"), "health " + start + ", lowest " + low + ", closed " + closed + " " + far + " blocks away, deaths " + (deaths - before));
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+            cmd("kill @e[type=witch]");
+        }
+        reset();
+        cmd("fill -20 -64 -20 22 -61 20 grass_block");
+        cmd("difficulty normal");
+    }
+
     /** Twelve witches one after the other on open ground, on hard and with iron armour. */
     private void witch() throws Exception {
         cmd("gamerule doMobSpawning false");
@@ -2178,6 +2224,8 @@ public final class SelfTest {
                     if (!left) low = Math.min(low, now[0]);
                     closed |= now[1] == 1;
                     if (!left && dead < 0 && t > 5 && alive(scene == 3 ? "skeleton" : "witch") == 0) dead = (System.currentTimeMillis() - start) / 1000.0;
+                    // Five more seconds for what still flies or poisons.
+                    if (dead >= 0 && System.currentTimeMillis() - start > dead * 1000 + 5000) break;
                 }
                 if (dead >= 0) killed[i]++;
                 boolean died = deaths > before;

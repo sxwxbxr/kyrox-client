@@ -44,4 +44,25 @@ class WayTest {
         assertEquals(1, s.y());
         assertArrayEquals(new int[] {0, 2, 0}, s.dig().get(0));
     }
+
+    @Test void theWayOutEndsBehindTheCorner() {
+        // Along x to 10, there around the corner along z.
+        Way.Cells tunnel = new Way.Cells() {
+            @Override public int ticks(int x, int y, int z) {
+                return (y == 0 || y == 1) && (z == 0 && x >= -1 && x <= 10 || x == 10 && z >= 0 && z <= 5) ? 0 : -1;
+            }
+
+            @Override public boolean floor(int x, int y, int z) {
+                return ticks(x, y, z) != 0;
+            }
+
+            @Override public boolean goal(int x, int y, int z) {
+                return z >= 2;
+            }
+        };
+        var way = Way.away(tunnel);
+        assertEquals(12, way.size());
+        assertEquals(1, way.get(0).x());
+        assertEquals(2, way.get(11).z());
+    }
 }

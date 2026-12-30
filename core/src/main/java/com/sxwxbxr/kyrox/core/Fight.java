@@ -198,6 +198,8 @@ public final class Fight {
             boolean engaged = previous.action == Action.FIGHT && previous.target == witch.id;
             if (self.health > self.lowHealth() + (engaged ? 0 : witch.hit / 2))
                 return new Decision(Action.FIGHT, witch.id, bestWeapon(weapons, witch, false, 1), o, "Hexe zuerst");
+            // Too little for the way to her, and running from her step by step only brings more potions.
+            if (canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Leben zu tief für die Hexe");
         }
         if (o.style == Style.BAD) {
             String why = self.health <= self.returnHealth() ? "Leben niedrig" : "Kampf zu teuer";
