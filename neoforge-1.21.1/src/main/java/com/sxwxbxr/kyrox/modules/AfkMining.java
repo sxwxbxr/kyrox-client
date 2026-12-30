@@ -41,6 +41,8 @@ public final class AfkMining extends Module {
     private static final int TOOL_RESERVE = 10;
     /** Counts down from 100 after tidying up; from here on its result is known. */
     private static final int TRASHED = 90;
+    /** Ticks with too little charge and nothing coming in before the work ends. */
+    private static final int DRAINED = 600;
 
     private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 4, 1, 16, 1);
     private final Setting.Bool leave = bool("verlassen", "Welt bei Gefahr verlassen (aus: Figur kann sterben)", true);
@@ -53,7 +55,7 @@ public final class AfkMining extends Module {
     private boolean hadTotem, running;
     /** Restarts count together until the player is this far away or this many ticks went well; walking to and fro is no progress. */
     private static final int AWAY = 24, WELL = 2400;
-    private int idle, full, restarts, trashWait, well;
+    private int idle, full, restarts, trashWait, well, drained;
     private Vec3 place, trouble;
     private String leaving;
     /** Left the world, and is in it again. */
@@ -113,6 +115,8 @@ public final class AfkMining extends Module {
         for (int i = 0; i < 9; i++) weapon |= Weapons.melee(p, p.getInventory().getItem(i)).damage() >= 4;
         hadTotem = totem(p);
         var missing = Afk.missing(new Afk.Kit(!blocks().isEmpty(), tools(p), weapon, Use.meals(p), Modules.SHELTER.stock(p), free(p), hadTotem));
+        Modules.AUTO_FIGHT.readPower(p);
+        if (Modules.AUTO_FIGHT.uncharged()) missing.add("Ladung der Rüstung (" + Modules.AUTO_FIGHT.charged() + " %)");
         if (!missing.isEmpty()) {
             refuse("Es fehlt: " + String.join(", ", missing));
             return;
@@ -126,7 +130,7 @@ public final class AfkMining extends Module {
         running = true;
         mined = blocks();
         self = p;
-        idle = full = restarts = trashWait = 0;
+        idle = full = restarts = trashWait = drained = 0;
         depot.begin(p);
         place = p.position();
         BaritoneLink.careful(TOOL_RESERVE, BuiltInRegistries.ITEM.stream().filter(i -> i instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())).toList());
@@ -234,6 +238,12 @@ public final class AfkMining extends Module {
         if (free > 0) full = 0;
         // With chests there is more time to find a place for one.
         else if (!depot.running() && (!chests.value || Depot.chests(p) + Stores.backpacks(p) == 0 || p.tickCount % 6 == 0)) full++;
+        // A shield begins to charge only a while after the last hit.
+        drained = Modules.AUTO_FIGHT.uncharged() && !Modules.AUTO_FIGHT.charging() ? drained + 1 : 0;
+        if (drained > DRAINED && !busy) {
+            park(p, "Die Rüstung hat kaum noch Strom");
+            return;
+        }
         var d = Afk.decide(state(p, tools(p) || Modules.RESTOCK.running(), free, full, idle, restarts), leave.value);
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();

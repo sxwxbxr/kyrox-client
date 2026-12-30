@@ -360,7 +360,7 @@ public final class AutoFight extends Module {
             byId.put(e.getId(), e);
 
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
-            double hit = memory.get(type);
+            double hit = memory.get(type, mine);
             // Mods and Apotheosis bosses change damage without telling the client: known is only what has really hit or is plain vanilla.
             boolean known = hit >= 0 || type.startsWith("minecraft:") && !e.hasGlowingTag();
             if (hit < 0) hit = e instanceof Witch ? HARMING : Damage.taken(e instanceof net.minecraft.world.entity.player.Player ? raw(e, aims) : Damage.scaled(raw(e, aims), p.level().getDifficulty().getId()), mine);
@@ -409,7 +409,7 @@ public final class AutoFight extends Module {
         lost = Math.max(0, lastHealth - health);
         var source = p.getLastDamageSource();
         if (health < lastHealth && p.hurtTime > 0 && source != null && source.getEntity() instanceof LivingEntity by && by != p) {
-            memory.learn(BuiltInRegistries.ENTITY_TYPE.getKey(by.getType()).toString(), lastHealth - health);
+            memory.learn(BuiltInRegistries.ENTITY_TYPE.getKey(by.getType()).toString(), lastHealth - health, Weapons.defence(p), source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR));
             dirty = true;
             attacker = by.getId();
             attackedUntil = now + 100;

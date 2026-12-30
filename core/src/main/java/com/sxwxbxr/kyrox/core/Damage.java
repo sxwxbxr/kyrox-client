@@ -16,6 +16,18 @@ public final class Damage {
         return damage * (1 - clamp(d.protection, 0, 20) / 25);
     }
 
+    /** What was dealt when so much got through this armour, the other way round than {@link #taken}. */
+    public static double raw(double taken, Defence d) {
+        double low = 0, high = 1000;
+        // Nothing gets through or more than anything deals: then the loss itself is all that is known.
+        if (taken(high, d) <= taken) return taken;
+        for (int i = 0; i < 50; i++) {
+            double mid = (low + high) / 2;
+            if (taken(mid, d) < taken) low = mid; else high = mid;
+        }
+        return high;
+    }
+
     /** Damage of mobs against players. @param difficulty 0 peaceful, 1 easy, 2 normal, 3 hard */
     public static double scaled(double raw, int difficulty) {
         return switch (difficulty) {

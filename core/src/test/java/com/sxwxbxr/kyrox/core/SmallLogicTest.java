@@ -107,11 +107,18 @@ class SmallLogicTest {
 
     @Test void memoryRisesAtOnceAndFallsSlowly() {
         DamageMemory m = new DamageMemory();
-        assertEquals(-1, m.get("x"));
-        m.learn("x", 4);
-        m.learn("x", 10);
-        assertEquals(10, m.get("x"));
-        m.learn("x", 0);
-        assertEquals(9, m.get("x"), 1e-9);
+        Damage.Defence none = Damage.Defence.NONE, iron = new Damage.Defence(15, 0, 0, 0);
+        assertEquals(-1, m.get("x", none));
+        m.learn("x", 4, none, false);
+        m.learn("x", 10, none, false);
+        assertEquals(10, m.get("x", none), 1e-6);
+        m.learn("x", 0, none, false);
+        assertEquals(9, m.get("x", none), 1e-6);
+        // Learned in good armour, taken off afterwards.
+        m.learn("y", Damage.taken(12, iron), iron, false);
+        assertEquals(12, m.get("y", none), 1e-6);
+        m.learn("z", 6, iron, true);
+        assertEquals(6, m.get("z", iron), 1e-9);
+        assertEquals(3, Damage.raw(3, new Damage.Defence(0, 0, 0, 5)), 1e-9);
     }
 }

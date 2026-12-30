@@ -5,9 +5,19 @@
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
 = 0.2.0-prerelease5 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
+> AutoFight rechnet Strom und Schild der Rüstung mit: MekaSuit und Draconic Evolution (nur 1.21.1).
 > Die Einstellungen sind übersichtlicher: Selten gebrauchte Regler liegen jetzt unter «Erweitert».
++ AutoFight: Ladung und Schildpunkte über der Reserve zählen als zusätzliches Leben. Aufladung und laufender Verbrauch zählen mit (nur 1.21.1).
++ AutoFight: Geht die Ladung im Kampf aus, sucht die Figur Deckung, bevor der Schutz ausfällt. Lädt sie dort wieder auf, wartet sie bis zur Reserve (nur 1.21.1).
++ AFK-Mining: Startet nicht unter der Reserve. Lädt nichts mehr nach, mauert sich die Figur ein und stoppt (nur 1.21.1).
+~ AutoFight: Gelernter Schaden wird unabhängig von deiner Rüstung gemerkt und stimmt darum auch nach einem Wechsel. Frühere Werte lernt es neu.
 ~ Menü: Bei AutoFight, AFK-Mining, Werkzeug-Nachschub, ESP und Xray sind selten gebrauchte Regler unter «Erweitert» zugeklappt.
-@ Deine gespeicherten Werte bleiben erhalten, auch bei den Reglern unter «Erweitert».
+! Andere Rüstungen mit Strom sind nicht angebunden.
+# AutoFight | Strom und Schild der Rüstung mitrechnen (nur 1.21.1) | – | an | AutoFight.ladung=true
+# AutoFight | Reserve der Rüstung (nur 1.21.1) | – | 25 % | AutoFight.reserve=25
+# AutoFight | In Deckung unter so viel Ladung (nur 1.21.1) | – | 10 % | AutoFight.deckung=10
+# AFK-Mining | Ohne Aufladung unter der Reserve stoppen nach | – | 30 s | AfkMining#DRAINED=600/20
+@ Deine gespeicherten Einstellungen bleiben erhalten, auch bei den Reglern unter «Erweitert».
 
 = 0.2.0-prerelease4 | 30.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
 > AFK-Mining überlebt mehr: Hexen werden sofort angegriffen, vor Schützen rennt die Figur weg und mauert sich erst in sicherer Entfernung ein.

@@ -7,6 +7,7 @@ import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.PowerLink;
 import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.Weapons;
@@ -24,6 +25,7 @@ import com.sxwxbxr.kyrox.core.Held;
 import com.sxwxbxr.kyrox.core.Kind;
 import com.sxwxbxr.kyrox.core.Reach;
 import com.sxwxbxr.kyrox.core.Parry;
+import com.sxwxbxr.kyrox.core.Power;
 import com.sxwxbxr.kyrox.core.Steady;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.nio.file.Path;
@@ -75,7 +77,13 @@ public final class AutoFight extends Module {
     private final Setting.Bool bunker = bool("bunker", "Notbunker bauen", true);
     private final Setting.Bool run = bool("weglaufen", "Vor dem Einmauern weglaufen (Hexen, Schützen)", true);
     private final Setting.Bool show = bool("anzeige", "S, T und Stil beim Ziel zeigen", true);
+    private final Setting.Bool charge = bool("ladung", "Strom und Schild der Rüstung mitrechnen", true);
+    private final Setting.Num reserve = num("reserve", "Reserve der Rüstung in Prozent", 25, 0, 90, 5);
+    private final Setting.Num empty = num("deckung", "In Deckung unter so viel Prozent Ladung", 10, 0, 50, 5);
 
+    private final Power power = new Power();
+    /** Hits the armour swallows before the reserve is reached, in health points. */
+    private double extra;
     private final Parry parry = new Parry();
     /** Tick of the last enemy or arrow, for the job that waits. */
     private long threat = -1000;
@@ -127,6 +135,27 @@ public final class AutoFight extends Module {
     /** The two largest hits that can land right now, since two enemies may strike before the world is left. */
     public double worstHit() {
         return active() ? worstHit : 0;
+    }
+
+    /** Too little charge in the armour to count on it. */
+    boolean uncharged() {
+        return charge.value && power.below(reserve.value / 100);
+    }
+
+    boolean charging() {
+        return charge.value && power.rising();
+    }
+
+    int charged() {
+        return power.percent();
+    }
+
+    /** Also without this function being on, for the check before unattended mining. */
+    void readPower(LocalPlayer p) {
+        var r = charge.value ? PowerLink.read(p) : null;
+        power.tick(r == null ? 0 : r.left(), r == null ? 0 : r.full(), reserve.value / 100);
+        // Three seconds ahead, about as long as a fight stays as it is.
+        extra = r == null || !r.magic() && Targets.near(p, 16, false, false, false).stream().anyMatch(Witch.class::isInstance) ? 0 : power.extra(reserve.value / 100, 60);
     }
 
     /** What the next three seconds cost while running gets nowhere or the walls are still open, else 0. */
@@ -199,6 +228,7 @@ public final class AutoFight extends Module {
         hunt.tick(now);
         escape.tick(now);
         worstHit = 0;
+        readPower(p);
         learn(p);
         held.tick(runs, p.getX(), p.getZ(), lost);
         runs = false;
@@ -215,7 +245,7 @@ public final class AutoFight extends Module {
             second = Math.max(second, Math.min(hit, worstHit));
             worstHit = Math.max(worstHit, hit);
         }
-        worstHit += second;
+        worstHit = Math.max(0, worstHit + second - extra);
         if (auto.value) {
             boolean totem = Items.AutoTotem.totem(p.getOffhandItem()) || CuriosLink.wears(p, Items.AutoTotem::totem);
             courage.value = estimate.tick(new Courage.Kit(totem, Use.heals(p), shield.value && Hands.isShield(p.getOffhandItem()), bunker.value && Modules.SHELTER.canBuild(p)),
@@ -251,7 +281,7 @@ public final class AutoFight extends Module {
         double[] away = flee(p, byId.values());
         long close = enemies.stream().filter(e -> e.distance() < 3.5).count();
         boolean cornered = steady.cornered(now, !enemies.isEmpty() && (away == null || close >= 3)) && !enemies.isEmpty();
-        var self = new Fight.Self(Weapons.health(p) - poison(p), p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
+        var self = new Fight.Self(Weapons.health(p) - poison(p) + extra, p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
                 bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18, fled, held.held());
         Decision d = steady.decide(now, Fight.decide(self, enemies, hotbar.weapons(), last), enemies, hotbar.weapons().size());
         last = d;
@@ -262,6 +292,17 @@ public final class AutoFight extends Module {
                 target == null || canHit(p, target) || hunt.after(target));
         defending = busy || !arrows.isEmpty();
         if (d.action() != Action.NONE || !arrows.isEmpty()) threat = now;
+        // Before the armour lets the first hit through.
+        if (charge.value && power.runningOut(empty.value / 100) && !enemies.isEmpty() && bunker.value && now >= covered && Modules.SHELTER.canBuild(p) && !Control.playerSteers()) {
+            Kyrox.LOG.info("Cover, the armour is down to {} %", power.percent());
+            covered = now + 100;
+            defending = true;
+            threat = now;
+            hunt.reset();
+            Hands.release(this, p);
+            shelter(p, byId.values());
+            return;
+        }
         // Unattended mining would leave the world now; walls are better, and leaving is still there when they do not hold.
         if (Modules.AFK_MINING.active() && bunker.value && now >= covered && worstHit > 0 && Weapons.health(p) <= worstHit + poison(p) + 1
                 && !Modules.SHELTER.running() && Modules.SHELTER.canBuild(p) && !Control.playerSteers()) {
@@ -359,7 +400,7 @@ public final class AutoFight extends Module {
             byId.put(e.getId(), e);
 
             String type = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
-            double hit = memory.get(type);
+            double hit = memory.get(type, mine);
             // Mods and Apotheosis bosses change damage without telling the client: known is only what has really hit or is plain vanilla.
             boolean known = hit >= 0 || type.startsWith("minecraft:") && !e.hasGlowingTag();
             if (hit < 0) hit = e instanceof Witch ? HARMING : Damage.taken(e instanceof net.minecraft.world.entity.player.Player ? raw(e, aims) : Damage.scaled(raw(e, aims), p.level().getDifficulty().getId()), mine);
@@ -408,7 +449,9 @@ public final class AutoFight extends Module {
         lost = Math.max(0, lastHealth - health);
         var source = p.getLastDamageSource();
         if (health < lastHealth && p.hurtTime > 0 && source != null && source.getEntity() instanceof LivingEntity by && by != p) {
-            memory.learn(BuiltInRegistries.ENTITY_TYPE.getKey(by.getType()).toString(), lastHealth - health);
+            // What the armour swallowed is missing here; its value would be too low when the charge is gone.
+            boolean pierces = source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR);
+            if (!power.swallowed(pierces)) memory.learn(BuiltInRegistries.ENTITY_TYPE.getKey(by.getType()).toString(), lastHealth - health, Weapons.defence(p), pierces);
             dirty = true;
             attacker = by.getId();
             attackedUntil = now + 100;

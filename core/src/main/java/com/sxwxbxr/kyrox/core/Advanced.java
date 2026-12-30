@@ -7,7 +7,7 @@ import java.util.Set;
 /** Settings that are rarely needed: folded away under «Erweitert» in the menu, stored and used as before. */
 public final class Advanced {
     static final Set<String> KEYS = new HashSet<>(Arrays.asList(
-            "autofight.schildvorlauf", "autofight.pause", "autofight.traenke", "autofight.weglaufen", "autofight.anzeige",
+            "autofight.schildvorlauf", "autofight.pause", "autofight.traenke", "autofight.weglaufen", "autofight.anzeige", "autofight.reserve", "autofight.deckung",
             "afkmining.trennen",
             "nachschub.stufen", "nachschub.ofen", "nachschub.reserve", "nachschub.suchstart",
             "esp.chunks", "xray.maximal"));

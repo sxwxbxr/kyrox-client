@@ -367,7 +367,7 @@ public final class AutoFight extends Module {
             if (aims) shooters.add(new Dodge.Shooter(e.posX, e.posZ));
             byId.put(e.getEntityId(), e);
 
-            double hit = memory.get(type(e));
+            double hit = memory.get(type(e), mine);
             // Packs like RLCraft scale mobs without telling the client, so only what has really hit is known.
             boolean known = hit >= 0;
             if (hit < 0) hit = e instanceof EntityWitch ? HARMING : Damage.taken(e instanceof EntityPlayer ? raw(e, aims) : Damage.scaled(raw(e, aims), p.world.getDifficulty().getId()), mine);
@@ -430,7 +430,7 @@ public final class AutoFight extends Module {
         if (health < lastHealth && p.hurtTime > 0 && !p.isBurning()) {
             List<EntityLivingBase> near = Targets.near(p, 4, players.value, false, false);
             if (near.size() == 1) {
-                memory.learn(type(near.get(0)), lastHealth - health);
+                memory.learn(type(near.get(0)), lastHealth - health, Weapons.defence(p), near.get(0) instanceof net.minecraft.entity.monster.EntityWitch);
                 dirty = true;
                 attacker = near.get(0).getEntityId();
                 attackedUntil = now + 100;

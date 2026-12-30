@@ -303,7 +303,9 @@ public final class Shelter extends Module {
         if (slot < 0 || healthy || leaky) strike(p, siege);
         // A creeper lights up as soon as it sees the player again.
         boolean creeper = !p.level().getEntitiesOfClass(Creeper.class, p.getBoundingBox().inflate(8), Creeper::isAlive).isEmpty();
-        if (!staying && (siege.isEmpty() && !creeper && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY) || Control.playerSteers()) {
+        // The armour charges up again in here; the walls hold meanwhile.
+        boolean charging = Modules.AUTO_FIGHT.active() && Modules.AUTO_FIGHT.uncharged() && Modules.AUTO_FIGHT.charging();
+        if (!staying && (siege.isEmpty() && !creeper && !charging && (healthy && !Hands.using() || hopeless) || age > (charging ? 10 * LONGEST_STAY : LONGEST_STAY)) || Control.playerSteers()) {
             phase = Phase.OPEN;
             age = 0;
         }
