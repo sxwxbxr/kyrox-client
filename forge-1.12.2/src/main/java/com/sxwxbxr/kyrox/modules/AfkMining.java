@@ -1,6 +1,7 @@
 package com.sxwxbxr.kyrox.modules;
 
 import com.sxwxbxr.kyrox.BaritoneLink;
+import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Module;
@@ -45,6 +46,7 @@ public final class AfkMining extends Module {
 
     private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 10, 1, 18, 1);
     private final Setting.Bool noTotem = bool("ohnetotem", "Auch ohne Totem starten (gefährlich)", false);
+    private final Setting.Bool leave = bool("verlassen", "Welt bei Gefahr verlassen (aus: Figur kann sterben)", true);
     private final Setting.Bool chests = bool("kisten", "Volles Inventar in mitgebrachte Kisten legen", true);
     private final Setting.Places places = places("kistenorte", "Kisten mit Erzen", this::go);
 
@@ -55,6 +57,11 @@ public final class AfkMining extends Module {
     private int idle, full, restarts, trashWait;
     private Vec3d place;
     private String leaving;
+    /** Why the work has ended and since when, while the player waits in the shelter; else null. */
+    private String parked;
+    private String cause;
+    private int tries;
+    private boolean built;
     private EntityPlayerSP self;
 
     public AfkMining() {
@@ -94,7 +101,7 @@ public final class AfkMining extends Module {
     }
 
     @Override protected void onEnable(EntityPlayerSP p) {
-        leaving = null;
+        leaving = parked = null;
         if (!BaritoneLink.loaded()) {
             refuse("Baritone ist nicht installiert");
             return;
@@ -164,6 +171,8 @@ public final class AfkMining extends Module {
         if (!running) return;
         running = false;
         depot.stop(p);
+        if (parked != null && p != null && Modules.SHELTER.running() && Modules.SHELTER.stays()) Modules.SHELTER.open();
+        parked = null;
         before.forEach((m, on) -> m.enabled.value = on);
         before.clear();
         BaritoneLink.stop();
@@ -178,8 +187,12 @@ public final class AfkMining extends Module {
             enabled.value = false;
             return;
         }
-        if (Modules.SHELTER.failed || before.keySet().stream().anyMatch(m -> m.failed)) {
+        if (leave.value && (Modules.SHELTER.failed || before.keySet().stream().anyMatch(m -> m.failed))) {
             leaving = "Eine Schutzfunktion ist ausgefallen";
+            return;
+        }
+        if (parked != null) {
+            guard(p);
             return;
         }
         boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Modules.RESTOCK.running() || Hands.using();
@@ -198,15 +211,17 @@ public final class AfkMining extends Module {
         else if (!depot.running() && (!chests.value || Depot.chests(p) == 0 || p.ticksExisted % 6 == 0)) full++;
         // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
         BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
-        String body = body(p);
+        String body = leave.value ? body(p) : null;
         if (body != null) {
             leaving = body;
             return;
         }
-        Afk.Decision d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.losing(), Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem,
-                p.isInLava(), p.getAir(), p.getFoodStats().getFoodLevel(), Use.meals(p), tools(p) || Modules.RESTOCK.running(), free, full, idle, restarts));
+        var d = Afk.decide(state(p, tools(p) || Modules.RESTOCK.running(), free, full, idle, restarts), leave.value);
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();
+            case END -> {
+                if (!busy) park(p, d.reason());
+            }
             case RESTART -> {
                 restarts++;
                 idle = 0;
@@ -223,6 +238,59 @@ public final class AfkMining extends Module {
         }
     }
 
+    private Afk.State state(EntityPlayerSP p, boolean tools, int free, int full, int idle, int restarts) {
+        return new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.losing(), Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem,
+                p.isInLava(), p.getAir(), p.getFoodStats().getFoodLevel(), Use.meals(p), tools, free, full, idle, restarts);
+    }
+
+    /** The work is over, the player stays in the world behind walls and the helpers go on watching. */
+    private void park(EntityPlayerSP p, String why) {
+        parked = "AFK-Mining gestoppt um " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ": " + why + ". Bewegen öffnet den Bunker.";
+        cause = why;
+        tries = 0;
+        built = false;
+        Kyrox.LOG.info("AFK mining stopped: {}, at {}", why, new net.minecraft.util.math.BlockPos(p));
+        depot.stop(p);
+        BaritoneLink.stop();
+        p.sendMessage(new TextComponentString(parked));
+    }
+
+    private void guard(EntityPlayerSP p) {
+        Modules.hold(parked);
+        String body = leave.value ? body(p) : null;
+        if (body != null) {
+            leaving = body;
+            return;
+        }
+        var d = Afk.decide(state(p, true, Afk.FREE_SLOTS, 0, 0, 0), leave.value);
+        if (d.action() == Afk.Action.LEAVE) {
+            leaving = d.reason();
+            return;
+        }
+        Shelter shelter = Modules.SHELTER;
+        // Back again, or the key of the shelter.
+        if (Control.playerSteers() || built && !shelter.stays()) {
+            enabled.value = false;
+            return;
+        }
+        if (built && shelter.holding()) return;
+        if (built && leave.value) {
+            leaving = cause + ", der Notbunker hält nicht";
+            return;
+        }
+        built = false;
+        if (shelter.running() || Modules.AUTO_FIGHT.defending()) return;
+        tries++;
+        // A moment to land or to finish a step; when it must not leave, again every five seconds.
+        if (tries % 100 < 40 && shelter.canBuild(p) && !p.isInsideOfMaterial(net.minecraft.block.material.Material.WATER) && !p.isInLava()) {
+            shelter.stay(p);
+            built = true;
+            tries = 40;
+        } else if (tries > 40 && leave.value) {
+            leaving = cause + ", kein Notbunker möglich";
+        }
+    }
+
     /** Until the server has noticed that the world was left. */
     private static double overTime(EntityPlayerSP p) {
         return Damage.overTime(level(p, MobEffects.POISON), level(p, MobEffects.WITHER), p.isBurning() && !p.isPotionActive(MobEffects.FIRE_RESISTANCE), Weapons.health(p), 20);
@@ -235,7 +303,7 @@ public final class AfkMining extends Module {
 
     /** After an error in here nobody would watch over the player any more. */
     public void abort() {
-        if (running) leaving = "Fehler im AFK-Mining";
+        if (running && leave.value) leaving = "Fehler im AFK-Mining";
     }
 
     /** Called after all functions have run, because nothing may touch the player afterwards. */

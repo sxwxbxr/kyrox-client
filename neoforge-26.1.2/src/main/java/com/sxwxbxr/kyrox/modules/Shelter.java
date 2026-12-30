@@ -51,6 +51,8 @@ public final class Shelter extends Module {
     private BlockPos feet;
     private double dx, dz;
     private boolean byKey;
+    /** Nobody is there: it stays shut until the player opens it. */
+    private boolean staying;
     private int age, closed;
     private double lastHealth;
     /** Something hit through the closed walls. */
@@ -64,8 +66,7 @@ public final class Shelter extends Module {
 
     @Override protected void run(LocalPlayer p) {
         if (running()) {
-            phase = Phase.OPEN;
-            age = 0;
+            open();
         } else if (!usable()) {
             Modules.message(name + ": " + broken);
         } else if (!canBuild(p)) {
@@ -97,11 +98,32 @@ public final class Shelter extends Module {
         dx = threatX;
         dz = threatZ;
         byKey = key;
+        staying = false;
         age = closed = 0;
         leaky = false;
         lastHealth = p.getHealth();
         placed.clear();
         used.clear();
+    }
+
+    void stay(LocalPlayer p) {
+        start(p, 1, 0, false);
+        staying = true;
+    }
+
+    boolean stays() {
+        return staying;
+    }
+
+    /** Being closed or closed, not on the way out. */
+    boolean holding() {
+        return phase == Phase.CLOSE || phase == Phase.INSIDE;
+    }
+
+    void open() {
+        staying = false;
+        phase = Phase.OPEN;
+        age = 0;
     }
 
     public void reset() {
@@ -271,7 +293,7 @@ public final class Shelter extends Module {
         if (slot < 0 || healthy || leaky) strike(p, siege);
         // A creeper lights up as soon as it sees the player again.
         boolean creeper = !p.level().getEntitiesOfClass(Creeper.class, p.getBoundingBox().inflate(8), Creeper::isAlive).isEmpty();
-        if (siege.isEmpty() && !creeper && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY || Control.playerSteers()) {
+        if (!staying && (siege.isEmpty() && !creeper && (healthy && !Hands.using() || hopeless) || age > LONGEST_STAY) || Control.playerSteers()) {
             phase = Phase.OPEN;
             age = 0;
         }

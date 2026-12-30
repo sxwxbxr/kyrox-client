@@ -20,6 +20,12 @@ final class Hud {
         since = Util.getMillis();
     }
 
+    /** Stays as long as it is given again every tick. */
+    static void hold(String text) {
+        notice = text;
+        since = Util.getMillis() - (long) (IN * 1000);
+    }
+
     static void draw(GuiGraphicsExtractor g, float partial) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.options.hideGui) return;

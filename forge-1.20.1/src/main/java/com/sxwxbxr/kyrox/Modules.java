@@ -143,6 +143,10 @@ public final class Modules {
         Hud.notice(text);
     }
 
+    public static void hold(String text) {
+        Hud.hold(text);
+    }
+
     static void load() {
         Properties stored = read(FILE);
         Ui.calm = Boolean.parseBoolean(stored.getProperty("menue.ruhig"));

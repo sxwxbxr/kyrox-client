@@ -133,6 +133,8 @@ public final class SelfTest {
             part(parts, "antifall", this::antifall);
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
+            part(parts, "park", this::park);
+            part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
             part(parts, "afkshort", () -> afk(1, 2, 0));
             part(parts, "afkchests", () -> { crowded = true; afk(2, 12, 0); });
             part(parts, "afkcheck", () -> afk(4, 3, 0));
@@ -1850,6 +1852,118 @@ public final class SelfTest {
                     deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);
         }
+        cmd("time set noon");
+    }
+
+    /** Unattended mining with nothing to mine; the change is made right after the start. */
+    private void mineNothing(String... changes) throws Exception {
+        reset();
+        equip(true);
+        cmd("gamerule doMobSpawning false");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+        set("afkmining", "kisten", false);
+        turn("afkmining", true);
+        check("afk mining starts", get(() -> m("afkmining").enabled.value), "");
+        for (String c : changes) cmd(c);
+    }
+
+    private static String parked() {
+        try {
+            var f = com.sxwxbxr.kyrox.modules.AfkMining.class.getDeclaredField("parked");
+            f.setAccessible(true);
+            return String.valueOf(f.get(Modules.AFK_MINING));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String leftBecause() {
+        return get(() -> MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen d ? d.getNarrationMessage().getString().replaceAll("\\s+", " ") : String.valueOf(MC().screen));
+    }
+
+    private void park() throws Exception {
+        set("afkmining", "verlassen", true);
+        String[][] full = {new String[36]};
+        java.util.Arrays.fill(full[0], "give @p raw_iron 64");
+        String[][] cases = {{"kommt nicht weiter"}, {"Inventar voll"}, {"Werkzeug", "clear @p diamond_pickaxe"}};
+        for (String[] c : cases) {
+            mineNothing(c[0].startsWith("Inventar") ? full[0] : java.util.Arrays.copyOfRange(c, 1, c.length));
+            boolean shut = until(() -> MC().player == null || Modules.SHELTER.closed(), 60) && get(() -> p() != null);
+            check("parks: " + c[0], shut && get(SelfTest::parked).contains(c[0]) && !get(BaritoneLink::working), get(SelfTest::parked));
+            if (!shut) { if (get(() -> p() == null)) rejoin(); continue; }
+            if (!c[0].startsWith("Baritone") && !c[0].startsWith("kommt")) continue;
+            shot("park");
+            // Longer than any other shelter stays shut, with AntiAFK hopping inside.
+            set("antiafk", "sekunden", 10.0);
+            turn("antiafk", true);
+            boolean opened = until(() -> !Modules.SHELTER.closed(), 75);
+            check("stays shut without a reason to stay, AntiAFK on", !opened, "");
+            turn("antiafk", false);
+            BlockPos wall = get(() -> p().blockPosition().offset(1, 0, 0));
+            cmd("setblock " + wall.getX() + " " + wall.getY() + " " + wall.getZ() + " air");
+            sleep(5);
+            check("mends a hole", until(() -> Modules.SHELTER.closed() && !MC().level.getBlockState(wall).isAir(), 5), "");
+            on(() -> MC().options.keyUp.setDown(true));
+            sleep(4);
+            on(() -> MC().options.keyUp.setDown(false));
+            check("moving ends it", !get(() -> m("afkmining").enabled.value) && until(() -> !Modules.SHELTER.running(), 20), "");
+            check("the blocks are back", count("cobblestone") >= 62, count("cobblestone") + " of 64");
+        }
+        mineNothing();
+        until(() -> Modules.SHELTER.closed(), 60);
+        on(() -> m("bunker").run(p()));
+        sleep(5);
+        check("its key ends it", !get(() -> m("afkmining").enabled.value) && until(() -> !Modules.SHELTER.running(), 20), "");
+
+        mineNothing("clear @p cobblestone");
+        boolean gone = until(() -> MC().player == null, 60);
+        check("leaves without blocks", gone && leftBecause().contains("kein Notbunker"), leftBecause());
+        if (gone) rejoin();
+
+        set("afkmining", "verlassen", false);
+        mineNothing("clear @p cobblestone");
+        gone = until(() -> MC().player == null, 35);
+        check("switched off: stays without blocks and keeps watching", !gone && get(() -> m("afkmining").enabled.value && m("autofight").enabled.value && !"null".equals(parked())), "");
+        if (gone) rejoin();
+        cmd("damage @p 17.5 minecraft:magic");
+        gone = until(() -> MC().player == null, 6);
+        check("switched off: stays with little health", !gone, "health " + (gone ? "" : get(() -> p().getHealth())));
+        if (gone) rejoin();
+        cmd("give @p cobblestone 64");
+        check("switched off: walls itself in as soon as it can", until(() -> Modules.SHELTER.closed(), 15), "");
+        turn("afkmining", false);
+        check("switching off opens it", until(() -> !Modules.SHELTER.running(), 25), "");
+        set("afkmining", "verlassen", true);
+        set("afkmining", "kisten", true);
+    }
+
+    /** Parked with a witch, a creeper, a skeleton and a zombie outside, new ones every minute. */
+    private void besieged(int minutes) throws Exception {
+        set("afkmining", "verlassen", true);
+        mineNothing();
+        cmd("time set midnight");
+        boolean shut = until(() -> MC().player == null || Modules.SHELTER.closed(), 60);
+        int before = deaths, waves = 0, open = 0, ticks = 0;
+        float low = 20;
+        long end = System.currentTimeMillis() + minutes * 60000L, next = 0;
+        boolean left = false;
+        while (shut && System.currentTimeMillis() < end && deaths == before) {
+            if (System.currentTimeMillis() > next) {
+                next = System.currentTimeMillis() + 60000;
+                waves++;
+                for (String e : List.of("witch 4 -60 4", "creeper -5 -60 4", "skeleton 5 -60 -4", "zombie -4 -60 -5")) cmd("summon " + e + " {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]" + (e.startsWith("skel") ? ",HandItems:[{id:\"minecraft:bow\"},{}]" : "") + "}");
+                LOG.info("SELFTEST parked wave {}, lowest health {}, open {} of {}", waves, low, open, ticks);
+            }
+            float[] now = get(() -> p() == null ? null : new float[] {p().getHealth(), Modules.SHELTER.closed() ? 0 : 1});
+            if (now == null) { left = true; break; }
+            low = Math.min(low, now[0]);
+            open += (int) now[1];
+            ticks++;
+            Thread.sleep(50);
+        }
+        check("parked for " + minutes + " minutes among monsters", shut && !left && deaths == before, String.format("waves %d, lowest health %.1f, open %d of %d looks, deaths %d, left %s %s, blocks %d", waves, low, open, ticks, deaths - before, left, left ? leftBecause() : "", left ? 0 : count("cobblestone")));
+        if (left) rejoin();
+        turn("afkmining", false);
         cmd("time set noon");
     }
 

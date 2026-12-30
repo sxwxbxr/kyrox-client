@@ -26,6 +26,12 @@ final class Hud {
         since = Util.getMillis();
     }
 
+    /** Stays as long as it is given again every tick. */
+    static void hold(String text) {
+        notice = text;
+        since = Util.getMillis() - (long) (IN * 1000);
+    }
+
     static void capture(RenderLevelStageEvent e) {
         VIEW.set(e.getProjectionMatrix()).mul(e.getPoseStack().last().pose());
         camera = e.getCamera().getPosition();

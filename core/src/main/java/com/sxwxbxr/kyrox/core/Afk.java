@@ -5,7 +5,8 @@ import java.util.List;
 
 /** Decides about unattended mining: go on, tidy up, stop, or leave the world before it gets deadly. */
 public final class Afk {
-    public enum Action { GO_ON, TRASH, RESTART, LEAVE }
+    /** END: nothing threatens, but the work cannot go on. */
+    public enum Action { GO_ON, TRASH, RESTART, END, LEAVE }
 
     /** What is needed before the start. @param tools a usable tool for every chosen block */
     public record Kit(boolean blocksChosen, boolean tools, boolean weapon, int meals, int bunkerBlocks, int freeSlots, boolean totem) {}
@@ -43,22 +44,31 @@ public final class Afk {
         return out;
     }
 
-    public static Decision decide(State s) {
-        if (s.hadTotem && !s.totem) return leave("Letztes Totem verbraucht");
-        if (s.inLava) return leave("In Lava geraten");
-        if (s.air <= LAST_BREATH) return leave("Kaum noch Luft");
-        if (!s.sheltered && s.health <= s.threshold) return leave("Leben zu niedrig");
-        if (!s.sheltered && s.losing > 0 && s.health - s.losing <= s.threshold) return leave("Komme nicht weg und verliere zu schnell Leben");
-        double coming = s.overTime + (s.sheltered ? 0 : s.worstHit);
-        if (!s.totem && coming > 0 && s.health <= coming) return leave("Nächster Treffer wäre tödlich");
-        if (!s.tools) return leave("Werkzeug fast kaputt");
-        if (s.meals == 0 && s.foodLevel <= STARVING) return leave("Essen ist aus");
-        if (s.full >= FULL) return leave("Inventar voll");
-        if (s.idle >= STUCK) return s.restarts >= ATTEMPTS ? leave("Baritone kommt nicht weiter") : new Decision(Action.RESTART, "");
+    /** @param leaves whether danger is a reason to leave the world */
+    public static Decision decide(State s, boolean leaves) {
+        if (leaves) {
+            String danger = danger(s);
+            if (danger != null) return new Decision(Action.LEAVE, danger);
+        }
+        if (!s.tools) return end("Werkzeug fast kaputt");
+        if (s.meals == 0 && s.foodLevel <= STARVING) return end("Essen ist aus");
+        if (s.full >= FULL) return end("Inventar voll");
+        if (s.idle >= STUCK) return s.restarts >= ATTEMPTS ? end("Baritone kommt nicht weiter") : new Decision(Action.RESTART, "");
         return s.freeSlots < FREE_SLOTS ? new Decision(Action.TRASH, "") : Decision.GO_ON;
     }
 
-    private static Decision leave(String why) {
-        return new Decision(Action.LEAVE, why);
+    private static String danger(State s) {
+        if (s.hadTotem && !s.totem) return "Letztes Totem verbraucht";
+        if (s.inLava) return "In Lava geraten";
+        if (s.air <= LAST_BREATH) return "Kaum noch Luft";
+        if (!s.sheltered && s.health <= s.threshold) return "Leben zu niedrig";
+        if (!s.sheltered && s.losing > 0 && s.health - s.losing <= s.threshold) return "Komme nicht weg und verliere zu schnell Leben";
+        double coming = s.overTime + (s.sheltered ? 0 : s.worstHit);
+        if (!s.totem && coming > 0 && s.health <= coming) return "Nächster Treffer wäre tödlich";
+        return null;
+    }
+
+    private static Decision end(String why) {
+        return new Decision(Action.END, why);
     }
 }

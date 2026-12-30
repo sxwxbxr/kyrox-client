@@ -27,6 +27,12 @@ final class Hud {
         since = Minecraft.getSystemTime();
     }
 
+    /** Stays as long as it is given again every tick. */
+    static void hold(String text) {
+        notice = text;
+        since = Minecraft.getSystemTime() - (long) (IN * 1000);
+    }
+
     /** While the world is drawn, because only then the matrices of the camera are set. */
     static void project(float partial) {
         target = null;
