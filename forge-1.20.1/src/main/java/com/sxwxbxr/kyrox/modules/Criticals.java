@@ -73,7 +73,7 @@ public final class Criticals extends Module {
         if (!pending) return;
         pending = false;
         p.connection.send(new ServerboundMovePlayerPacket.StatusOnly(p.onGround()));
-        if (p.isSprinting()) command(p, ServerboundPlayerCommandPacket.Action.START_SPRINTING);
+        if (p.isSprinting() && !Modules.ANTI_HUNGER.active()) command(p, ServerboundPlayerCommandPacket.Action.START_SPRINTING);
     }
 
     @Override protected void tick(LocalPlayer p) {
