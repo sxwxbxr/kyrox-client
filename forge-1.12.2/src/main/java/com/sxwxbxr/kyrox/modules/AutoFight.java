@@ -136,7 +136,10 @@ public final class AutoFight extends Module {
 
     /** What the next three seconds cost while running gets nowhere or the walls are still open, else 0. */
     public double losing() {
-        return active() && (Modules.SHELTER.running() ? Modules.SHELTER.openLong() : held.held()) ? held.lostLately() : 0;
+        if (!active()) return 0;
+        // What was lost before the walls went up says nothing about them.
+        if (Modules.SHELTER.running()) return Modules.SHELTER.openLong() ? held.lostLately(Modules.SHELTER.age()) : 0;
+        return held.held() ? held.lostLately() : 0;
     }
 
     public Fight.Outlook outlook() {

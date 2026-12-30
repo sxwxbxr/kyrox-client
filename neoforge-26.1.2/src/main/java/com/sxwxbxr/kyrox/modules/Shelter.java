@@ -153,6 +153,11 @@ public final class Shelter extends Module {
                 || blocks.value.contains(BuiltInRegistries.BLOCK.getKey(b).toString()));
     }
 
+    /** Ticks since the walls were begun or stood. */
+    int age() {
+        return age;
+    }
+
     /** Not closed although there was time for it. */
     boolean openLong() {
         return running() && !closed() && (phase != Phase.CLOSE || age > 10);

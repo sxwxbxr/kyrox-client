@@ -147,6 +147,11 @@ public final class Shelter extends Module {
         return false;
     }
 
+    /** Ticks since the walls were begun or stood. */
+    int age() {
+        return age;
+    }
+
     /** Not closed although there was time for it. */
     boolean openLong() {
         return running() && !closed() && (phase != Phase.CLOSE || age > 10);

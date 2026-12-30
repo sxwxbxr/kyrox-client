@@ -28,6 +28,9 @@ class HeldTest {
         h.tick(false, 0, 0, 3);
         h.tick(false, 0, 0, 2);
         assertEquals(5, h.lostLately(), 1e-9);
+        assertEquals(2, h.lostLately(1), 1e-9);
+        assertEquals(0, h.lostLately(0), 1e-9);
+        assertEquals(5, h.lostLately(500), 1e-9);
         for (int i = 0; i < 60; i++) h.tick(false, 0, 0, 0);
         assertEquals(0, h.lostLately(), 1e-9);
     }

@@ -34,8 +34,13 @@ public final class Held {
 
     /** Health lost in the last three seconds, which is what the next three will cost. */
     public double lostLately() {
+        return lostLately(LATELY);
+    }
+
+    /** The same for a shorter time, so that what happened before does not count. */
+    public double lostLately(int ticks) {
         double sum = 0;
-        for (double l : lost) sum += l;
+        for (int i = 1; i <= Math.min(ticks, LATELY); i++) sum += lost[Math.floorMod(at - i, LATELY)];
         return sum;
     }
 }
