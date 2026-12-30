@@ -110,7 +110,7 @@ public final class Shelter extends Module {
     }
 
     /** Slots with allowed blocks, the most blast resistant first when a creeper is near, else the largest stack. */
-    private List<Integer> materials(LocalPlayer p) {
+    List<Integer> materials(LocalPlayer p) {
         boolean creeper = !p.level().getEntitiesOfClass(Creeper.class, p.getBoundingBox().inflate(10)).isEmpty();
         List<Integer> out = new ArrayList<>();
         for (int i = 0; i < 36; i++) {

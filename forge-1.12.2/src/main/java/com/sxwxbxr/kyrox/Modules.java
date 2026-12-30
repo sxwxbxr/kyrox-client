@@ -3,6 +3,7 @@ package com.sxwxbxr.kyrox;
 import com.sxwxbxr.kyrox.core.Setting;
 import com.sxwxbxr.kyrox.modules.AfkMining;
 import com.sxwxbxr.kyrox.modules.Anti;
+import com.sxwxbxr.kyrox.modules.AntiFall;
 import com.sxwxbxr.kyrox.modules.AutoFight;
 import com.sxwxbxr.kyrox.modules.Combat;
 import com.sxwxbxr.kyrox.modules.Criticals;
@@ -38,6 +39,7 @@ public final class Modules {
     public static final Module NO_FALL = new Anti.Flag(Module.Category.BEWEGEN, "nofall", "NoFall");
     public static final Movement.Jesus JESUS = new Movement.Jesus();
     public static final Movement.Flight FLIGHT = new Movement.Flight();
+    public static final AntiFall ANTI_FALL = new AntiFall();
 
     public static final Shelter SHELTER = new Shelter();
     public static final AutoFight AUTO_FIGHT = new AutoFight();
@@ -52,7 +54,9 @@ public final class Modules {
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
             new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
             JESUS, FLIGHT, new Movement.Speed(), new Movement.Step(), NO_FALL,
-            AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop()
+            AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop(),
+            // Last: its steering in the air has to win over everything else.
+            ANTI_FALL
     );
 
     private Modules() {}
@@ -91,7 +95,7 @@ public final class Modules {
                 failed(m, e);
             }
         }
-        BaritoneLink.setPause(Hands.using() || fighting() || AUTO_FIGHT.holdsJob() || SHELTER.running() || AFK_MINING.storing());
+        BaritoneLink.setPause(Hands.using() || fighting() || AUTO_FIGHT.holdsJob() || SHELTER.running() || AFK_MINING.storing() || ANTI_FALL.rescuing());
         if (ok) BaritoneLink.resume(p.posX, p.posY, p.posZ);
         AFK_MINING.leaveIfWanted(p);
     }

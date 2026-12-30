@@ -134,6 +134,7 @@ public final class SelfTest {
             part(parts, "walls", this::walls);
             part(parts, "through", this::through);
             part(parts, "bridge", this::bridge);
+            part(parts, "antifall", this::antifall);
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
             part(parts, "sight", this::sight);
@@ -1105,6 +1106,149 @@ public final class SelfTest {
             turn("autofight", false);
             cmd("time set noon");
         }
+    }
+
+    // ---- AntiFall ----
+
+    /** A platform that ends at x = 1 with the feet at -30, and beyond it: stone or lava the given depth below, or the void. */
+    private void ledge(String below, int depth) throws Exception {
+        on(() -> m("antifall").enabled.value = false);
+        cmd("tp @p -1.5 -20 0.5");
+        cmd("fill -6 -60 -6 14 -18 10 air");
+        cmd("fill -6 -64 -6 14 -61 10 stone");
+        cmd("fill -5 -31 -4 0 -31 8 stone");
+        if (below.equals("stone")) cmd("fill 1 " + (-31 - depth) + " -4 12 " + (-31 - depth) + " 8 stone");
+        if (below.equals("lava")) {
+            cmd("fill 0 -35 -5 13 -34 9 stone");
+            cmd("fill 1 -34 -4 12 -34 8 lava");
+        }
+        if (below.equals("void")) cmd("fill 1 -64 -4 12 -61 8 air");
+        cmd("effect give @p resistance 600 4 true");
+        cmd("effect give @p fire_resistance 600 0 true");
+        cmd("item replace entity @p hotbar.3 with cobblestone 64");
+        on(() -> p().getInventory().selected = 0);
+    }
+
+    /** Puts the player on the platform and returns the corrections so far. */
+    private int stand(boolean antifall, String at) throws Exception {
+        cmd("tp @p " + at);
+        sleep(15);
+        turn("antifall", antifall);
+        return RESETS.get();
+    }
+
+    /** How far below the platform the player gets within these ticks. */
+    private double fall(int ticks) throws Exception {
+        double low = -30;
+        for (int i = 0; i < ticks && low > -60; i++) {
+            sleep(1);
+            low = Math.min(low, get(() -> p().getY()));
+        }
+        return -30 - low;
+    }
+
+    private void keys(boolean forward, boolean jump) {
+        on(() -> {
+            MC().options.keyUp.setDown(forward);
+            MC().options.keyJump.setDown(jump);
+        });
+    }
+
+    private String where() {
+        return get(() -> String.format("%.2f %.2f %.2f", p().getX(), p().getY(), p().getZ()));
+    }
+
+    private int cobble() {
+        return get(() -> p().getInventory().countItem(net.minecraft.world.item.Items.COBBLESTONE));
+    }
+
+    private void antifall() throws Exception {
+        countResets();
+        equip(false);
+        for (boolean on : new boolean[] {false, true}) {
+            String mode = on ? "on" : "off";
+            for (String[] edge : new String[][] {{"stone", "3"}, {"stone", "5"}, {"stone", "20"}, {"lava", "3"}, {"void", "0"}}) {
+                ledge(edge[0], Integer.parseInt(edge[1]));
+                int before = stand(on, "-1.5 -30 0.5 -90 0");
+                keys(true, false);
+                double drop = fall(40);
+                keys(false, false);
+                int resets = RESETS.get() - before;
+                boolean over = !on || edge[0].equals("stone") && edge[1].equals("3");
+                check("antifall " + mode + ", walk to " + edge[0] + " " + edge[1] + (over ? ": goes over" : ": stops"),
+                        (over ? drop > 2 : drop < 0.1) && (!on || resets == 0), String.format("drop %.2f, at %s, corrections %d", drop, where(), resets));
+            }
+
+            ledge("stone", 20);
+            int before = stand(on, "0.5 -30 -2.5 -45 0");
+            keys(true, false);
+            double drop = fall(25);
+            keys(false, false);
+            double z = get(() -> p().getZ());
+            check("antifall " + mode + ", sideways along the edge" + (on ? " stays free" : ": falls"), on ? drop < 0.1 && z > 0 && RESETS.get() == before : drop > 2,
+                    String.format("drop %.2f, at %s, corrections %d", drop, where(), RESETS.get() - before));
+
+            ledge("stone", 5);
+            before = stand(on, "-1.5 -30 0.5 -90 0");
+            keys(true, true);
+            drop = fall(40);
+            keys(false, false);
+            check("antifall " + mode + ", deliberate jump off works", drop > 4 && cobble() == 64 && RESETS.get() == before,
+                    String.format("drop %.2f, blocks used %d, corrections %d", drop, 64 - cobble(), RESETS.get() - before));
+
+            for (String[] below : new String[][] {{"stone", "20"}, {"lava", "3"}, {"void", "0"}})
+                for (double push : new double[] {0.3, 0.5, 0.8})
+                    for (boolean blocks : new boolean[] {true, false}) {
+                        // Without the function the blocks make no difference.
+                        if (!on && !blocks || !blocks && push != 0.5) continue;
+                        ledge(below[0], Integer.parseInt(below[1]));
+                        if (!blocks) cmd("clear @p cobblestone");
+                        before = stand(on, "0.5 -30 0.5 -90 0");
+                        on(() -> p().setDeltaMovement(new net.minecraft.world.phys.Vec3(push, 0.42, 0)));
+                        drop = fall(50);
+                        int resets = RESETS.get() - before;
+                        boolean caught = drop < 2.6 && get(() -> p().onGround());
+                        check("antifall " + mode + ", knocked " + push + " over " + below[0] + (blocks ? " with blocks" : " without blocks") + (on && blocks ? ": caught" : ": falls"),
+                                (on && blocks ? caught : !caught) && (!on || resets == 0),
+                                String.format("drop %.2f, at %s, blocks used %d, corrections %d", drop, where(), blocks ? 64 - cobble() : 0, resets));
+                    }
+        }
+
+        if (!BaritoneLink.loaded()) { check("baritone is installed", false, ""); return; }
+        set("antifall", "tiefe", 2.0);
+        ledge("stone", 3);
+        stand(true, "-1.5 -30 0.5 -90 0");
+        keys(true, false);
+        double drop = fall(30);
+        keys(false, false);
+        check("antifall at depth 2 stops the player at the 3 deep edge Baritone has to take", drop < 0.1, drop);
+        for (boolean guard : new boolean[] {false, true}) {
+            // Above y 0, because this Baritone plans no falls of 3 below it.
+            cmd("tp @p 0.5 90 0.5");
+            cmd("fill -5 69 -4 0 69 8 stone");
+            cmd("fill 1 66 -4 12 66 8 stone");
+            // Without blocks it cannot bridge and has to take the drop.
+            cmd("clear @p cobblestone");
+            int before = stand(guard, "-1.5 70 0.5 -90 0");
+            on(() -> BaritoneLink.go(5, 67, 0));
+            boolean there = until(() -> p().position().distanceTo(new net.minecraft.world.phys.Vec3(5.5, 67, 0.5)) < 1.5, 20);
+            check("antifall " + (guard ? "on" : "off") + ", baritone descends 3 blocks to its goal", there && (!guard || RESETS.get() == before),
+                    where() + ", corrections " + (RESETS.get() - before));
+            on(BaritoneLink::stop);
+            sleep(10);
+        }
+        set("antifall", "tiefe", 4.0);
+
+        ledge("stone", 20);
+        cmd("fill 6 -31 -4 10 -31 8 stone");
+        for (int side : new int[] {-2, 2}) cmd("fill -5 -51 " + side + " 10 -28 " + side + " barrier");
+        int before = stand(true, "-1.5 -30 0.5 -90 0");
+        on(() -> BaritoneLink.go(8, -30, 0));
+        check("antifall on, baritone bridges to its goal", until(() -> p().getX() > 7.5 && p().getY() > -30.5, 30) && RESETS.get() == before,
+                where() + ", blocks used " + (64 - cobble()) + ", corrections " + (RESETS.get() - before));
+        on(BaritoneLink::stop);
+        sleep(10);
+        cmd("fill -6 -60 -6 14 -18 10 air");
     }
 
     private void baritone() throws Exception {

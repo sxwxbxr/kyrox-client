@@ -90,9 +90,9 @@ public final class Control {
         return true;
     }
 
-    /** Height of the feet on the ground from one block up to three down, NaN when there is none or it hurts. */
+    /** Height of the feet on the ground from one block up to {@code walkDepth} down, NaN when there is none or it hurts. */
     private static double floor(EntityPlayerSP p, double x, double y, double z) {
-        for (int down = -1; down <= 3; down++) {
+        for (int down = -1; down <= Modules.ANTI_FALL.walkDepth(); down++) {
             BlockPos feet = new BlockPos(x, y - down, z), below = feet.down();
             IBlockState ground = p.world.getBlockState(below);
             AxisAlignedBB shape = ground.getCollisionBoundingBox(p.world, below);
@@ -104,6 +104,31 @@ public final class Control {
             if (down >= 0) return Double.NaN;
         }
         return Double.NaN;
+    }
+
+    /** Nothing to land on within this depth below the box, or lava. Water is a soft landing. */
+    public static boolean deep(EntityPlayerSP p, AxisAlignedBB box, double depth) {
+        for (int i = 0; i < depth; i++) {
+            AxisAlignedBB strip = new AxisAlignedBB(box.minX, box.minY - Math.min(i + 1, depth), box.minZ, box.maxX, box.minY - i, box.maxZ);
+            if (!p.world.getCollisionBoxes(p, strip).isEmpty()) return false;
+            boolean water = false;
+            for (BlockPos at : BlockPos.getAllInBox(new BlockPos(strip.minX + 1e-6, strip.minY + 1e-6, strip.minZ + 1e-6),
+                    new BlockPos(strip.maxX - 1e-6, strip.maxY - 1e-6, strip.maxZ - 1e-6))) {
+                Material m = p.world.getBlockState(at).getMaterial();
+                if (m == Material.LAVA) return true;
+                water |= m == Material.WATER;
+            }
+            if (water) return false;
+        }
+        // Ground exactly at the limit counts; above, only what reaches into a strip, or lava would hide behind its own floor.
+        return p.world.getCollisionBoxes(p, new AxisAlignedBB(box.minX, box.minY - depth - 0.001, box.minZ, box.maxX, box.minY - depth, box.maxZ)).isEmpty();
+    }
+
+    /** Whether one of the neighbouring places is a drop, so that a jump or a hop is not safe here. */
+    public static boolean besideCliff(EntityPlayerSP p) {
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)
+            if (deep(p, p.getEntityBoundingBox().offset(x, 0, z), Modules.ANTI_FALL.walkDepth())) return true;
+        return false;
     }
 
     private static boolean dangerous(IBlockState s) {

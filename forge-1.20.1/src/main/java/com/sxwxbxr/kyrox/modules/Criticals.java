@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
 import com.sxwxbxr.kyrox.core.CritRate;
@@ -40,10 +41,7 @@ public final class Criticals extends Module {
     private static boolean safe(LocalPlayer p) {
         if (p.isInWater() || p.isInLava() || p.onClimbable() || p.isPassenger() || p.hasEffect(MobEffects.BLINDNESS) || p.getAbilities().flying) return false;
         if (Modules.SHELTER.running() || !p.level().noCollision(p, p.getBoundingBox().move(0, HOP, 0))) return false;
-        // Beside a cliff: nothing within three blocks below one of the neighbouring places.
-        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++)
-            if (p.level().noCollision(p, p.getBoundingBox().move(x, 0, z).expandTowards(0, -3, 0))) return false;
-        return true;
+        return !Control.besideCliff(p);
     }
 
     /** Called right before the attack packet of a hit leaves. */

@@ -69,6 +69,8 @@
   "kyrox.info.step": "Steigt ganze Blöcke hoch, ohne zu springen.",
   "key.kyrox.nofall": "Kyrox Client: NoFall",
   "kyrox.info.nofall": "Kein Fallschaden.",
+  "key.kyrox.antifall": "Kyrox Client: AntiFall",
+  "kyrox.info.antifall": "Bremst vor tiefen Kanten, Lava und Leere. Fällst du doch, setzt es einen Block darunter.",
   "key.kyrox.ziel": "Kyrox Client: x y z oder x z",
   "kyrox.info.ziel": "Läuft zu den eingestellten Koordinaten.",
   "key.kyrox.abbauen": "Kyrox Client: Abbauen",

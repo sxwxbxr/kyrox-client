@@ -382,7 +382,7 @@ public final class AutoFight extends Module {
         boolean single = byId.size() == 1 || friendsNear;
         // A hit in the air is a critical one and does not sweep.
         boolean leap = single && (aggression > 0.3 || friendsNear) && p.onGround() && charge > 0.5 && distance < reach + 0.3 && !p.isInWater()
-                && !(friendsNear ? Modules.CRITICALS.replacesLeap(p) : Modules.CRITICALS.works());
+                && !Control.besideCliff(p) && !(friendsNear ? Modules.CRITICALS.replacesLeap(p) : Modules.CRITICALS.works());
         Control.move(mx, mz, leap || Control.climbs(p, mx, mz), distance > 4);
         if (!hands) return;
 

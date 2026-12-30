@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
 import com.sxwxbxr.kyrox.core.CritRate;
@@ -9,7 +10,6 @@ import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.init.MobEffects;
 import net.minecraft.network.play.client.CPacketEntityAction;
 import net.minecraft.network.play.client.CPacketPlayer;
-import net.minecraft.util.math.AxisAlignedBB;
 
 /** Makes the server believe in a tiny hop right before a hit, so the hit counts as a critical one. */
 public final class Criticals extends Module {
@@ -41,12 +41,7 @@ public final class Criticals extends Module {
     private static boolean safe(EntityPlayerSP p) {
         if (p.isInWater() || p.isInLava() || p.isOnLadder() || p.isRiding() || p.isPotionActive(MobEffects.BLINDNESS) || p.capabilities.isFlying) return false;
         if (Modules.SHELTER.running() || !p.world.getCollisionBoxes(p, p.getEntityBoundingBox().offset(0, HOP, 0)).isEmpty()) return false;
-        // Beside a cliff: nothing within three blocks below one of the neighbouring places.
-        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
-            AxisAlignedBB beside = p.getEntityBoundingBox().offset(x, 0, z).expand(0, -3, 0);
-            if (p.world.getCollisionBoxes(p, beside).isEmpty()) return false;
-        }
-        return true;
+        return !Control.besideCliff(p);
     }
 
     /** Called right before the attack packet of a hit leaves. */
