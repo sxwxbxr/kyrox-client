@@ -134,7 +134,6 @@ public final class SelfTest {
             part(parts, "auras", this::auras);
             part(parts, "criticals", this::criticals);
             part(parts, "timing", this::timing);
-            if (SERVER != null && parts.contains("stopserver")) cmd("stop");
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
             part(parts, "baritone", this::baritone);
@@ -147,6 +146,9 @@ public final class SelfTest {
             part(parts, "bridge", this::bridge);
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
+            part(parts, "sight", this::sight);
+            part(parts, "input", this::input);
+            if (SERVER != null && parts.contains("stopserver")) cmd("stop");
             part(parts, "flight", this::flight);
             part(parts, "afkshort", () -> afk(1, 2, 0));
             part(parts, "afkcheck", () -> afk(4, 3, 0));
@@ -1260,6 +1262,149 @@ public final class SelfTest {
         turn("speed", false);
         set("speed", "mehr", 0.5);
         return 64 - count("cobblestone");
+    }
+
+    /** Average brightness of the picture without its lower quarter, 0 to 255. */
+    private static double light() throws Exception {
+        sleep(30);
+        return get(() -> {
+            java.awt.image.BufferedImage image = ScreenShotHelper.createScreenshot(MC().displayWidth, MC().displayHeight, MC().getFramebuffer());
+            double sum = 0;
+            int n = 0;
+            for (int x = 0; x < image.getWidth(); x += 16) for (int y = 0; y < image.getHeight() * 3 / 4; y += 16, n++) {
+                int c = image.getRGB(x, y);
+                sum += ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3.0;
+            }
+            return sum / n;
+        });
+    }
+
+    private void sight() throws Exception {
+        reset();
+        cmd("fill -6 4 -6 6 10 12 stone 0 hollow");
+        double dark = light();
+        turn("fullbright", true);
+        double bright = light();
+        turn("fullbright", false);
+        check("fullbright lights a closed room", bright > dark + 20 && bright > dark * 2, String.format("%.0f without, %.0f with", dark, bright));
+
+        reset();
+        cmd("time set 6000");
+        double day = light();
+        cmd("effect @p blindness 60 0 true");
+        double blind = light();
+        turn("antiblind", true);
+        double seeing = light();
+        turn("antiblind", false);
+        cmd("effect @p clear");
+        check("antiblind against blindness", blind < day * 0.8 && Math.abs(seeing - day) < day * 0.1, String.format("%.0f normal, %.0f without, %.0f with", day, blind, seeing));
+        cmd("effect @p nausea 60 0 true");
+        sleep(10);
+        boolean ill = get(() -> p().isPotionActive(net.minecraft.init.MobEffects.NAUSEA));
+        turn("antiwobble", true);
+        sleep(5);
+        check("antiwobble removes nausea", ill && !get(() -> p().isPotionActive(net.minecraft.init.MobEffects.NAUSEA)), "had it before " + ill);
+        turn("antiwobble", false);
+        cmd("effect @p clear");
+
+        if (!BaritoneLink.loaded()) return;
+        // No second person here: a player that only this client knows, which is all Baritone looks at.
+        reset();
+        net.minecraft.client.entity.EntityOtherPlayerMP other = get(() -> {
+            net.minecraft.client.entity.EntityOtherPlayerMP o = new net.minecraft.client.entity.EntityOtherPlayerMP(MC().world, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Zielperson"));
+            o.setPosition(12.5, 4, 12.5);
+            MC().world.addEntityToWorld(-99, o);
+            return o;
+        });
+        set("folgen", "spieler", "zielperson");
+        on(() -> m("folgen").run(p()));
+        boolean came = until(() -> p().getDistance(other) < 5, 20);
+        on(() -> other.setPosition(-10.5, 4, 12.5));
+        check("baritone follows a player who moves", came && until(() -> p().getDistance(other) < 5, 20), "first " + came + ", distance " + get(() -> p().getDistance(other)));
+        on(() -> m("stopp").run(p()));
+        on(() -> MC().world.removeEntityFromWorld(-99));
+    }
+
+    // ---- Clicks and keys, handed to the menu and the key bindings, nothing global ----
+
+    private static void key(int key) throws InterruptedException {
+        on(() -> {
+            if (MC().currentScreen instanceof MenuScreen) ((MenuScreen) MC().currentScreen).keyTyped((char) 0, key);
+            else net.minecraft.client.settings.KeyBinding.onTick(key);
+        });
+        sleep(6);
+    }
+
+    private static Object call(Object on, String name) {
+        try {
+            var method = on.getClass().getDeclaredMethod(name);
+            method.setAccessible(true);
+            return method.invoke(on);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** x, y, w, h of a control of the open menu, in pixels. */
+    private static int[] zone(String id) {
+        return get(() -> {
+            try {
+                var field = MenuScreen.class.getDeclaredField("zones");
+                field.setAccessible(true);
+                for (Object z : (List<?>) field.get(MC().currentScreen))
+                    if (call(z, "id").equals(id)) return new int[] {(int) call(z, "x"), (int) call(z, "y"), (int) call(z, "w"), (int) call(z, "h")};
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            throw new IllegalStateException("no control " + id);
+        });
+    }
+
+    private static void click(String id) throws InterruptedException {
+        int[] z = zone(id);
+        on(() -> ((MenuScreen) MC().currentScreen).click(z[0] + z[2] / 2.0, z[1] + z[3] / 2.0));
+        sleep(8);
+    }
+
+    /** The mouse itself is read from LWJGL here, so only the click on the far end of the slider is tried. */
+    private static void drag(String id) throws InterruptedException {
+        int[] z = zone(id);
+        on(() -> ((MenuScreen) MC().currentScreen).click(z[0] + z[2] * 0.95, z[1] + z[3] / 2.0));
+        sleep(3);
+    }
+
+    private void input() throws Exception {
+        reset();
+        key(org.lwjgl.input.Keyboard.KEY_INSERT);
+        check("insert opens the menu", get(() -> MC().currentScreen instanceof MenuScreen), get(() -> String.valueOf(MC().currentScreen)));
+        click("tab.BEWEGEN");
+        click("on.step");
+        check("a click switches a function on", get(() -> m("step").enabled.value), "");
+        click("on.step");
+        check("a second click switches it off", !get(() -> m("step").enabled.value), "");
+
+        click("key.step");
+        key(org.lwjgl.input.Keyboard.KEY_F9);
+        check("a key can be chosen", get(() -> m("step").key.getDisplayName()).equals("F9"), get(() -> m("step").key.getDisplayName()));
+
+        click("tab.KAMPF");
+        click("card.autofight");
+        Setting.Num range = (Setting.Num) m("autofight").settings.stream().filter(v -> v instanceof Setting.Num).findFirst().orElseThrow(IllegalStateException::new);
+        double before = range.value;
+        set("autofight", "mutauto", false);
+        drag("set." + range.key);
+        check("the slider follows a click", range.value > before + (range.max - before) * 0.5, range.key + " " + before + " -> " + range.value);
+        range.value = before;
+        set("autofight", "mutauto", true);
+        key(org.lwjgl.input.Keyboard.KEY_ESCAPE);
+        check("escape closes only the panel", get(() -> MC().currentScreen instanceof MenuScreen), "");
+        key(org.lwjgl.input.Keyboard.KEY_ESCAPE);
+        check("escape closes the menu", get(() -> MC().currentScreen == null), get(() -> String.valueOf(MC().currentScreen)));
+
+        key(org.lwjgl.input.Keyboard.KEY_F9);
+        check("the chosen key switches the function in the game", get(() -> m("step").enabled.value), "");
+        turn("step", false);
+        on(() -> { m("step").key.setKeyCode(0); net.minecraft.client.settings.KeyBinding.resetKeyBindingArrayAndHash(); });
     }
 
     private void again() throws Exception {

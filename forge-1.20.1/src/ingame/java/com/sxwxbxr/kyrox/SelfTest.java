@@ -129,6 +129,9 @@ public final class SelfTest {
             part(parts, "bridge", this::bridge);
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
+            part(parts, "sight", this::sight);
+            part(parts, "input", this::input);
+            part(parts, "rounds", this::rounds);
             part(parts, "afkshort", () -> afk(1, 2));
             part(parts, "afkcheck", () -> afk(4, 3));
             part(parts, "afk", () -> afk(4, 30));
@@ -1226,6 +1229,197 @@ public final class SelfTest {
         turn("speed", false);
         set("speed", "mehr", 0.5);
         return 64 - count("cobblestone");
+    }
+
+    /** Average brightness of the picture without its lower quarter, 0 to 255. */
+    private static double light() throws Exception {
+        sleep(30);
+        return get(() -> {
+            try (var image = Screenshot.takeScreenshot(MC().getMainRenderTarget())) {
+                double sum = 0;
+                int n = 0;
+                for (int x = 0; x < image.getWidth(); x += 16) for (int y = 0; y < image.getHeight() * 3 / 4; y += 16, n++) {
+                    int c = image.getPixelRGBA(x, y);
+                    sum += ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3.0;
+                }
+                return sum / n;
+            }
+        });
+    }
+
+    private void sight() throws Exception {
+        reset();
+        cmd("fill -6 -60 -6 6 -54 12 stone hollow");
+        double dark = light();
+        turn("fullbright", true);
+        double bright = light();
+        turn("fullbright", false);
+        check("fullbright lights a closed room", bright > dark + 20 && bright > dark * 2, String.format("%.0f without, %.0f with", dark, bright));
+
+        reset();
+        cmd("time set noon");
+        double day = light();
+        for (String e : List.of("blindness", "darkness")) {
+            cmd("effect give @p " + e + " 60 0 true");
+            double blind = light();
+            turn("antiblind", true);
+            double seeing = light();
+            turn("antiblind", false);
+            cmd("effect clear @p");
+            check("antiblind against " + e, blind < day * 0.8 && Math.abs(seeing - day) < day * 0.1, String.format("%.0f normal, %.0f without, %.0f with", day, blind, seeing));
+        }
+        var nausea = net.minecraft.world.effect.MobEffects.CONFUSION;
+        cmd("effect give @p nausea 60 0 true");
+        sleep(10);
+        boolean ill = get(() -> p().hasEffect(nausea));
+        turn("antiwobble", true);
+        sleep(5);
+        check("antiwobble removes nausea", ill && !get(() -> p().hasEffect(nausea)), "had it before " + ill);
+        turn("antiwobble", false);
+        cmd("effect clear @p");
+
+        if (!BaritoneLink.loaded()) return;
+        // No second person here: a player that only this client knows, which is all Baritone looks at.
+        reset();
+        var other = get(() -> {
+            var o = new net.minecraft.client.player.RemotePlayer(MC().level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Zielperson"));
+            o.setPos(12.5, -60, 12.5);
+            MC().level.addPlayer(o.getId(), o);
+            return o;
+        });
+        set("folgen", "spieler", "zielperson");
+        on(() -> m("folgen").run(p()));
+        boolean came = until(() -> p().distanceTo(other) < 5, 20);
+        on(() -> other.setPos(-10.5, -60, 12.5));
+        check("baritone follows a player who moves", came && until(() -> p().distanceTo(other) < 5, 20), "first " + came + ", distance " + get(() -> p().distanceTo(other)));
+        on(() -> m("stopp").run(p()));
+        on(() -> other.discard());
+    }
+
+    // ---- Clicks and keys, handed to the game itself, nothing global ----
+
+    private static void key(int key) throws InterruptedException {
+        for (int action : new int[] {1, 0}) {
+            on(() -> MC().keyboardHandler.keyPress(MC().getWindow().getWindow(), key, 0, action, 0));
+            sleep(3);
+        }
+    }
+
+    private static Object call(Object on, String name) {
+        try {
+            var method = on.getClass().getDeclaredMethod(name);
+            method.setAccessible(true);
+            return method.invoke(on);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** x, y, w, h of a control of the open menu, in pixels. */
+    private static int[] zone(String id) {
+        return get(() -> {
+            try {
+                var field = MenuScreen.class.getDeclaredField("zones");
+                field.setAccessible(true);
+                for (Object z : (List<?>) field.get(MC().screen))
+                    if (call(z, "id").equals(id)) return new int[] {(int) call(z, "x"), (int) call(z, "y"), (int) call(z, "w"), (int) call(z, "h")};
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            throw new IllegalStateException("no control " + id);
+        });
+    }
+
+    private static double gui(double pixels) { return pixels / MC().getWindow().getGuiScale(); }
+
+    private static void click(String id) throws InterruptedException {
+        int[] z = zone(id);
+        double x = z[0] + z[2] / 2.0, y = z[1] + z[3] / 2.0;
+        on(() -> MC().screen.mouseClicked(gui(x), gui(y), 0));
+        sleep(2);
+        on(() -> { if (MC().screen != null) MC().screen.mouseReleased(gui(x), gui(y), 0); });
+        sleep(6);
+    }
+
+    private static void drag(String id) throws InterruptedException {
+        int[] z = zone(id);
+        double y = z[1] + z[3] / 2.0, to = z[0] + z[2] * 0.95;
+        on(() -> MC().screen.mouseClicked(gui(z[0] + z[2] * 0.5), gui(y), 0));
+        sleep(3);
+        on(() -> MC().screen.mouseDragged(gui(to), gui(y), 0, 1, 0));
+        sleep(3);
+        on(() -> MC().screen.mouseReleased(gui(to), gui(y), 0));
+    }
+
+    private void input() throws Exception {
+        reset();
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_INSERT);
+        check("insert opens the menu", get(() -> MC().screen instanceof MenuScreen), get(() -> String.valueOf(MC().screen)));
+        click("tab.BEWEGEN");
+        click("on.step");
+        check("a click switches a function on", get(() -> m("step").enabled.value), "");
+        click("on.step");
+        check("a second click switches it off", !get(() -> m("step").enabled.value), "");
+
+        click("key.step");
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_F9);
+        check("a key can be chosen", get(() -> m("step").key.getTranslatedKeyMessage().getString()).equals("F9"), get(() -> m("step").key.getTranslatedKeyMessage().getString()));
+
+        click("tab.KAMPF");
+        click("card.autofight");
+        Setting.Num range = (Setting.Num) m("autofight").settings.stream().filter(v -> v instanceof Setting.Num).findFirst().orElseThrow(IllegalStateException::new);
+        double before = range.value;
+        set("autofight", "mutauto", false);
+        drag("set." + range.key);
+        check("the slider follows the mouse", range.value > before + (range.max - before) * 0.5, range.key + " " + before + " -> " + range.value);
+        range.value = before;
+        set("autofight", "mutauto", true);
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+        check("escape closes only the panel", get(() -> MC().screen instanceof MenuScreen), "");
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+        check("escape closes the menu", get(() -> MC().screen == null), get(() -> String.valueOf(MC().screen)));
+
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_F9);
+        check("the chosen key switches the function in the game", get(() -> m("step").enabled.value), "");
+        turn("step", false);
+        on(() -> { m("step").key.setKey(com.mojang.blaze3d.platform.InputConstants.UNKNOWN); net.minecraft.client.KeyMapping.resetMapping(); });
+    }
+
+    /** Ten minutes of one mining job with a fight in every round; the job is only started again after it has stood still. */
+    private void rounds() throws Exception {
+        equip(true);
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+        long end = System.currentTimeMillis() + 10 * 60000L;
+        int round = 0, stalls = 0, lost = 0, mined = 0, before = deaths;
+        while (System.currentTimeMillis() < end) {
+            round++;
+            for (int i = 0; i < 12; i++) cmd("setblock " + (i % 4 * 5 - 8) + " -60 " + (8 + i / 4 * 5) + " diamond_ore");
+            cmd("clear @p diamond");
+            cmd("item replace entity @p hotbar.0 with diamond_sword");
+            cmd("item replace entity @p hotbar.1 with diamond_pickaxe");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+            sleep(10);
+            turn("autofight", true);
+            if (!get(BaritoneLink::working)) on(() -> m("abbauen").run(p()));
+            boolean began = until(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 2, 30);
+            cmd("time set midnight");
+            cmd("execute at @p run summon zombie ~4 ~ ~5 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
+            if (round % 2 == 0) cmd("execute at @p run summon skeleton ~-5 ~ ~8 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}],HandItems:[{id:\"minecraft:bow\",Count:1b},{}]}");
+            boolean won = until(() -> alive0("zombie") + alive0("skeleton") == 0, 45);
+            int during = count("diamond");
+            boolean on = until(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= during + 2, 30);
+            LOG.info("SELFTEST round {}: began {}, won {}, {} diamonds then {}, goes on {}, job {}, defending {}, {}, shelter {}, screen {}, health {}, at {}, ores left {}", round, began, won, during, count("diamond"), on,
+                    get(BaritoneLink::working), get(() -> Modules.AUTO_FIGHT.defending()), get(() -> Modules.AUTO_FIGHT.status()), get(() -> Modules.SHELTER.running()), get(() -> String.valueOf(MC().screen)), get(() -> p().getHealth()),
+                    get(() -> p().blockPosition().toShortString()), get(() -> { int n = 0; for (int i = 0; i < 12; i++) if (MC().level.getBlockState(new BlockPos(i % 4 * 5 - 8, -60, 8 + i / 4 * 5)).is(net.minecraft.world.level.block.Blocks.DIAMOND_ORE)) n++; return n; }));
+            mined += count("diamond");
+            if (!won) { lost++; cmd("kill @e[type=!player,type=!item]"); }
+            if (!began || won && !on) { stalls++; on(BaritoneLink::stop); }
+            if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); reset(); equip(true); }
+        }
+        on(BaritoneLink::stop);
+        turn("autofight", false);
+        cmd("time set noon");
+        check("mining goes on after every fight", stalls == 0 && deaths == before, round + " rounds, " + stalls + " stood still, " + lost + " fights not won in 45 s, " + mined + " diamonds, deaths " + (deaths - before));
     }
 
     private void again() throws Exception {

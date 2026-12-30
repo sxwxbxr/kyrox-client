@@ -1,26 +1,27 @@
 # Runs the self test with low priority and ends its own game at once if that game ever gets a visible window.
-param([string]$Parts = 'menu', [string]$Log = 'run/selftest.log', [int]$Minutes = 9, [string]$Game = '', [string]$Server = '')
+param([string]$Parts = 'menu', [string]$Log = 'run/selftest.log', [int]$Minutes = 9, [string]$Game = '', [string]$Server = '', [ValidateSet('neoforge-26.1.2', 'forge-1.20.1')][string]$Project = 'neoforge-26.1.2', [string]$Loader = '')
 Set-Location (Split-Path $PSScriptRoot)
 $free = [int]((Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory / 1024)
 if ($free -lt 8000) { "only $free MB free, not started"; exit 1 }
 # A worktree has no JDK of its own.
 $jdk = if (Test-Path '.jdk') { '.jdk' } else { '../../.jdk' }
 $env:JAVA_HOME = (Resolve-Path "$jdk/jdk-25*").Path
-$own = [regex]::Escape("$(Get-Location)\neoforge-26.1.2")
+$own = [regex]::Escape("$(Get-Location)\$Project")
 $env:ALSOFT_DRIVERS = 'null'
 # A fresh folder would show the loader's window and play sound.
-$dir = if ($Game) { $Game } else { 'run/selftest' }
+$own1 = if ($Project -eq 'forge-1.20.1') { 'run/selftest-1201' } else { 'run/selftest' }
+$dir = if ($Game) { $Game } else { $own1 }
 $quiet = (Select-String "$dir/config/fml.toml" -Pattern '^earlyWindowControl\s*=\s*false' -Quiet -ErrorAction SilentlyContinue) -and
-    (Select-String "$dir/options.txt" -Pattern '^soundCategory_master:0\.0' -Quiet -ErrorAction SilentlyContinue) -and (Test-Path "$dir/mods/hiddenwindow*.jar")
+    (Select-String "$dir/options.txt" -Pattern '^soundCategory_master:0\.0' -Quiet -ErrorAction SilentlyContinue) -and ((Test-Path "$dir/mods/hiddenwindow*.jar") -or $Project -eq 'forge-1.20.1')
 if (-not $quiet) { "$dir is not prepared for a silent, hidden game, not started"; exit 1 }
-$stop = if ($Game) { "$Game/selftest.stop" } else { 'run/selftest/selftest.stop' }
+$stop = if ($Game) { "$Game/selftest.stop" } else { "$own1/selftest.stop" }
 if (Test-Path $stop) { Remove-Item $stop }
 $status = Join-Path (Split-Path $stop) 'afk-status.txt'
 if (Test-Path $status) { Remove-Item $status }
 if ($Game) {
     $p = Start-Process "$env:JAVA_HOME\bin\java.exe" -ArgumentList '@launch.args' -WorkingDirectory $Game -WindowStyle Hidden -PassThru -RedirectStandardOutput $Log -RedirectStandardError "$Log.err"
 } else {
-    $p = Start-Process cmd -ArgumentList "/c .\gradlew.bat --no-daemon --priority low :neoforge-26.1.2:runSelftest -Pparts=$Parts $(if ($Server) { "-Pserver=$Server" }) > $($Log -replace '/','\') 2>&1" -WindowStyle Hidden -PassThru
+    $p = Start-Process cmd -ArgumentList "/c .\gradlew.bat --no-daemon --priority low :${Project}:runSelftest -Pparts=$Parts $(if ($Loader) { "-Ploader=$Loader" }) $(if ($Server) { "-Pserver=$Server" }) > $($Log -replace '/','\') 2>&1" -WindowStyle Hidden -PassThru
 }
 $p.PriorityClass = 'BelowNormal'
 $end = (Get-Date).AddMinutes($Minutes); $seen = $false

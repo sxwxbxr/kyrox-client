@@ -268,6 +268,8 @@ public final class SelfTest {
         sleep(4);
         cmd("kill @e[type=!player]");
         cmd("gamemode survival @p");
+        // Some packs put the first spawn high in the air.
+        cmd("spawnpoint @p 0 -60 0");
         cmd("clear @p");
         cmd("effect clear @p");
         cmd("fill -24 -61 -24 24 -61 24 grass_block");

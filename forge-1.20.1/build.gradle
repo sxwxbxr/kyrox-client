@@ -11,13 +11,28 @@ sourceSets { hidden; ingame { compileClasspath += main.output; runtimeClasspath 
 configurations { ingameImplementation.extendsFrom implementation; ingameCompileOnly.extendsFrom compileOnly }
 
 legacyForge {
-    version = '1.20.1-47.4.20'
+    version = '1.20.1-' + providers.gradleProperty('loader').getOrElse('47.4.20')
     validateAccessTransformers = true
     accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
     addModdingDependenciesTo sourceSets.ingame
     addModdingDependenciesTo sourceSets.hidden
     // Plain dedicated server for the tests, without this mod and without Baritone.
+    mods {
+        kyroxTest { sourceSet sourceSets.main; sourceSet project(':core').sourceSets.main; sourceSet sourceSets.ingame }
+        hiddenwindow { sourceSet sourceSets.hidden }
+    }
     runs {
+        // For another loader version: -Ploader=47.0.0. The packs are tested with the real jars instead, see tools/pack.py.
+        selftest {
+            client()
+            sourceSet = sourceSets.ingame
+            loadedMods = [mods.kyroxTest, mods.hiddenwindow]
+            gameDirectory = file('../run/selftest-1201')
+            jvmArguments = ['-Xmx3G', '-XX:ActiveProcessorCount=6']
+            environment 'ALSOFT_DRIVERS', 'null'
+            programArguments.addAll('--username', 'Testspieler', '--mixin.config', 'kyrox.mixins.json', '--mixin.config', 'hiddenwindow.mixins.json')
+            systemProperty 'kyrox.selftest', providers.gradleProperty('parts').getOrElse('menu')
+        }
         testserver {
             server()
             loadedMods = []

@@ -10,7 +10,7 @@ sourceSets { hidden; ingame { compileClasspath += main.output; runtimeClasspath 
 configurations { ingameImplementation.extendsFrom implementation }
 
 neoForge {
-    version = '26.1.2.109'
+    version = providers.gradleProperty('loader').getOrElse('26.1.2.109')
     accessTransformers.from 'src/main/resources/META-INF/accesstransformer.cfg'
     addModdingDependenciesTo sourceSets.ingame
     addModdingDependenciesTo sourceSets.hidden
