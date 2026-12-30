@@ -139,7 +139,7 @@ public final class Control {
         return false;
     }
 
-    private static boolean dangerous(BlockState s) {
+    public static boolean dangerous(BlockState s) {
         return s.getFluidState().is(FluidTags.LAVA) || s.is(BlockTags.FIRE) || s.is(BlockTags.CAMPFIRES) || s.is(Blocks.CACTUS)
                 || s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.SWEET_BERRY_BUSH) || s.is(Blocks.POWDER_SNOW) || s.is(Blocks.WITHER_ROSE) || s.is(Blocks.COBWEB);
     }

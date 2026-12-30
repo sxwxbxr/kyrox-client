@@ -58,6 +58,7 @@ public final class Weapons {
         int sharp = level(p, s, Enchantments.SHARPNESS);
         var strength = p.getEffect(MobEffects.DAMAGE_BOOST);
         if (strength != null) damage += 3 * (strength.getAmplifier() + 1);
+        if (p.hasEffect(MobEffects.WEAKNESS)) damage -= 4 * (p.getEffect(MobEffects.WEAKNESS).getAmplifier() + 1);
         // Critical hits count only as far as they really happen; they do not multiply the enchantment.
         damage *= 1 + 0.5 * Modules.CRITICALS.share();
         if (sharp > 0) damage += 0.5 * sharp + 0.5;

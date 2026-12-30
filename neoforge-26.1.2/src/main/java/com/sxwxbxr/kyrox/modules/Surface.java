@@ -70,9 +70,7 @@ final class Surface {
             }
             Hands.take(this, p);
             digging = true;
-            p.getInventory().setSelectedSlot(Items.AutoTool.best(p, p.level().getBlockState(at)));
-            Control.look(p, Vec3.atCenterOf(at));
-            if (Minecraft.getInstance().gameMode.continueDestroyBlock(at, Direction.DOWN)) p.swing(InteractionHand.MAIN_HAND);
+            dig(p, at);
             return true;
         }
         double dx = eyes.getX() + next[0] + 0.5 - p.getX(), dz = eyes.getZ() + next[2] + 0.5 - p.getZ();
@@ -80,5 +78,11 @@ final class Surface {
         if (Math.hypot(dx, dz) < 0.1) dx = dz = 0;
         Control.move(dx, dz, next[1] >= 0, false);
         return true;
+    }
+
+    static void dig(LocalPlayer p, BlockPos at) {
+        p.getInventory().setSelectedSlot(Items.AutoTool.best(p, p.level().getBlockState(at)));
+        Control.look(p, Vec3.atCenterOf(at));
+        if (Minecraft.getInstance().gameMode.continueDestroyBlock(at, Direction.DOWN)) p.swing(InteractionHand.MAIN_HAND);
     }
 }

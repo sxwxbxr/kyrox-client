@@ -20,9 +20,14 @@ public final class Fight {
         }
     }
 
-    /** @param hit expected loss per hit after own armour @param interval ticks between its hits @param known false = guessed */
+    /** @param hit expected loss per hit after own armour @param interval ticks between its hits @param known false = guessed
+     * @param first throws potions: only close to it is it harmless, because it drinks after a hit */
     public record Enemy(int id, double health, Defence defence, double hit, double interval, double distance,
-                        boolean ranged, boolean exploding, boolean reachable, boolean known) {}
+                        boolean ranged, boolean exploding, boolean reachable, boolean known, boolean first) {
+        public Enemy(int id, double health, Defence defence, double hit, double interval, double distance, boolean ranged, boolean exploding, boolean reachable, boolean known) {
+            this(id, health, defence, hit, interval, distance, ranged, exploding, reachable, known, false);
+        }
+    }
 
     /** How the fight looks: plenty of reserve, close, or lost. */
     public enum Style {
@@ -188,6 +193,12 @@ public final class Fight {
         boolean canBunker = self.canBunker && !(self.held && nearest <= IN_THE_WAY);
         if (canBunker && nearest <= MELEE_FROM && self.health <= self.lowHealth())
             return new Decision(Action.BUNKER, -1, -1, o, "Leben sehr niedrig, einmauern");
+        Enemy witch = enemies.stream().filter(e -> e.first && e.reachable).min(Comparator.comparingDouble((Enemy e) -> e.id == previous.target ? 0 : e.distance)).orElse(null);
+        if (witch != null && (o.style != Style.BAD || enemies.size() == 1)) {
+            boolean engaged = previous.action == Action.FIGHT && previous.target == witch.id;
+            if (self.health > self.lowHealth() + (engaged ? 0 : witch.hit / 2))
+                return new Decision(Action.FIGHT, witch.id, bestWeapon(weapons, witch, false, 1), o, "Hexe zuerst");
+        }
         if (o.style == Style.BAD) {
             String why = self.health <= self.returnHealth() ? "Leben niedrig" : "Kampf zu teuer";
             if ((self.cornered || self.held) && canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + (self.held ? ", komme nicht weg" : ", eingekesselt"));

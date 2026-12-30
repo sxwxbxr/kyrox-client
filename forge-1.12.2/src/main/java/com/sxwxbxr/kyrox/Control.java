@@ -141,7 +141,7 @@ public final class Control {
         return false;
     }
 
-    private static boolean dangerous(IBlockState s) {
+    public static boolean dangerous(IBlockState s) {
         Material m = s.getMaterial();
         return m == Material.LAVA || m == Material.FIRE || m == Material.CACTUS || s.getBlock() == Blocks.MAGMA || s.getBlock() == Blocks.WEB;
     }

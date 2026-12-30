@@ -229,4 +229,27 @@ class FightTest {
         assertEquals(Action.BUNKER, Fight.decide(held, List.of(further), List.of(SWORD), Decision.NOTHING).action());
         assertEquals(Action.FIGHT, Fight.decide(new Self(12, 20, 0.5, false, false, false, true, 15, true), List.of(further), List.of(SWORD), Decision.NOTHING).action(), "no blocks");
     }
+
+    private static Enemy witch(double distance, boolean reachable) {
+        return new Enemy(9, 26, Defence.NONE, 6, 60, distance, true, false, reachable, true, true);
+    }
+
+    private static Fight.Self healthy(double health) {
+        return new Fight.Self(health, 20, 0.5, false, false, true, true, 0, false);
+    }
+
+    @Test void theWitchComesBeforeTheZombie() {
+        Enemy zombie = new Enemy(1, 20, Defence.NONE, 3, 20, 2, false, false, true, true);
+        var sword = List.of(new Weapon(7, 12.5, true, false));
+        assertEquals(9, Fight.decide(healthy(20), List.of(zombie, witch(7, true)), sword, Decision.NOTHING).target());
+        assertEquals(1, Fight.decide(healthy(20), List.of(zombie, witch(7, false)), sword, Decision.NOTHING).target());
+    }
+
+    @Test void nobodyRunsAtAWitchWithLittleHealthButStaysWithHer() {
+        var sword = List.of(new Weapon(7, 12.5, true, false));
+        Decision far = Fight.decide(healthy(8), List.of(witch(7, true)), sword, Decision.NOTHING);
+        assertNotEquals("Hexe zuerst", far.reason());
+        Decision near = new Decision(Fight.Action.FIGHT, 9, 0, Fight.Outlook.CALM, "");
+        assertEquals("Hexe zuerst", Fight.decide(healthy(8), List.of(witch(2, true)), sword, near).reason());
+    }
 }

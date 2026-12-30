@@ -138,6 +138,7 @@ public final class SelfTest {
             part(parts, "arm", this::arm);
             part(parts, "ledge", this::ledge);
             part(parts, "snipe", this::snipe);
+            part(parts, "witch", this::witch);
             part(parts, "back", this::back);
             part(parts, "fetch", this::fetch);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
@@ -2057,12 +2058,56 @@ public final class SelfTest {
                 low[0] = Math.min(low[0], get(() -> p() == null ? 0 : p().getHealth()));
                 closed |= get(() -> Modules.SHELTER.closed());
             }
-            check("hides from the witch on the ledge " + round, closed && low[0] > 6 && deaths == before, "closed " + closed + ", lowest health " + low[0]);
+            boolean dead = alive("witch") == 0;
+            check("hides from the witch on the ledge or kills it " + round, (closed || dead) && low[0] > 6 && deaths == before, "closed " + closed + ", dead " + dead + ", lowest health " + low[0]);
             turn("autofight", false);
             cmd("kill @e[type=witch]");
         }
         cmd("difficulty normal");
         cmd("fill -2 -60 -2 2 -52 10 air");
+    }
+
+    /** Twelve witches one after the other on open ground, on hard and with iron armour. */
+    private void witch() throws Exception {
+        cmd("gamerule doMobSpawning false");
+        int won = 0, hidden = 0;
+        double time = 0, lost = 0;
+        float worst = 20;
+        for (int round = 0; round < 12; round++) {
+            reset();
+            cmd("difficulty hard");
+            equip(true);
+            cmd("item replace entity @p hotbar.0 with iron_sword");
+            cmd("item replace entity @p hotbar.4 with air");
+            sleep(5);
+            turn("autofight", true);
+            int before = deaths;
+            double angle = round * Math.PI / 6;
+            cmd(String.format(java.util.Locale.ROOT, "summon witch %.1f -60 %.1f {PersistenceRequired:1b}", 0.5 + 8 * Math.cos(angle), 0.5 + 8 * Math.sin(angle)));
+            sleep(3);
+            long start = System.currentTimeMillis();
+            float low = 20, seen = 20, sum = 0;
+            boolean closed = false, dead = false;
+            while (!dead && deaths == before && System.currentTimeMillis() - start < 15000) {
+                Thread.sleep(50);
+                float now = get(() -> p() == null ? 0 : p().getHealth());
+                sum += Math.max(0, seen - now);
+                seen = now;
+                low = Math.min(low, now);
+                closed |= get(() -> Modules.SHELTER.running());
+                dead = alive("witch") == 0;
+            }
+            if (dead && deaths == before) won++;
+            if (closed) hidden++;
+            time += (System.currentTimeMillis() - start) / 1000.0;
+            lost += sum;
+            worst = Math.min(worst, deaths > before ? 0 : low);
+            LOG.info("SELFTEST witch {}: dead {}, {} s, lost {}, lowest {}, shelter {}, died {}", round, dead, (System.currentTimeMillis() - start) / 1000.0, sum, low, closed, deaths - before);
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+        }
+        LOG.info("SELFTEST witch sum: {} of 12 killed within 15 s, {} s each, health lost {} each, lowest {}, sheltered {}", won, time / 12, lost / 12, worst, hidden);
+        cmd("difficulty normal");
     }
 
     private static final List<String> SCENES = List.of("witch above", "witch 7 blocks", "witch behind a corner", "skeleton above", "witch and zombie");
@@ -2102,7 +2147,7 @@ public final class SelfTest {
     /** Attackers out of reach in the middle of unattended mining, on hard, every scene at ten places. */
     private void snipe() throws Exception {
         cmd("gamerule doMobSpawning false");
-        int[] good = new int[SCENES.size()], hidden = new int[SCENES.size()], tries = new int[SCENES.size()];
+        int[] good = new int[SCENES.size()], hidden = new int[SCENES.size()], killed = new int[SCENES.size()], tries = new int[SCENES.size()];
         float[] lowest = new float[SCENES.size()];
         java.util.Arrays.fill(lowest, 20);
         int first = Integer.getInteger("kyrox.selftest.place", 100);
@@ -2124,19 +2169,23 @@ public final class SelfTest {
                 scene(i);
                 float low = 20;
                 boolean closed = false, left = false;
+                long start = System.currentTimeMillis();
+                double dead = -1;
                 for (int t = 0; t < 150 && !left && deaths == before; t++) {
                     Thread.sleep(200);
                     float[] now = get(() -> p() == null ? new float[] {-1, 0, 0} : new float[] {p().getHealth(), Modules.SHELTER.closed() ? 1 : 0, m("afkmining").enabled.value ? 1 : 0});
                     left = now[0] < 0 || now[2] == 0;
                     if (!left) low = Math.min(low, now[0]);
                     closed |= now[1] == 1;
+                    if (!left && dead < 0 && t > 5 && alive(scene == 3 ? "skeleton" : "witch") == 0) dead = (System.currentTimeMillis() - start) / 1000.0;
                 }
+                if (dead >= 0) killed[i]++;
                 boolean died = deaths > before;
                 tries[i]++;
                 if (closed) hidden[i]++;
                 if (!died && !left) good[i]++;
                 lowest[i] = Math.min(lowest[i], died ? 0 : low);
-                check("snipe " + SCENES.get(scene) + " place " + place, !died && !left, "lowest health " + low + ", shelter " + closed + ", left " + left + ", died " + died + ", parked " + get(SelfTest::parked) + ", at " + where);
+                check("snipe " + SCENES.get(scene) + " place " + place, !died && !left, "lowest health " + low + ", shelter " + closed + ", left " + left + ", died " + died + ", killed after " + dead + " s, parked " + get(SelfTest::parked) + ", at " + where);
                 if (get(() -> p() == null)) rejoin();
                 cmd("kill @e[type=witch]");
                 cmd("kill @e[type=skeleton]");
@@ -2149,7 +2198,7 @@ public final class SelfTest {
             }
             turn("afkmining", false);
         }
-        for (int i = 0; i < SCENES.size(); i++) LOG.info("SELFTEST snipe sum {}: {} of {} without death or leaving, hidden {}, lowest health {}", SCENES.get(i), good[i], tries[i], hidden[i], lowest[i]);
+        for (int i = 0; i < SCENES.size(); i++) LOG.info("SELFTEST snipe sum {}: {} of {} without death or leaving, killed {}, hidden {}, lowest health {}", SCENES.get(i), good[i], tries[i], killed[i], hidden[i], lowest[i]);
     }
 
     /** Leaves because of danger and comes back while the witch is still there. */

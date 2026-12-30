@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import java.util.Set;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
@@ -78,6 +79,7 @@ public final class AutoFight extends Module {
     /** Tick of the last enemy or arrow, for the job that waits. */
     private long threat = -1000;
     private final Guard guard = new Guard();
+    private final Hunt hunt = new Hunt();
     private Held held = new Held();
     private Steady steady = new Steady();
     /** Up to here from the middle of the view a shield still covers a hit, with something to spare. */
@@ -154,12 +156,19 @@ public final class AutoFight extends Module {
         waysUntil = attackedUntil = 0;
         struck = -1000;
         guard.reset();
+        hunt.reset();
         parry.reset();
         threat = -1000;
         last = Decision.NOTHING;
     }
 
+    /** Asked by mixin.MinecraftMixin, like Shelter.digging. */
+    public boolean digging() {
+        return hunt.digging();
+    }
+
     @Override protected void onDisable(LocalPlayer p) {
+        hunt.reset();
         defending = false;
         shown = null;
         last = Decision.NOTHING;
@@ -174,6 +183,7 @@ public final class AutoFight extends Module {
 
     @Override protected void tick(LocalPlayer p) {
         now++;
+        hunt.tick(now);
         worstHit = 0;
         learn(p);
         held.tick(runs, p.getX(), p.getZ(), lost);
@@ -203,12 +213,12 @@ public final class AutoFight extends Module {
             fled = 0;
             return;
         }
-        List<Dodge.Arrow> arrows = arrows(p);
+        List<Dodge.Arrow> arrows = arrows(p, true);
         Weapons.Hotbar hotbar = Weapons.hotbar(p);
         double[] away = flee(p, byId.values());
         long close = enemies.stream().filter(e -> e.distance() < 3.5).count();
         boolean cornered = steady.cornered(now, !enemies.isEmpty() && (away == null || close >= 3)) && !enemies.isEmpty();
-        var self = new Fight.Self(Weapons.health(p), p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
+        var self = new Fight.Self(Weapons.health(p) - poison(p), p.getMaxHealth(), courage.value, Use.healing(p) >= 0, cornered,
                 bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18, fled, held.held());
         Decision d = steady.decide(now, Fight.decide(self, enemies, hotbar.weapons(), last), enemies, hotbar.weapons().size());
         last = d;
@@ -216,10 +226,10 @@ public final class AutoFight extends Module {
         LivingEntity target = byId.get(d.target());
 
         boolean busy = guard.tick(now, d.action() == Action.NONE ? -1 : target == null ? 0 : target.getId(), target == null ? 0 : target.getHealth(),
-                target == null || canHit(p, target));
+                target == null || canHit(p, target) || hunt.after(target));
         defending = busy || !arrows.isEmpty();
         if (d.action() != Action.NONE || !arrows.isEmpty()) threat = now;
-        if (defending) act(p, d, target, hotbar, byId, shooters, arrows, away, blows(p, enemies, byId, arrows));
+        if (defending) act(p, d, target, hotbar, byId, shooters, arrows, away, blows(p, enemies, byId, arrows(p, false)));
         else Hands.release(this, p);
         shown = target;
         hide(p, d);
@@ -237,6 +247,22 @@ public final class AutoFight extends Module {
         Kyrox.LOG.info("Hiding from {} out of reach", near.isEmpty() ? "somebody" : near.get(0).getType());
         Vec3 from = threat(p, near);
         Modules.SHELTER.start(p, from.x, from.z, false);
+    }
+
+    /** What poison takes in the next five seconds; it never kills. */
+    private static double poison(LocalPlayer p) {
+        var poison = p.getEffect(MobEffects.POISON);
+        return poison == null ? 0 : Math.max(0, Math.min(Weapons.health(p) - 1, Math.min(100, poison.getDuration()) / (double) Math.max(1, 25 >> poison.getAmplifier())));
+    }
+
+    /** Nothing in the way to it. */
+    private static boolean straight(LocalPlayer p, LivingEntity e) {
+        return canHit(p, e) || p.hasLineOfSight(e) && Math.abs(e.getY() - p.getY()) <= 2.5 && Control.walkable(p, e.getX(), e.getZ());
+    }
+
+    /** Nobody hits from behind on the way. */
+    private boolean nobodyElse(LocalPlayer p, LivingEntity witch) {
+        return Targets.near(p, 3.5, players.value, animals.value, false).stream().allMatch(e -> e == witch || e instanceof Witch);
     }
 
     private static boolean canHit(LocalPlayer p, LivingEntity e) {
@@ -271,7 +297,7 @@ public final class AutoFight extends Module {
             double distance = Targets.distance(p, e);
             boolean sees = p.hasLineOfSight(e), aims = sees && aims(p, e);
             boolean exploding = e instanceof Creeper c && (c.getSwellDir() > 0 || c.isIgnited());
-            boolean harms = e.getId() == attacker && now < attackedUntil || exploding && distance < 5;
+            boolean harms = e.getId() == attacker && now < attackedUntil || exploding && distance < 5 || hunt.after(e);
             if (!aims && !harms && (distance > noticed || !sees && !hasWay(p, e))) continue;
             if (!harms && guard.ignored(e.getId(), now, canHit(p, e))) continue;
             if (aims) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
@@ -283,7 +309,9 @@ public final class AutoFight extends Module {
             boolean known = hit >= 0 || type.startsWith("minecraft:") && !e.hasGlowingTag();
             if (hit < 0) hit = e instanceof Witch ? HARMING : Damage.taken(e instanceof net.minecraft.world.entity.player.Player ? raw(e, aims) : Damage.scaled(raw(e, aims), p.level().getDifficulty().getId()), mine);
             boolean reachable = sees && (distance <= Modules.KILLAURA.reach(p) || Math.abs(e.getY() - p.getY()) <= 2.5);
-            out.add(new Enemy(e.getId(), Weapons.health(e), Weapons.defence(e), hit, e instanceof Creeper ? 60 : aims ? 40 : 20, distance, aims, exploding, reachable, known));
+            boolean witch = e instanceof Witch;
+            if (witch) reachable = straight(p, e) || nobodyElse(p, e) && hunt.leads(p, e, Modules.KILLAURA.reach(p));
+            out.add(new Enemy(e.getId(), Weapons.health(e), Weapons.defence(e), hit, e instanceof Creeper || witch ? 60 : aims ? 40 : 20, distance, aims, exploding, reachable, known, witch));
         }
         return out;
     }
@@ -306,10 +334,12 @@ public final class AutoFight extends Module {
     }
 
     /** Projectiles that will pass within a block and a half. */
-    private static List<Dodge.Arrow> arrows(LocalPlayer p) {
+    private static List<Dodge.Arrow> arrows(LocalPlayer p, boolean potions) {
         List<Dodge.Arrow> out = new ArrayList<>();
         for (Projectile a : p.level().getEntitiesOfClass(Projectile.class, p.getBoundingBox().inflate(30))) {
             Vec3 v = a.getDeltaMovement(), to = p.getBoundingBox().getCenter().subtract(a.position());
+            // A shield does not hold off what splashes.
+            if (!potions && a instanceof net.minecraft.world.entity.projectile.ThrownPotion) continue;
             if (a.getOwner() == p || v.lengthSqr() < 0.04 || a.onGround()) continue;
             if (a.getOwner() != null && Targets.kind(a.getOwner()) == Kind.PET) continue;
             double t = to.dot(v) / v.lengthSqr();
@@ -375,6 +405,17 @@ public final class AutoFight extends Module {
     }
 
     private void fight(LocalPlayer p, LivingEntity t, int slot, Map<Integer, LivingEntity> byId, List<Dodge.Arrow> arrows, double aggression, double[] back, boolean hands, List<Blow> blows) {
+        boolean witch = t instanceof Witch;
+        if (witch && canHit(p, t)) hunt.arrived(t);
+        if (witch && !straight(p, t)) {
+            if (hands) hunt.step(p, t);
+            return;
+        }
+        // It throws less the closer one stays, and nothing at all while it drinks.
+        if (witch) {
+            aggression = 1;
+            back = null;
+        }
         double distance = Targets.distance(p, t), reach = Modules.KILLAURA.reach(p);
         float charge = p.getAttackStrengthScale(0);
         // With reserve it stays close all the time, in a tight fight it only steps in for the hit.
@@ -388,7 +429,7 @@ public final class AutoFight extends Module {
             side = random.nextBoolean() ? 1 : -1;
             sideUntil = p.tickCount + 15 + random.nextInt(25);
         }
-        double strafe = distance < 6 ? 0.5 * side : 0;
+        double strafe = distance < (witch ? 0 : 6) ? 0.5 * side : 0;
         double mx = to.x * ahead - to.z * strafe, mz = to.z * ahead + to.x * strafe;
         if (!clear(p, mx, mz)) {
             side = -side;
@@ -409,7 +450,7 @@ public final class AutoFight extends Module {
         // A hit in the air is a critical one and does not sweep.
         boolean leap = single && (aggression > 0.3 || friendsNear) && p.onGround() && charge > 0.5 && distance < reach + 0.3 && !p.isInWater()
                 && !Control.besideCliff(p) && !(friendsNear ? Modules.CRITICALS.replacesLeap(p) : Modules.CRITICALS.works());
-        Control.move(mx, mz, leap || Control.climbs(p, mx, mz), distance > 4);
+        Control.move(mx, mz, leap || Control.climbs(p, mx, mz), distance > (witch ? 2.5 : 4));
         if (!hands) return;
 
         Control.look(p, t.getBoundingBox().getCenter());
@@ -467,7 +508,7 @@ public final class AutoFight extends Module {
                 continue;
             }
             boolean axe = by.getMainHandItem().canDisableShield(p.getOffhandItem(), p, by);
-            if (!axe && !e.ranged() && p.hasLineOfSight(by)) out.add(new Blow(by.getEyePosition(), e.id(), parry.next(e.id(), now, reach(by)), false));
+            if (!axe && !e.ranged() && !e.first() && p.hasLineOfSight(by)) out.add(new Blow(by.getEyePosition(), e.id(), parry.next(e.id(), now, reach(by)), false));
         }
         for (Dodge.Arrow a : arrows)
             out.add(new Blow(p.getEyePosition().add(new Vec3(-a.vx() * 10, 0, -a.vz() * 10)), -1, Math.hypot(a.x() - p.getX(), a.z() - p.getZ()) / Math.max(0.1, Math.hypot(a.vx(), a.vz())), false));

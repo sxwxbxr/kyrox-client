@@ -11,6 +11,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 class MinecraftMixin {
     @Inject(method = "continueAttack", at = @At("HEAD"), cancellable = true)
     private void kyrox$keepDigging(boolean down, CallbackInfo ci) {
-        if (down && Modules.fighting() || Modules.SHELTER.digging() || Modules.RESTOCK.digging() || Modules.AFK_MINING.digging()) ci.cancel();
+        if (down && Modules.fighting() || Modules.SHELTER.digging() || Modules.RESTOCK.digging() || Modules.AFK_MINING.digging() || Modules.AUTO_FIGHT.digging()) ci.cancel();
     }
 }

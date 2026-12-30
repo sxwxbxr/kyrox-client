@@ -52,6 +52,7 @@ public final class Weapons {
         double speed = attribute(s, Attributes.ATTACK_SPEED, p.getAttributeBaseValue(Attributes.ATTACK_SPEED));
         var strength = p.getEffect(MobEffects.DAMAGE_BOOST);
         if (strength != null) damage += 3 * (strength.getAmplifier() + 1);
+        if (p.hasEffect(MobEffects.WEAKNESS)) damage -= 4 * (p.getEffect(MobEffects.WEAKNESS).getAmplifier() + 1);
         // Critical hits count only as far as they really happen; they do not multiply the enchantment.
         damage = damage * (1 + 0.5 * Modules.CRITICALS.share()) + EnchantmentHelper.getDamageBonus(s, MobType.UNDEFINED);
         return new Weapon(Math.max(0, damage), 20 / Math.max(0.1, speed), s.canPerformAction(ToolActions.SWORD_SWEEP), false);
