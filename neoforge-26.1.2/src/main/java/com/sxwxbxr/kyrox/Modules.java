@@ -111,7 +111,7 @@ public final class Modules {
                 failed(m, e);
             }
         }
-        BaritoneLink.setPause(Hands.using() || fighting() || SHELTER.running() || AFK_MINING.storing() || RESTOCK.running());
+        BaritoneLink.setPause(Hands.using() || fighting() || AUTO_FIGHT.holdsJob() || SHELTER.running() || AFK_MINING.storing() || RESTOCK.running());
         if (ok) BaritoneLink.resume(p.getX(), p.getY(), p.getZ());
         AFK_MINING.leaveIfWanted(p);
     }

@@ -22,9 +22,11 @@ import com.sxwxbxr.kyrox.core.Guard;
 import com.sxwxbxr.kyrox.core.Held;
 import com.sxwxbxr.kyrox.core.Kind;
 import com.sxwxbxr.kyrox.core.Reach;
+import com.sxwxbxr.kyrox.core.Parry;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -65,10 +67,15 @@ public final class AutoFight extends Module {
     private final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
     private final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", false);
     private final Setting.Bool shield = bool("schild", "Schild benutzen", true);
+    private final Setting.Num ahead = num("schildvorlauf", "Schild so viele Sekunden vor einem Treffer heben", 0.5, 0.3, 2, 0.1);
+    private final Setting.Num rest = num("pause", "Baritone wartet nach dem Kampf (Sekunden)", 3, 0, 30, 1);
     private final Setting.Bool potions = bool("traenke", "Tränke vor knappen Kämpfen", true);
     private final Setting.Bool bunker = bool("bunker", "Notbunker bauen", true);
     private final Setting.Bool show = bool("anzeige", "S, T und Stil beim Ziel zeigen", true);
 
+    private final Parry parry = new Parry();
+    /** Tick of the last enemy or arrow, for the job that waits. */
+    private long threat = -1000;
     private final Guard guard = new Guard();
     private Held held = new Held();
     /** The last tick asked for running. */
@@ -95,6 +102,11 @@ public final class AutoFight extends Module {
     /** The job of Baritone has to wait. */
     public boolean defending() {
         return active() && defending;
+    }
+
+    /** Baritone stands still during a fight and for a while afterwards. */
+    public boolean holdsJob() {
+        return active() && (defending || now - threat < rest.value * 20);
     }
 
     /** Target whose numbers belong on the screen, or null. */
@@ -134,6 +146,8 @@ public final class AutoFight extends Module {
         held = new Held();
         waysUntil = attackedUntil = 0;
         guard.reset();
+        parry.reset();
+        threat = -1000;
         last = Decision.NOTHING;
     }
 
@@ -160,6 +174,8 @@ public final class AutoFight extends Module {
         Map<Integer, LivingEntity> byId = new HashMap<>();
         List<Dodge.Shooter> shooters = new ArrayList<>();
         List<Enemy> enemies = enemies(p, byId, shooters);
+        parry.tick(now);
+        for (Enemy e : enemies) parry.see(e.id(), now, byId.get(e.id()).swinging, e.distance());
         // Also while the shelter runs: it is open at first and when it is taken down.
         double second = 0;
         for (Enemy e : enemies) {
@@ -191,28 +207,13 @@ public final class AutoFight extends Module {
         fled = enemies.isEmpty() ? 0 : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
         LivingEntity target = byId.get(d.target());
 
-        // A fight that has begun is finished: judged again with the sword in hand it would count as easy and hand back to the pickaxe.
-        if (!defending && inPassing(p, d, enemies)) {
-            // The pickaxe stays in the hand and Baritone keeps walking.
-            if (target != null && canHit(p, target) && p.getAttackStrengthScale(0) >= 1 && !p.isUsingItem() && Hands.claim(this)) Hands.attack(p, target);
-            defending = false;
-        } else {
-            boolean busy = guard.tick(now, d.action() == Action.NONE ? -1 : target == null ? 0 : target.getId(), target == null ? 0 : target.getHealth(),
-                    target == null || canHit(p, target));
-            defending = busy || !arrows.isEmpty();
-            if (defending) act(p, d, target, hotbar, byId, shooters, arrows, away);
-            else Hands.release(this, p);
-        }
+        boolean busy = guard.tick(now, d.action() == Action.NONE ? -1 : target == null ? 0 : target.getId(), target == null ? 0 : target.getHealth(),
+                target == null || canHit(p, target));
+        defending = busy || !arrows.isEmpty();
+        if (d.action() != Action.NONE || !arrows.isEmpty()) threat = now;
+        if (defending) act(p, d, target, hotbar, byId, shooters, arrows, away, blows(p, enemies, byId, arrows));
+        else Hands.release(this, p);
         shown = target;
-    }
-
-    /** Weak walkers are hit while the job goes on; everything else deserves full attention. */
-    private boolean inPassing(LocalPlayer p, Decision d, List<Enemy> enemies) {
-        if (!BaritoneLink.working() || d.action() != Action.FIGHT || d.outlook().style() != Style.BOLD) return false;
-        if (enemies.size() > 2 || enemies.stream().anyMatch(e -> e.ranged() || e.exploding())) return false;
-        if (enemies.stream().anyMatch(e -> p.level().getEntity(e.id()) instanceof Creeper)) return false;
-        var held = Weapons.melee(p, p.getMainHandItem());
-        return enemies.stream().allMatch(e -> Fight.ticksToKill(held, e) <= 40);
     }
 
     private static boolean canHit(LocalPlayer p, LivingEntity e) {
@@ -301,6 +302,7 @@ public final class AutoFight extends Module {
             dirty = true;
             attacker = by.getId();
             attackedUntil = now + 100;
+            parry.blow(attacker, now);
         }
         lastHealth = health;
     }
@@ -308,16 +310,23 @@ public final class AutoFight extends Module {
     // ---- What to do about it ----
 
     private void act(LocalPlayer p, Decision d, LivingEntity target, Weapons.Hotbar hotbar, Map<Integer, LivingEntity> byId,
-                     List<Dodge.Shooter> shooters, List<Dodge.Arrow> arrows, double[] away) {
+                     List<Dodge.Shooter> shooters, List<Dodge.Arrow> arrows, double[] away, List<Blow> blows) {
         boolean hands = Hands.claim(this);
         if (hands) wearShield(p);
         double aggression = d.outlook().aggression();
+        Blow first = first(blows, window(p));
+        if (hands && first != null && first.explosion() && canBlock(p)) {
+            // Slowly backwards with the eyes on it; only what comes from the front is blocked.
+            Control.move(away == null ? 0 : away[0], away == null ? 0 : away[1], false, false);
+            block(p, first);
+            return;
+        }
         switch (d.action()) {
             case BUNKER -> {
                 Vec3 threat = threat(p, byId.values());
                 Modules.SHELTER.start(p, threat.x, threat.z, false);
             }
-            case FIGHT -> fight(p, target, hotbar.slots().get(d.weapon()), byId, arrows, aggression, d.outlook().style() == Style.BOLD ? null : away, hands);
+            case FIGHT -> fight(p, target, hotbar.slots().get(d.weapon()), byId, arrows, aggression, d.outlook().style() == Style.BOLD ? null : away, hands, blows);
             case SHOOT -> {
                 evade(p, shooters, arrows, null, false);
                 if (hands) shoot(p, target, hotbar.slots().get(d.weapon()));
@@ -329,14 +338,15 @@ public final class AutoFight extends Module {
             case BACK_OFF, RETREAT, NONE -> {
                 boolean moved = evade(p, shooters, arrows, away, true);
                 if (target != null && hands && canHit(p, target) && p.getAttackStrengthScale(0) >= 1 && !Hands.using(this)) Hands.attack(p, target);
-                else if (!moved && target != null) block(p, target, true, hands);
+                else if (!moved && hands && first != null) block(p, first);
+                else if (raised(p)) Hands.release(this, p);
             }
         }
         if (d.action() == Action.FIGHT && potions.value && hands && d.outlook().style() != Style.BOLD && Targets.distance(p, target) > 6)
             Use.start(this, p, Use.preparation(p));
     }
 
-    private void fight(LocalPlayer p, LivingEntity t, int slot, Map<Integer, LivingEntity> byId, List<Dodge.Arrow> arrows, double aggression, double[] back, boolean hands) {
+    private void fight(LocalPlayer p, LivingEntity t, int slot, Map<Integer, LivingEntity> byId, List<Dodge.Arrow> arrows, double aggression, double[] back, boolean hands, List<Blow> blows) {
         double distance = Targets.distance(p, t), reach = p.entityInteractionRange();
         float charge = p.getAttackStrengthScale(0);
         // With reserve it stays close all the time, in a tight fight it only steps in for the hit.
@@ -370,23 +380,28 @@ public final class AutoFight extends Module {
         boolean single = byId.size() == 1 || friendsNear;
         // A hit in the air is a critical one and does not sweep.
         boolean leap = single && (aggression > 0.3 || friendsNear) && p.onGround() && charge > 0.5 && distance < reach + 0.3 && !p.isInWater()
-                && !(!friendsNear && Modules.CRITICALS.replacesLeap(p));
-        boolean climb = p.horizontalCollision && p.onGround();
-        Control.move(mx, mz, leap || climb, distance > 4);
+                && !(friendsNear ? Modules.CRITICALS.replacesLeap(p) : Modules.CRITICALS.works());
+        Control.move(mx, mz, leap || Control.climbs(p, mx, mz), distance > 4);
         if (!hands) return;
 
         Control.look(p, t.getBoundingBox().getCenter());
-        boolean arrow = !arrows.isEmpty();
-        boolean cover = arrow || charge < 0.75 - 0.6 * aggression && distance < 4;
-        if (cover && block(p, t, arrow, true)) return;
-        Hands.release(this, p);
-        if (Hands.using()) return;
+        if (Hands.using() && !raised(p)) Hands.release(this, p);
+        if (Hands.using() && !raised(p)) return;
         if (p.getInventory().getSelectedSlot() != slot) {
+            Hands.release(this, p);
             Hands.select(p, slot);
             return;
         }
         boolean rising = !p.onGround() && p.getDeltaMovement().y > 0 && !p.isInWater();
-        if (charge >= 1 && canHit(p, t) && !rising && !(friendsNear && p.onGround())) Hands.attack(p, t);
+        Blow first = canBlock(p) ? first(blows, window(p)) : null;
+        boolean ready = charge >= 1 && canHit(p, t) && !rising && !(friendsNear && p.onGround() && !Modules.CRITICALS.replacesLeap(p));
+        if (ready && (first == null || !opens(p, t, blows))) {
+            Hands.release(this, p);
+            Hands.attack(p, t);
+        }
+        // Down again at once afterwards, because it slows every step.
+        if (first != null) block(p, first);
+        else Hands.release(this, p);
     }
 
     private boolean friendsBeside(LocalPlayer p, LivingEntity t) {
@@ -402,13 +417,76 @@ public final class AutoFight extends Module {
         return l < 1e-3 || Control.walkable(p, p.getX() + x / l * 1.5, p.getZ() + z / l * 1.5);
     }
 
-    /** @param always also against an axe, which breaks through a shield */
-    private boolean block(LocalPlayer p, LivingEntity from, boolean always, boolean hands) {
-        if (!shield.value || !hands || !Hands.isShield(p.getOffhandItem()) || p.getCooldowns().isOnCooldown(p.getOffhandItem())) return false;
-        var weapon = from.getMainHandItem().get(DataComponents.WEAPON);
-        if (!always && weapon != null && weapon.disableBlockingForSeconds() > 0) return false;
-        Control.look(p, from.getEyePosition());
-        return Hands.using(this) || Hands.use(this, p, Hands.OFFHAND, 60);
+    /** A hit that is on its way. @param from where it comes from @param by who strikes, -1 for something that flies already @param ticks until it lands */
+    private record Blow(Vec3 from, int by, double ticks, boolean explosion) {}
+
+    /** Every hit that can be foreseen and blocked. */
+    private List<Blow> blows(LocalPlayer p, List<Enemy> enemies, Map<Integer, LivingEntity> byId, List<Dodge.Arrow> arrows) {
+        List<Blow> out = new ArrayList<>();
+        for (Enemy e : enemies) {
+            LivingEntity by = byId.get(e.id());
+            if (by instanceof Creeper c) {
+                double grows = c.getSwelling(1) - c.getSwelling(0);
+                if (e.exploding() && grows > 0 && p.distanceTo(c) < 7 && p.hasLineOfSight(c)) out.add(new Blow(c.getEyePosition(), e.id(), (1 - c.getSwelling(1)) / grows, true));
+                continue;
+            }
+            boolean bow = by.getMainHandItem().getItem() instanceof ProjectileWeaponItem;
+            if (bow) {
+                // Drawn for a second, then the arrow flies.
+                int drawn = by.isUsingItem() ? by.getTicksUsingItem() : 0;
+                if (e.ranged() && drawn > 0) out.add(new Blow(by.getEyePosition(), e.id(), Math.max(0, 20 - drawn) + e.distance() / 1.6, false));
+                continue;
+            }
+            var weapon = by.getMainHandItem().get(DataComponents.WEAPON);
+            boolean axe = weapon != null && weapon.disableBlockingForSeconds() > 0;
+            if (!axe && !e.ranged() && p.hasLineOfSight(by)) out.add(new Blow(by.getEyePosition(), e.id(), parry.next(e.id(), now, reach(by)), false));
+        }
+        for (Dodge.Arrow a : arrows)
+            out.add(new Blow(p.getEyePosition().add(new Vec3(-a.vx() * 10, 0, -a.vz() * 10)), -1, Math.hypot(a.x() - p.getX(), a.z() - p.getZ()) / Math.max(0.1, Math.hypot(a.vx(), a.vz())), false));
+        return out;
+    }
+
+    private static double reach(LivingEntity e) {
+        return 0.5 + 1.5 * e.getBbWidth();
+    }
+
+    /** The next one within this time, an explosion before all others. */
+    private Blow first(List<Blow> blows, double within) {
+        return blows.stream().filter(b -> lands(b, within)).min(Comparator.comparing((Blow b) -> !b.explosion()).thenComparingDouble(Blow::ticks)).orElse(null);
+    }
+
+    private boolean lands(Blow b, double within) {
+        return b.ticks() < within && (b.by() < 0 || b.ticks() > 0 || b.explosion() || parry.waits(b.by(), now));
+    }
+
+    /** An own hit now would leave the player open. A hit pushes its target out of reach, or kills it. */
+    private boolean opens(LocalPlayer p, LivingEntity t, List<Blow> blows) {
+        boolean stopped = t.getAttributeValue(Attributes.KNOCKBACK_RESISTANCE) < 0.5 || Damage.taken(Weapons.melee(p, p.getMainHandItem()).damage(), Weapons.defence(t)) >= Weapons.health(t);
+        return blows.stream().anyMatch(b -> !(stopped && b.by() == t.getId()) && lands(b, lead(p)));
+    }
+
+    /** Ticks from raising the shield until the server lets it protect. */
+    private static double lead(LocalPlayer p) {
+        var me = p.connection.getPlayerInfo(p.getUUID());
+        return p.getOffhandItem().get(DataComponents.BLOCKS_ATTACKS).blockDelayTicks() + 1 + (me == null ? 0 : Math.ceil(me.getLatency() / 50.0));
+    }
+
+    private double window(LocalPlayer p) {
+        return canBlock(p) ? Math.max(ahead.value * 20, lead(p) + 2) : 0;
+    }
+
+    private boolean canBlock(LocalPlayer p) {
+        return shield.value && Hands.isShield(p.getOffhandItem()) && !p.getCooldowns().isOnCooldown(p.getOffhandItem());
+    }
+
+    private boolean raised(LocalPlayer p) {
+        return Hands.using(this) && Hands.isShield(p.getUseItem());
+    }
+
+    private void block(LocalPlayer p, Blow b) {
+        Control.look(p, b.from());
+        if (Hands.using(this) && !raised(p)) Hands.release(this, p);
+        if (!Hands.using(this)) Hands.use(this, p, Hands.OFFHAND, 200);
     }
 
     private void wearShield(LocalPlayer p) {
@@ -433,7 +511,7 @@ public final class AutoFight extends Module {
         }
         runs = run && !p.isUsingItem();
         if (run) Control.look(p, p.getEyePosition().add(x * 5, 0, z * 5));
-        Control.move(x, z, p.horizontalCollision && p.onGround(), run);
+        Control.move(x, z, Control.climbs(p, x, z), run);
         return true;
     }
 

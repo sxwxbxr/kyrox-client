@@ -58,6 +58,7 @@ public final class SelfTest {
     public void preInit(FMLPreInitializationEvent event) {
         String parts = System.getProperty("kyrox.selftest");
         if (parts == null) return;
+        count();
         MinecraftForge.EVENT_BUS.register(this);
         Thread t = new Thread(() -> play(Arrays.asList(parts.split(","))), "kyrox-selftest");
         t.setDaemon(true);
@@ -133,6 +134,10 @@ public final class SelfTest {
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
             part(parts, "axe", this::axe);
+            part(parts, "shield", this::shield);
+            part(parts, "creepers", this::creepers);
+            part(parts, "leaps", this::leaps);
+            part(parts, "jobpause", this::jobpause);
             part(parts, "criticals", this::criticals);
             part(parts, "hunger", this::hunger);
             part(parts, "timing", this::timing);
@@ -333,6 +338,193 @@ public final class SelfTest {
     }
 
     /** Which hotbar item lands the hits, with a tool beside the weapon that is quicker but weaker. */
+    /** Blows of mobs at the player as the server counts them: kept off by the shield, landed, and the health they took. */
+    private static final java.util.concurrent.atomic.AtomicInteger BLOCKED = new java.util.concurrent.atomic.AtomicInteger(), LANDED = new java.util.concurrent.atomic.AtomicInteger();
+    private static volatile double damage;
+
+    private static void count() {
+        MinecraftForge.EVENT_BUS.register(new Object() {
+            private boolean open;
+
+            /** A blow that is not followed by damage was blocked. */
+            @SubscribeEvent public void attack(net.minecraftforge.event.entity.living.LivingAttackEvent e) {
+                open = e.getEntityLiving() instanceof EntityPlayerMP && e.getSource().getImmediateSource() instanceof EntityLivingBase && !e.getSource().isExplosion()
+                        && e.getEntityLiving().hurtResistantTime <= e.getEntityLiving().maxHurtResistantTime / 2;
+                if (open) BLOCKED.incrementAndGet();
+            }
+
+            @SubscribeEvent public void damage(net.minecraftforge.event.entity.living.LivingDamageEvent e) {
+                if (!(e.getEntityLiving() instanceof EntityPlayerMP) || e.getAmount() <= 0) return;
+                damage += e.getAmount();
+                if (!open || !(e.getSource().getImmediateSource() instanceof EntityLivingBase)) return;
+                open = false;
+                BLOCKED.decrementAndGet();
+                LANDED.incrementAndGet();
+            }
+        });
+    }
+
+    /** Two walkers at a time until fifty blows were struck. */
+    private void shield() throws Exception {
+        equip(true);
+        slot("hotbar.0", "wooden_sword");
+        set("autofight", "mutauto", false);
+        set("autofight", "mut", 1.0);
+        cmd("time set 18000");
+        BLOCKED.set(0);
+        LANDED.set(0);
+        turn("autofight", true);
+        long start = System.currentTimeMillis();
+        int before = deaths, ticks = 0, up = 0, killed = -2;
+        while (BLOCKED.get() + LANDED.get() < 50 && System.currentTimeMillis() - start < 300000) {
+            long here = alive("zombie");
+            for (long i = here; i < 2; i++) {
+                summon("zombie", (i * 6 - 3) + " 4 7", "iron_helmet", "");
+                killed++;
+            }
+            cmd("effect @p instant_health 1 2 true");
+            for (int i = 0; i < 20; i++) {
+                if (get(() -> Modules.AUTO_FIGHT.defending())) {
+                    ticks++;
+                    if (get(() -> Hands.isShield(p().getActiveItemStack()))) up++;
+                }
+                sleep(1);
+            }
+        }
+        int kept = BLOCKED.get(), hit = LANDED.get();
+        double seconds = (System.currentTimeMillis() - start) / 1000.0;
+        check("shield against walkers", kept + hit >= 50 && kept >= 0.6 * (kept + hit), String.format("%d of %d blows blocked = %.0f %%, shield up %.0f %% of the fight, %d killed in %.0f s, deaths %d",
+                kept, kept + hit, 100.0 * kept / Math.max(1, kept + hit), 100.0 * up / Math.max(1, ticks), killed, seconds, deaths - before));
+        turn("autofight", false);
+        set("autofight", "mutauto", true);
+        cmd("time set noon");
+    }
+
+    /** Lit creepers in a small room, where running does not help. */
+    private void creepers() throws Exception {
+        for (String side : new String[] {"front", "side", "behind"}) {
+            double sum = 0, worst = 0;
+            int died = 0;
+            for (int run = 0; run < 10; run++) {
+                reset();
+                equip(true);
+                cmd("fill -4 3 -4 5 8 5 obsidian");
+                cmd("fill -3 4 -3 4 8 4 air");
+                sleep(5);
+                turn("autofight", true);
+                damage = 0;
+                int before = deaths;
+                cmd("summon creeper " + (side.equals("side") ? "3.3 4 0.5" : side.equals("front") ? "0.5 4 3.3" : "0.5 4 -2.3") + " {ignited:1b}");
+                until(() -> alive0("creeper") > 0, 3);
+                until(() -> alive0("creeper") == 0, 6);
+                sleep(10);
+                double lost = deaths > before ? Math.max(20, damage) : damage;
+                died += deaths - before;
+                sum += lost;
+                worst = Math.max(worst, lost);
+                turn("autofight", false);
+            }
+            check("creeper from " + side, worst < 1, String.format("%.1f damage on average, worst %.1f, deaths %d of 10", sum / 10, worst, died));
+        }
+        cmd("fill -4 3 -4 5 8 5 air");
+        reset();
+    }
+
+    /** With Criticals on nobody has to jump. */
+    private void leaps() throws Exception {
+        for (boolean on : new boolean[] {true, false}) {
+            reset();
+            equip(false);
+            slot("hotbar.0", "wooden_sword");
+            set("autofight", "mutauto", false);
+            set("autofight", "mut", 1.0);
+            cmd("time set 18000");
+            turn("criticals", on);
+            turn("autofight", true);
+            int jumps = 0, killed = 0;
+            boolean ground = true;
+            for (int i = 0; i < 6; i++) {
+                summon("zombie", "0 4 7", "iron_helmet", "");
+                sleep(5);
+                long end = System.currentTimeMillis() + 15000;
+                while (alive("zombie") > 0 && System.currentTimeMillis() < end) {
+                    boolean now = get(() -> p().onGround);
+                    if (ground && !now && get(() -> p().motionY > 0.2)) jumps++;
+                    ground = now;
+                    sleep(1);
+                }
+                if (alive("zombie") == 0) killed++;
+                cmd("effect @p instant_health 1 2 true");
+            }
+            double share = get(() -> Modules.CRITICALS.share());
+            check("jumps with Criticals " + (on ? "on" : "off"), killed == 6 && (on ? jumps == 0 : jumps > 0), jumps + " jumps, " + killed + " killed, critical share " + share);
+        }
+        set("autofight", "mutauto", true);
+        cmd("time set noon");
+    }
+
+    /** Baritone's keys and the way walked while somebody attacks, and the wait afterwards. */
+    private void jobpause() throws Exception {
+        if (!BaritoneLink.loaded()) { check("baritone is installed", false, ""); return; }
+        equip(true);
+        for (int i = 0; i < 28; i++) cmd("setblock " + (i % 7 * 3 - 9) + " 4 " + (8 + i / 7 * 3) + " diamond_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(java.util.Arrays.asList("minecraft:diamond_ore")));
+        cmd("time set 18000");
+        turn("autofight", true);
+        on(() -> m("abbauen").run(p()));
+        check("job begins", until(() -> drives(), 20), "");
+        for (int run = 1; run <= 3; run++) {
+            until(() -> drives(), 20);
+            cmd("execute @p ~ ~ ~ summon zombie ~3 ~ ~4 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + "}");
+            until(() -> alive0("zombie") > 0, 3);
+            boolean again = run == 3;
+            int driving = 0, seen = 0;
+            long near = 0, gone = 0, end = System.currentTimeMillis() + 40000;
+            while (System.currentTimeMillis() < end) {
+                boolean drives = get(() -> drives());
+                boolean enemy = get(() -> alive0("zombie") > 0 && nearest() < 7);
+                long now = System.currentTimeMillis();
+                if (enemy) {
+                    if (near == 0) near = now;
+                    gone = 0;
+                    // Half a second to bring a step to its end.
+                    if (now - near > 500) {
+                        seen++;
+                        if (drives) driving++;
+                    }
+                } else if (near > 0 && alive("zombie") == 0) {
+                    if (gone == 0) gone = now;
+                    if (again && now - gone > 1500) {
+                        again = false;
+                        cmd("execute @p ~ ~ ~ summon zombie ~3 ~ ~4 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + "}");
+                        near = gone = 0;
+                        sleep(5);
+                    }
+                    if (drives) break;
+                }
+                sleep(1);
+            }
+            double wait = gone == 0 ? -1 : (System.currentTimeMillis() - gone) / 1000.0;
+            check("baritone stands still in a fight, run " + run, seen > 0 && driving == 0 && wait >= 2.5 && wait < 6, String.format("%d of %d ticks driven with an enemy near, on again %.1f s after the last one", driving, seen, wait));
+        }
+        turn("autofight", false);
+        on(BaritoneLink::stop);
+        cmd("time set noon");
+    }
+
+    private static double nearest() {
+        double d = 99;
+        for (Entity e : MC().world.loadedEntityList) if (e instanceof net.minecraft.entity.monster.EntityZombie) d = Math.min(d, p().getDistance(e));
+        return d;
+    }
+
+    /** Baritone presses one of its keys. */
+    private static boolean drives() {
+        var b = baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getInputOverrideHandler();
+        for (var i : baritone.api.utils.input.Input.values()) if (b.isInputForcedDown(i)) return true;
+        return false;
+    }
+
     private void axe() throws Exception {
         List<List<String>> kits = Arrays.asList(Arrays.asList("iron_pickaxe", "stone_axe"), Arrays.asList("stone_axe", "iron_pickaxe", "iron_shovel"),
                 Arrays.asList("iron_pickaxe", "iron_axe", "iron_sword"));
@@ -1543,7 +1735,7 @@ public final class SelfTest {
         reset();
         cmd("fill -1 4 -4 1 5 20 stone");
         cmd("fill 0 4 -3 0 5 19 air");
-        cmd("setblock 0 4 -3 water");
+        cmd("setblock 0 4 -3 flowing_water");
         sleep(80);
         pushed = drift(null, 40);
         turn("antiwaterpush", true);
@@ -1579,6 +1771,8 @@ public final class SelfTest {
 
         reset();
         set("muell", "liste", new ArrayList<>(Arrays.asList("minecraft:dirt")));
+        // The largest stack of blocks stays for the shelter.
+        cmd("give @p cobblestone 40");
         cmd("give @p dirt 20");
         cmd("give @p stone 20");
         cmd("give @p dirt 1 0 {display:{Name:\"Andenken\"}}");
