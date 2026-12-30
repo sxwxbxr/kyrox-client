@@ -1722,6 +1722,8 @@ public final class SelfTest {
 
         reset();
         set("muell", "liste", new ArrayList<>(Arrays.asList("minecraft:dirt")));
+        // The largest stack of blocks stays for the shelter.
+        cmd("give @p cobblestone 40");
         cmd("give @p dirt 20");
         cmd("give @p stone 20");
         cmd("give @p dirt 1 0 {display:{Name:\"Andenken\"}}");
