@@ -1686,7 +1686,7 @@ public final class SelfTest {
         reset();
         cmd("fill -1 4 -4 1 5 20 stone");
         cmd("fill 0 4 -3 0 5 19 air");
-        cmd("setblock 0 4 -3 water");
+        cmd("setblock 0 4 -3 flowing_water");
         sleep(80);
         pushed = drift(null, 40);
         turn("antiwaterpush", true);
