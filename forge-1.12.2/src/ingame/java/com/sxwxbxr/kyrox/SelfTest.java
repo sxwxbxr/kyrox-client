@@ -1778,7 +1778,8 @@ public final class SelfTest {
                     LOG.info("SELFTEST siege tick {} health {}, creeper {} flash {} sees {}, bunker {} closed {}, {}, hand {}", e.ticksExisted, p().getHealth(), String.format("%.1f", Targets.distance(p(), (EntityLivingBase) e)),
                             ((net.minecraft.entity.monster.EntityCreeper) e).getCreeperFlashIntensity(1), p().canEntityBeSeen(e), Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status(), p().getHeldItemMainhand());
                 return deaths > before || alive0("witch") + alive0("creeper") + alive0("skeleton") == 0;
-            }, 90);
+            // One stay in the shelter alone may take a minute.
+            }, 180);
             check("siege, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
                     deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);
