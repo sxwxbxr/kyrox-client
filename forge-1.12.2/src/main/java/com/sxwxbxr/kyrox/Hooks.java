@@ -4,7 +4,7 @@ import io.netty.channel.Channel;
 import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelPromise;
-import com.sxwxbxr.kyrox.core.GroundFlag;
+import io.netty.util.ReferenceCountUtil;
 import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.block.Block;
@@ -14,6 +14,7 @@ import net.minecraft.client.settings.GameSettings;
 import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.init.Blocks;
+import net.minecraft.network.play.client.CPacketEntityAction;
 import net.minecraft.network.play.client.CPacketPlayer;
 import net.minecraft.network.play.server.SPacketAnimation;
 import net.minecraft.network.play.server.SPacketEntityVelocity;
@@ -147,9 +148,6 @@ public final class Hooks {
 
     /** Runs on the network thread. */
     private static final class Packets extends ChannelDuplexHandler {
-        private final GroundFlag flag = new GroundFlag();
-        private double y;
-
         @Override public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
             EntityPlayerSP p = Minecraft.getMinecraft().player;
             if (msg instanceof SPacketAnimation && ((SPacketAnimation) msg).getAnimationType() == 4) {
@@ -167,6 +165,12 @@ public final class Hooks {
         }
 
         @Override public void write(ChannelHandlerContext ctx, Object msg, ChannelPromise promise) throws Exception {
+            // The server charges sprinting only if it knows of it.
+            if (msg instanceof CPacketEntityAction && ((CPacketEntityAction) msg).getAction() == CPacketEntityAction.Action.START_SPRINTING && Modules.ANTI_HUNGER.active()) {
+                ReferenceCountUtil.release(msg);
+                promise.setSuccess();
+                return;
+            }
             if (msg instanceof CPacketPlayer) msg = ground((CPacketPlayer) msg);
             super.write(ctx, msg, promise);
         }
@@ -175,9 +179,8 @@ public final class Hooks {
             EntityPlayerSP p = Minecraft.getMinecraft().player;
             if (p == null) return m;
             boolean real = m.isOnGround(), fly = Modules.FLIGHT.active();
-            y = m.getY(y);
             // The server adds up fall distance during a descending flight, which the client does not see.
-            boolean claim = flag.next(real, y, fly ? 99 : p.fallDistance, Modules.ANTI_HUNGER.active(), fly || Modules.NO_FALL.active());
+            boolean claim = real || fly || Modules.NO_FALL.active() && p.fallDistance > 2;
             if (claim == real) return m;
             if (m instanceof CPacketPlayer.PositionRotation)
                 return new CPacketPlayer.PositionRotation(m.getX(0), m.getY(0), m.getZ(0), m.getYaw(0), m.getPitch(0), claim);

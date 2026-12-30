@@ -17,6 +17,18 @@ public final class Anti {
         }
     }
 
+    /** Keeps the sprinting to itself; the packet is held back in a hook. */
+    public static final class Hunger extends Module {
+        public Hunger() {
+            super(Category.ANTI, "antihunger", "AntiHunger");
+        }
+
+        /** The server sends the speed without the sprint it does not know of, for example after a potion. */
+        @Override protected void tick(LocalPlayer p) {
+            if (p.isSprinting()) p.setSprinting(true);
+        }
+    }
+
     public static final class Afk extends Module {
         private final Setting.Num seconds = num("sekunden", "Bewegen nach Sekunden ohne Eingabe", 60, 10, 600, 10);
         private int idle;

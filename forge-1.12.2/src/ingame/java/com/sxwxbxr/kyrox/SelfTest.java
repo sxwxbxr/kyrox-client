@@ -134,6 +134,7 @@ public final class SelfTest {
             part(parts, "auras", this::auras);
             part(parts, "axe", this::axe);
             part(parts, "criticals", this::criticals);
+            part(parts, "hunger", this::hunger);
             part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
@@ -1259,6 +1260,54 @@ public final class SelfTest {
         if (scene != null) cmd(scene);
         sleep(ticks);
         return position().distanceTo(from);
+    }
+
+    /** Everything the server has charged so far, read from the server itself: 4 are one food point. */
+    private static double charged() {
+        return get(() -> {
+            var f = MC().getIntegratedServer().getPlayerList().getPlayers().get(0).getFoodStats();
+            float e = ReflectionHelper.<Float, net.minecraft.util.FoodStats>getPrivateValue(net.minecraft.util.FoodStats.class, f, "foodExhaustionLevel", "field_75126_c");
+            return e - 4.0 * (f.getSaturationLevel() + f.getFoodLevel());
+        });
+    }
+
+    private void walk(String name, boolean on) throws InterruptedException {
+        key(MC().gameSettings.keyBindForward, on); key(MC().gameSettings.keyBindSprint, on && !name.equals("walk")); key(MC().gameSettings.keyBindJump, on && name.equals("sprint and jump"));
+    }
+
+    private void hunger() throws Exception {
+        for (String name : Arrays.asList("sprint", "sprint and jump", "walk", "dig", "hit", "heal")) {
+            double[] cost = new double[2], did = new double[2];
+            for (int i = 0; i < 2; i++) {
+                reset();
+                equip(false);
+                turn("antihunger", i == 1);
+                if (name.equals("hit")) cmd("summon husk 0.5 4 2.5 {NoAI:1b,Health:1000f,Attributes:[{Name:\"generic.maxHealth\",Base:1000}]}");
+                cmd("effect @p saturation 1 20 true");
+                sleep(30);
+                if (name.equals("heal")) cmd("effect @p instant_damage 1 1 true");
+                double before = charged(), z = get(() -> p().posZ);
+                if (name.equals("dig")) {
+                    on(() -> p().inventory.currentItem = 1);
+                    for (int n = 0; n < 10; n++) did[i] += dig(new BlockPos(2, 5, 1));
+                } else if (name.equals("hit") || name.equals("heal")) {
+                    if (name.equals("hit")) turn("killaura", true);
+                    sleep(160);
+                    turn("killaura", false);
+                } else {
+                    walk(name, true);
+                    sleep(160);
+                    walk(name, false);
+                    sleep(10);
+                    did[i] = get(() -> p().posZ) - z;
+                }
+                cost[i] = charged() - before;
+            }
+            turn("antihunger", false);
+            boolean moves = !name.equals("dig") && !name.equals("hit") && !name.equals("heal");
+            check("hunger " + name, (!name.startsWith("sprint") || cost[1] < cost[0] * 0.4) && (moves ? did[1] > did[0] * 0.95 : did[1] <= did[0] * 1.05 + 2),
+                    String.format("exhaustion %.2f without, %.2f with; %s %.0f and %.0f", cost[0], cost[1], moves ? "blocks" : "ticks", did[0], did[1]));
+        }
     }
 
     private double run(int ticks) throws InterruptedException {

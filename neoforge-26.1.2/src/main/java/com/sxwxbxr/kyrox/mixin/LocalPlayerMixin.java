@@ -1,18 +1,17 @@
 package com.sxwxbxr.kyrox.mixin;
 
 import com.sxwxbxr.kyrox.Modules;
-import com.sxwxbxr.kyrox.core.GroundFlag;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Changes the on-ground flag only for the packet that is about to be sent. */
 @Mixin(LocalPlayer.class)
 class LocalPlayerMixin {
-    @Unique private final GroundFlag kyrox$flag = new GroundFlag();
     @Unique private boolean kyrox$real;
 
     @Inject(method = "sendPosition", at = @At("HEAD"))
@@ -21,8 +20,13 @@ class LocalPlayerMixin {
         kyrox$real = p.onGround();
         boolean fly = Modules.FLIGHT.active();
         // The server adds up fall distance during a descending flight, which the client does not see.
-        boolean flag = kyrox$flag.next(kyrox$real, p.getY(), fly ? 99 : p.fallDistance, Modules.ANTI_HUNGER.active(), fly || Modules.NO_FALL.active());
-        if (flag != kyrox$real) p.setOnGround(flag);
+        if (fly || Modules.NO_FALL.active() && p.fallDistance > 2) p.setOnGround(true);
+    }
+
+    /** AntiHunger: the server charges sprinting only if it knows of it. Swimming needs it, for the size of the player. */
+    @ModifyVariable(method = "sendIsSprintingIfNeeded", at = @At("STORE"), ordinal = 0)
+    private boolean kyrox$secret(boolean sprinting) {
+        return sprinting && (!Modules.ANTI_HUNGER.active() || ((LocalPlayer) (Object) this).isInWater());
     }
 
     @Inject(method = "sendPosition", at = @At("RETURN"))

@@ -31,7 +31,7 @@ public final class Modules {
     public static final Render.Fullbright FULLBRIGHT = new Render.Fullbright();
     public static final Module ANTI_CACTUS = new Anti.Flag(Module.Category.ANTI, "anticactus", "AntiCactus");
     public static final Module ANTI_ENTITY_PUSH = new Anti.Flag(Module.Category.ANTI, "antientitypush", "AntiEntityPush");
-    public static final Module ANTI_HUNGER = new Anti.Flag(Module.Category.ANTI, "antihunger", "AntiHunger");
+    public static final Module ANTI_HUNGER = new Anti.Hunger();
     public static final Module ANTI_KNOCKBACK = new Anti.Flag(Module.Category.ANTI, "antiknockback", "AntiKnockback");
     public static final Module ANTI_SPAM = new Anti.Flag(Module.Category.ANTI, "antispam", "AntiSpam");
     public static final Module ANTI_WATER_PUSH = new Anti.Flag(Module.Category.ANTI, "antiwaterpush", "AntiWaterPush");

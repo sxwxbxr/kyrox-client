@@ -59,22 +59,6 @@ class SmallLogicTest {
         assertFalse(reach(8, closed, closed, ".....", ".....").contains(new Reach.Cell(4, 0, 0)), "two blocks are not");
     }
 
-    @Test void antiHungerIsHonestAfterEveryDescent() {
-        GroundFlag g = new GroundFlag();
-        assertFalse(g.next(true, 64, 0, true, false));
-        assertFalse(g.next(true, 65, 0, true, false), "going up costs no fall distance");
-        assertFalse(g.next(false, 64.5, 0.5, true, false));
-        assertTrue(g.next(true, 64, 0, true, false), "server must reset its fall distance");
-        assertFalse(g.next(true, 64, 0, true, false));
-    }
-
-    @Test void noFallOnlyLiesOnDeepFalls() {
-        GroundFlag g = new GroundFlag();
-        assertFalse(g.next(false, 60, 1.5, false, true));
-        assertTrue(g.next(false, 58, 3, false, true));
-        assertFalse(g.next(false, 58, 3, false, false));
-    }
-
     @Test void totem() {
         assertEquals(Step.NOTHING, TotemPlan.next(true, true, false, true));
         assertEquals(Step.WEAR, TotemPlan.next(false, true, true, true));

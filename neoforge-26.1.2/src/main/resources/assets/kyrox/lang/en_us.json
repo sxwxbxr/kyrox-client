@@ -16,7 +16,7 @@
   "key.kyrox.antientitypush": "Kyrox Client: AntiEntityPush",
   "kyrox.info.antientitypush": "Mobs und Spieler schieben dich nicht mehr weg.",
   "key.kyrox.antihunger": "Kyrox Client: AntiHunger",
-  "kyrox.info.antihunger": "Sprinten und Springen kosten weniger Hunger.",
+  "kyrox.info.antihunger": "Sprinten kostet keinen Hunger, Springen weniger. Abbauen, Schlagen und Heilen kosten weiterhin.",
   "key.kyrox.antiknockback": "Kyrox Client: AntiKnockback",
   "kyrox.info.antiknockback": "Treffer und Explosionen stossen dich nicht mehr zurück.",
   "key.kyrox.antispam": "Kyrox Client: AntiSpam",

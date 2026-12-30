@@ -4,6 +4,7 @@ import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.core.Setting;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.init.MobEffects;
+import net.minecraft.network.play.client.CPacketEntityAction;
 import net.minecraft.util.EnumHand;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
@@ -30,6 +31,22 @@ public final class Anti {
 
         @Override protected void onDisable(EntityPlayerSP p) {
             if (p != null) p.entityCollisionReduction = 0;
+        }
+    }
+
+    /** Keeps the sprinting to itself; the packet is held back in a hook. */
+    public static final class Hunger extends Module {
+        public Hunger() {
+            super(Category.ANTI, "antihunger", "AntiHunger");
+        }
+
+        @Override protected void onEnable(EntityPlayerSP p) {
+            if (p.isSprinting()) p.connection.sendPacket(new CPacketEntityAction(p, CPacketEntityAction.Action.STOP_SPRINTING));
+        }
+
+        /** The server sends the speed without the sprint it does not know of, for example after a potion. */
+        @Override protected void tick(EntityPlayerSP p) {
+            if (p.isSprinting()) p.setSprinting(true);
         }
     }
 
