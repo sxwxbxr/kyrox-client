@@ -37,6 +37,7 @@ public final class Kyrox {
 
         static void start() {
             Modules.load();
+            Recipes.listen();
             FMLJavaModLoadingContext.get().getModEventBus().addListener((RegisterKeyMappingsEvent e) -> {
                 e.register(MENU);
                 for (Module m : Modules.ALL) e.register(m.key);

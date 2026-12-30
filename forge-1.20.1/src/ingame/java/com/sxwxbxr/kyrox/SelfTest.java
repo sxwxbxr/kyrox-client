@@ -124,6 +124,8 @@ public final class SelfTest {
             part(parts, "jobpause", this::jobpause);
             part(parts, "criticals", this::criticals);
             part(parts, "hunger", this::hunger);
+            part(parts, "backpack", this::backpack);
+            part(parts, "restock", this::restock);
             part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
@@ -1557,6 +1559,128 @@ public final class SelfTest {
         check("nobody died", deaths == before && get(() -> p().isAlive()), "");
         turn("afkmining", false);
         check("chests may be broken again", get(() -> baritone.api.BaritoneAPI.getSettings().blocksToDisallowBreaking.value.isEmpty()), "");
+    }
+
+    /** Raw iron in the numbered backpack, read in its own window. */
+    private int inBackpack(int number) throws InterruptedException {
+        on(() -> Stores.openBackpack(p(), number));
+        until(() -> Stores.BACKPACK.isOpen(p()), 5);
+        sleep(15);
+        int n = get(() -> Stores.BACKPACK.isOpen(p()) ? Stores.BACKPACK.read(p()).getOrDefault("minecraft:raw_iron", 0) : -1);
+        on(() -> p().closeContainer());
+        sleep(5);
+        return n;
+    }
+
+    /** Two small backpacks, then a chest; a zombie comes while the second one is filled. */
+    private void backpack() throws Exception {
+        reset();
+        equip(true);
+        cmd("item replace entity @p hotbar.5 with chest 4");
+        cmd("item replace entity @p hotbar.6 with sophisticatedbackpacks:backpack");
+        cmd("item replace entity @p inventory.0 with sophisticatedbackpacks:backpack");
+        for (int i = 0; i < 28; i++) cmd("setblock " + (i % 7 * 3 - 9) + " -60 " + (8 + i / 7 * 3) + " diamond_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(java.util.Arrays.asList("minecraft:diamond_ore")));
+        sleep(20);
+        check("two backpacks are seen", get(() -> Stores.backpacks(p())) == 2, get(() -> Stores.backpacks(p())));
+        int before = deaths, all = 0;
+        turn("afkmining", true);
+        for (int run = 1; run <= 3; run++) {
+            int was = get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON));
+            for (int i = 0; i < 26; i++) cmd("give @p raw_iron 64");
+            until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) >= was + 64 * 20, 10);
+            sleep(5);
+            boolean opened = until(() -> Modules.AFK_MINING.storing(), 30);
+            if (run == 2) cmd("summon zombie 4 -60 4 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
+            boolean done = until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) <= 256 && !Modules.AFK_MINING.storing(), 60);
+            if (run == 2) until(() -> alive0("zombie") == 0, 30);
+            check("inventory is emptied, run " + run, opened && done, get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) + " raw iron carried");
+        }
+        turn("afkmining", false);
+        sleep(10);
+        int first = inBackpack(0), second = inBackpack(1), chest = inChests(net.minecraft.world.item.Items.RAW_IRON), carried = get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON));
+        int ground = get(() -> {
+            int n = 0;
+            for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.item.ItemEntity i && i.getItem().is(net.minecraft.world.item.Items.RAW_IRON)) n += i.getItem().getCount();
+            return n;
+        });
+        check("nothing is lost", first + second + chest + carried + ground == 3 * 26 * 64 && first > 0 && second > 0 && chest > 0,
+                "backpacks " + first + " and " + second + ", chests " + chest + ", carried " + carried + ", on the ground " + ground + " of " + 3 * 26 * 64);
+        check("both backpacks and own things are still there", get(() -> Stores.backpacks(p())) == 2 && count("diamond_sword") == 1 && count("diamond_pickaxe") == 1, "");
+        check("nobody died", deaths == before && get(() -> p().isAlive()), "");
+    }
+
+    private static boolean good() {
+        for (int i = 0; i < 36; i++) {
+            var s = p().getInventory().getItem(i);
+            if (s.is(net.minecraft.world.item.Items.IRON_PICKAXE) && s.getDamageValue() < 10) return true;
+        }
+        return false;
+    }
+
+    private static int blocksAround(String... ids) {
+        int n = 0;
+        for (BlockPos at : BlockPos.betweenClosed(-8, -61, -8, 8, -56, 8)) for (String id : ids)
+            if (BuiltInRegistries.BLOCK.getKey(MC().level.getBlockState(at).getBlock()).toString().equals("minecraft:" + id)) n++;
+        return n;
+    }
+
+    /** A nearly broken iron pickaxe and this material. @param kept what must still be there afterwards, as "item count" */
+    private void restock(String name, boolean possible, Runnable meanwhile, List<String> items, String... kept) throws Exception {
+        reset();
+        cmd("item replace entity @p hotbar.0 with diamond_sword");
+        cmd("item replace entity @p hotbar.1 with iron_pickaxe{Damage:225}");
+        for (String i : items) cmd("give @p " + i);
+        sleep(10);
+        set("nachschub", "werkzeuge", new java.util.ArrayList<>(List.of("minecraft:iron_pickaxe")));
+        int before = deaths;
+        long start = System.currentTimeMillis();
+        turn("nachschub", true);
+        if (meanwhile != null) {
+            until(() -> Modules.RESTOCK.running(), 10);
+            sleep(15);
+            meanwhile.run();
+        }
+        boolean made = until(() -> good() && !Modules.RESTOCK.running(), possible ? 90 : 12);
+        double took = (System.currentTimeMillis() - start) / 1000.0;
+        sleep(10);
+        StringBuilder wrong = new StringBuilder();
+        for (String k : kept) {
+            String[] w = k.split(" ");
+            if (count(w[0]) != Integer.parseInt(w[1])) wrong.append(w[0]).append(' ').append(count(w[0])).append(" instead of ").append(w[1]).append("; ");
+        }
+        int left = get(() -> blocksAround("crafting_table", "furnace", "blast_furnace"));
+        check("restock " + name, made == possible && wrong.isEmpty() && left == 0 && deaths == before && get(() -> MC().screen == null),
+                String.format("made %b in %.1f s, blocks left %d, %s", made, took, left, wrong));
+        turn("nachschub", false);
+        turn("autofight", false);
+    }
+
+    private void restock() throws Exception {
+        // Whoever owns an iron pickaxe has unlocked planks and sticks long ago.
+        cmd("recipe give @p *");
+        List<String> plain = List.of("iron_ingot 3", "stick 2", "crafting_table");
+        restock("from ingots, sticks and a table", true, null, plain, "crafting_table 1", "iron_ingot 0", "stick 0", "iron_pickaxe 2");
+        if (BuiltInRegistries.ITEM.containsKey(new ResourceLocation("crafting_on_a_stick:crafting_table")))
+            restock("with crafting on a stick", true, null, List.of("iron_ingot 3", "stick 2", "crafting_on_a_stick:crafting_table"), "iron_ingot 0");
+        restock("table and sticks from a log", true, null, List.of("iron_ingot 3", "oak_log 2"), "iron_ingot 0");
+        restock("raw iron and a furnace", true, null, List.of("raw_iron 3", "stick 2", "crafting_table", "furnace", "coal 2"), "furnace 1", "crafting_table 1", "raw_iron 0", "coal 1");
+        restock("raw iron without a furnace", true, null, List.of("raw_iron 3", "stick 2", "crafting_table", "cobblestone 20", "coal 2"), "furnace 1", "crafting_table 1", "cobblestone 12");
+        restock("one ingot short", false, null, List.of("iron_ingot 2", "stick 2", "crafting_table"), "iron_ingot 2", "stick 2", "crafting_table 1");
+        List<String> full = new java.util.ArrayList<>(plain);
+        for (int i = 0; i < 31; i++) full.add("dirt 64");
+        restock("full inventory", false, null, full, "iron_ingot 3", "stick 2", "crafting_table 1", "dirt " + 31 * 64);
+        restock("zombie in between", true, () -> {
+            m("autofight").enabled.value = true;
+            cmd("summon zombie 5 -60 5 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
+        }, List.of("raw_iron 3", "stick 2", "crafting_table", "furnace", "coal 2"), "furnace 1", "crafting_table 1");
+        restock("twice in a row", true, null, List.of("iron_ingot 6", "stick 4", "crafting_table"), "iron_ingot 3", "stick 2");
+        cmd("clear @p iron_pickaxe");
+        cmd("item replace entity @p hotbar.0 with iron_pickaxe{Damage:225}");
+        sleep(5);
+        turn("nachschub", true);
+        check("second one", until(() -> good() && !Modules.RESTOCK.running(), 60), "ingots left " + count("iron_ingot"));
+        turn("nachschub", false);
     }
 
     private static int count0or(net.minecraft.world.item.Item item) {

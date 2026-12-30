@@ -5,6 +5,7 @@ import com.sxwxbxr.kyrox.CuriosLink;
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Recipes;
 import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.Weapons;
 import com.sxwxbxr.kyrox.core.Setting;
@@ -250,17 +251,12 @@ public final class Items {
             for (int i = 0; i < 36; i++) {
                 ItemStack s = p.getInventory().getItem(i);
                 // Named, enchanted or filled items are never trash.
-                if (i == keep || s.isEmpty() || marked(s) || !list.value.contains(id(s))) continue;
+                if (i == keep || s.isEmpty() || !Recipes.plain(s) || !list.value.contains(id(s))
+                        || p.getInventory().countItem(s.getItem()) - s.getCount() < Modules.RESTOCK.needed(s)) continue;
                 Hands.click(p, i, 1, ClickType.THROW);
                 thrown++;
             }
             Modules.message(list.value.isEmpty() ? "Die Müll-Liste ist leer (Menü, Alltag)" : thrown + " Stapel weggeworfen");
-        }
-
-        /** Carries data of its own. An unused tool only says that it has no damage, which counts as none. */
-        private static boolean marked(ItemStack s) {
-            var tag = s.getTag();
-            return tag != null && !(tag.getAllKeys().equals(java.util.Set.of("Damage")) && s.getDamageValue() == 0);
         }
     }
 

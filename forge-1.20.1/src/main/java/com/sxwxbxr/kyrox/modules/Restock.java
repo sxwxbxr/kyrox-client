@@ -1,0 +1,755 @@
+package com.sxwxbxr.kyrox.modules;
+
+import com.sxwxbxr.kyrox.Control;
+import com.sxwxbxr.kyrox.Hands;
+import com.sxwxbxr.kyrox.Kyrox;
+import com.sxwxbxr.kyrox.Module;
+import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Recipes;
+import com.sxwxbxr.kyrox.Stores;
+import com.sxwxbxr.kyrox.Use;
+import com.sxwxbxr.kyrox.core.Afk;
+import com.sxwxbxr.kyrox.core.Craft;
+import com.sxwxbxr.kyrox.core.Setting;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.AbstractFurnaceMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.RecipeBookMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.crafting.RecipeType;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.ForgeHooks;
+
+/** Crafts a chosen tool again before the old one breaks. Plans anew after every step, so an interruption loses nothing. */
+public final class Restock extends Module {
+    private enum Phase { IDLE, READ, TAKE, PLAN, PLACE, OPEN, FILL, RESULT, BURN, EMPTY, PACK, COLLECT }
+
+    private static final String STICK = "crafting_on_a_stick:crafting_table", BLAST = "minecraft:blast_furnace";
+    /** Ticks: the server has answered, a refused block is gone again, a window has its content, quiet after a fight, walking back. */
+    private static final int ANSWER = 60, CONFIRMED = 10, CONTENT = 10, CALM = 40, WALK = 200;
+    /** Ticks until the next try when material is missing, and until it gives up during a long fight. */
+    private static final int RETRY = 1200, TOO_LONG = 2400;
+    private static final int LARGEST_BATCH = 16;
+
+    private final Setting.Ids tools = ids("werkzeuge", "Diese Werkzeuge nachcraften", false, "minecraft:iron_pickaxe");
+    private final Setting.Num threshold = num("schwelle", "Neu craften ab so vielen Nutzungen übrig", 30, 11, 200, 1);
+    private final Setting.Num steps = num("stufen", "Zwischenschritte zurück (0: nur fertiges Material)", 2, 0, 5, 1);
+    private final Setting.Bool smelt = bool("schmelzen", "Rohmaterial schmelzen", true);
+    private final Setting.Bool makeOven = bool("ofen", "Fehlenden Ofen craften", true);
+    private final Setting.Num reserve = num("reserve", "So viel von jedem Material übrig lassen", 0, 0, 64, 1);
+    private final Map<Stores, Setting.Bool> stores = new EnumMap<>(Stores.class);
+
+    private Phase phase = Phase.IDLE;
+    private int age, calm, halted, walked;
+    private String target;
+    private Craft.Step step;
+    private Craft.Plan plan;
+    private int batch, place, before, burn;
+    /** The oven holds material of ours. */
+    private boolean loaded;
+    private BlockPos table, oven;
+    private String ovenItem;
+
+    /** What stays in the inventory of each item, fixed at the start: later the same items are own products. */
+    private final Map<String, Integer> floor = new HashMap<>();
+    private final Set<String> worn = new HashSet<>(), refused = new HashSet<>(), packed = new HashSet<>();
+    private final Map<String, Integer> retry = new HashMap<>();
+    private Map<String, Integer> needed = Map.of();
+    private final ArrayDeque<Stores> queue = new ArrayDeque<>();
+    private final Map<Stores, Map<String, Integer>> content = new EnumMap<>(Stores.class);
+    private final Map<Stores, Map<String, Integer>> takes = new EnumMap<>(Stores.class);
+    private String taking;
+    private int opened;
+
+    public Restock() {
+        super(Category.ALLTAG, "nachschub", "Werkzeug-Nachschub");
+        for (Stores s : Stores.values()) stores.put(s, bool(s.name().toLowerCase(java.util.Locale.ROOT), "Material aus " + s.label + " nehmen", true));
+    }
+
+    public boolean running() {
+        return phase != Phase.IDLE;
+    }
+
+    /** Asked by mixin.MinecraftMixin like the shelter. */
+    public boolean digging() {
+        return phase == Phase.PACK && halted == 0;
+    }
+
+    /** How many of this item one replacement of every chosen tool takes; neither stored nor thrown away. */
+    int needed(ItemStack s) {
+        if (!active() || s.isEmpty()) return 0;
+        String id = Recipes.id(s);
+        return tools.value.contains(id) ? 64 * 36 : needed.getOrDefault(id, 0);
+    }
+
+    @Override protected void onEnable(LocalPlayer p) {
+        worn.clear();
+        retry.clear();
+        refused.clear();
+        needed = Map.of();
+        forget();
+    }
+
+    @Override protected void onDisable(LocalPlayer p) {
+        if (p != null && running()) close(p);
+        if (p != null) report();
+        forget();
+    }
+
+    private void forget() {
+        phase = Phase.IDLE;
+        table = oven = null;
+        loaded = false;
+        halted = 0;
+        packed.clear();
+    }
+
+    private void report() {
+        if (table != null) Modules.message("Die Werkbank steht noch bei " + table.toShortString());
+        if (oven != null) Modules.message((loaded ? "Der Ofen mit Material steht noch bei " : "Der Ofen steht noch bei ") + oven.toShortString());
+    }
+
+    private void go(Phase to) {
+        phase = to;
+        age = 0;
+    }
+
+    // ---- When
+
+    private int left(ItemStack s) {
+        return s.getMaxDamage() - s.getDamageValue();
+    }
+
+    private boolean usable(ItemStack s) {
+        // A quarter at most, or a tool that lasts only for a few blocks would never count as good.
+        return !s.isDamageableItem() || left(s) > Math.min(threshold.asInt(), s.getMaxDamage() / 4);
+    }
+
+    private static int slot(LocalPlayer p, String id, java.util.function.Predicate<ItemStack> also) {
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (!s.isEmpty() && Recipes.id(s).equals(id) && also.test(s)) return i;
+        }
+        return -1;
+    }
+
+    private static boolean plain(ItemStack s) {
+        return !s.isEmpty() && Recipes.plain(s);
+    }
+
+    private static int free(LocalPlayer p) {
+        int n = 0;
+        for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).isEmpty()) n++;
+        return n;
+    }
+
+    private static boolean quiet(LocalPlayer p) {
+        return !Modules.AUTO_FIGHT.defending() && !Modules.SHELTER.running() && !Hands.using() && p.hurtTime == 0 && !Depot.enemies(p);
+    }
+
+    @Override protected void tick(LocalPlayer p) {
+        if (!p.isAlive()) {
+            report();
+            forget();
+            return;
+        }
+        for (String id : tools.value) {
+            if (slot(p, id, this::usable) >= 0) worn.remove(id);
+            else if (slot(p, id, s -> true) >= 0) worn.add(id);
+        }
+        worn.retainAll(tools.value);
+        retry.replaceAll((k, v) -> v - 1);
+        retry.values().removeIf(v -> v <= 0);
+        if (!running()) {
+            if (p.tickCount % 200 == 0) look(p);
+            if (p.tickCount % 20 == 0) start(p);
+            return;
+        }
+        if (!quiet(p)) {
+            if (halted++ == 0) halt(p);
+            calm = CALM;
+            if (halted > TOO_LONG) {
+                report();
+                retry.put(target, RETRY);
+                forget();
+            }
+            return;
+        }
+        if (calm > 0 && --calm > 0) return;
+        halted = 0;
+        age++;
+        switch (phase) {
+            case READ -> read(p);
+            case TAKE -> take(p);
+            case PLAN -> next(p);
+            case PLACE -> place(p);
+            case OPEN -> open(p);
+            case FILL -> fill(p);
+            case RESULT -> result(p);
+            case BURN -> {
+                // The window is closed meanwhile, so eating and looking around still work.
+                if (age > burn) go(Phase.OPEN);
+            }
+            case EMPTY -> empty(p);
+            case PACK -> pack(p);
+            case COLLECT -> collect(p);
+            case IDLE -> {}
+        }
+    }
+
+    /** What has to stay in the inventory. */
+    private void look(LocalPlayer p) {
+        Map<String, Integer> out = new HashMap<>();
+        Recipes.refresh(p);
+        for (String id : tools.value) {
+            Craft.Plan made = planner(p).plan(id, minus(count(p), id));
+            if (made != null) made.required(id).forEach((k, v) -> out.merge(k, v, Integer::sum));
+        }
+        needed = out;
+    }
+
+    private static Map<String, Integer> minus(Map<String, Integer> all, String id) {
+        all.remove(id);
+        return all;
+    }
+
+    private void start(LocalPlayer p) {
+        String id = tools.value.stream().filter(t -> worn.contains(t) && !retry.containsKey(t)).findFirst().orElse(null);
+        if (id == null || MC.screen != null || !Hands.inventoryFree(p) || !p.onGround() || p.isInWater() || p.isInLava() || Modules.AFK_MINING.storing() || !quiet(p)) return;
+        if (free(p) < 2) {
+            retry.put(id, RETRY / 4);
+            Modules.message("Kein Platz zum Nachcraften, zwei Plätze müssen frei sein");
+            return;
+        }
+        target = id;
+        walked = 0;
+        content.clear();
+        takes.clear();
+        floor.clear();
+        packed.clear();
+        Recipes.refresh(p);
+        Map<String, Integer> have = count(p);
+        have.forEach((item, n) -> floor.put(item, n - spendable(p, item, n)));
+        if (planner(p).plan(id, stock(p)) != null) {
+            Kyrox.LOG.info("Making a new {} from the inventory", id);
+            go(Phase.PLAN);
+            return;
+        }
+        queue.clear();
+        for (Stores s : Stores.values()) if (stores.get(s).value && s.carried(p)) queue.add(s);
+        if (queue.isEmpty()) missing();
+        else {
+            Kyrox.LOG.info("Looking for material for {} in {}", id, queue);
+            opened = 0;
+            go(Phase.READ);
+        }
+    }
+
+    private void missing() {
+        Kyrox.LOG.info("No material for {}", target);
+        Modules.message("Material für " + label(target) + " reicht nicht");
+        retry.put(target, RETRY);
+        finish();
+    }
+
+    private void fail(LocalPlayer p, String why) {
+        Kyrox.LOG.info("Making {} failed: {}", target, why);
+        Modules.message(label(target) + " konnte nicht gecraftet werden");
+        retry.put(target, RETRY);
+        close(p);
+        finish();
+    }
+
+    private void finish() {
+        walked = 0;
+        go(table != null || oven != null ? Phase.PACK : Phase.IDLE);
+    }
+
+    private static String label(String id) {
+        return item(id).getDefaultInstance().getHoverName().getString();
+    }
+
+    private static Item item(String id) {
+        return BuiltInRegistries.ITEM.get(new ResourceLocation(id));
+    }
+
+    // ---- What
+
+    /** Plain items in the inventory. */
+    private static Map<String, Integer> count(LocalPlayer p) {
+        Map<String, Integer> out = new HashMap<>();
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (plain(s)) out.merge(Recipes.id(s), s.getCount(), Integer::sum);
+        }
+        return out;
+    }
+
+    private static boolean device(String id) {
+        return id.equals(STICK) || id.equals(Craft.TABLE) || id.equals(Craft.FURNACE) || id.equals(BLAST);
+    }
+
+    /** How many of n may be used up. */
+    private int spendable(LocalPlayer p, String id, int n) {
+        if (device(id)) return n;
+        int out = Math.max(0, n - reserve.asInt());
+        // shortcut: each kind of block may use all that is above the shelter's need, matters only for a furnace of mixed stones.
+        if ((Modules.AFK_MINING.active() || Modules.AUTO_FIGHT.active()) && item(id) instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock()))
+            out = Math.min(out, Math.max(0, Modules.SHELTER.stock(p) - Afk.BUNKER_BLOCKS - 3));
+        return out;
+    }
+
+    /** What the next step may use, with the table and oven already standing. */
+    private Map<String, Integer> stock(LocalPlayer p) {
+        Map<String, Integer> have = count(p);
+        have.replaceAll((id, n) -> Math.max(0, n - floor.getOrDefault(id, 0)));
+        // Only counted as good when it is not the worn one, which is never plain.
+        if (table != null) have.merge(Craft.TABLE, 1, Integer::sum);
+        if (oven != null) have.merge(ovenItem, 1, Integer::sum);
+        return have;
+    }
+
+    private Craft planner(LocalPlayer p) {
+        Map<String, Craft.Kind> ovens = new LinkedHashMap<>();
+        ovens.put(BLAST, Craft.Kind.BLAST);
+        ovens.put(Craft.FURNACE, Craft.Kind.SMELT);
+        Map<String, Integer> fuels = new LinkedHashMap<>();
+        // No chests, tools or buckets into the fire.
+        for (var tag : List.of(ItemTags.COALS, ItemTags.LOGS_THAT_BURN, ItemTags.PLANKS))
+            for (var i : BuiltInRegistries.ITEM.getTagOrEmpty(tag)) {
+                ItemStack s = i.value().getDefaultInstance();
+                int time = ForgeHooks.getBurnTime(s, RecipeType.SMELTING);
+                if (time > 0) fuels.put(Recipes.id(s), time);
+            }
+        return new Craft(id -> Recipes.of(p, id).stream().filter(r -> !refused.contains(r.id())).toList(),
+                new Craft.Rules(steps.asInt(), smelt.value, makeOven.value, List.of(STICK, Craft.TABLE), ovens, fuels));
+    }
+
+    private void next(LocalPlayer p) {
+        if (!Hands.claim(this) || !Hands.inventoryFree(p)) {
+            if (age > ANSWER) fail(p, "hands or inventory are not free");
+            return;
+        }
+        int made = slot(p, target, this::usable);
+        if (made >= 0) {
+            equip(p, made);
+            Kyrox.LOG.info("New {} is ready", target);
+            Modules.message(label(target) + " nachgecraftet");
+            worn.remove(target);
+            finish();
+            return;
+        }
+        plan = planner(p).plan(target, stock(p));
+        if (plan == null || plan.steps().isEmpty()) {
+            fail(p, "the material is not enough any more");
+            return;
+        }
+        step = plan.steps().get(0);
+        batch = Math.min(step.times(), LARGEST_BATCH);
+        Kyrox.LOG.info("Step: {} times {} from {}", batch, step.recipe().result(), step.items());
+        place = 0;
+        before = p.getInventory().countItem(item(step.recipe().result()));
+        if (step.recipe().kind() != Craft.Kind.GRID) go(oven == null ? Phase.PLACE : Phase.OPEN);
+        else if (step.recipe().small()) go(Phase.FILL);
+        else go(plan.bench().equals(Craft.TABLE) && table == null ? Phase.PLACE : Phase.OPEN);
+    }
+
+    private void equip(LocalPlayer p, int made) {
+        int old = slot(p, target, s -> !usable(s));
+        if (made < 9) return;
+        if (old >= 0 && old < 9) Hands.click(p, made, old, ClickType.SWAP);
+        else Hands.select(p, made);
+    }
+
+    // ---- Storage
+
+    private void read(LocalPlayer p) {
+        if (!Hands.claim(this)) return;
+        Stores s = queue.peek();
+        if (s == null) {
+            share(p);
+            return;
+        }
+        if (!ready(p, s)) {
+            if (age > ANSWER && opened == 0) {
+                Kyrox.LOG.info("{} does not open", s);
+                queue.poll();
+                age = 0;
+            }
+            return;
+        }
+        content.put(s, s.read(p));
+        Kyrox.LOG.info("{} has {} kinds of items", s, content.get(s).size());
+        shut(p);
+        queue.poll();
+    }
+
+    /** Opens the window and waits for its content. */
+    private boolean ready(LocalPlayer p, Stores s) {
+        if (s.isOpen(p)) return ++opened > CONTENT;
+        if (p.containerMenu == p.inventoryMenu && age % 20 == 5) s.open(p);
+        return false;
+    }
+
+    private void shut(LocalPlayer p) {
+        p.closeContainer();
+        opened = 0;
+        age = 0;
+    }
+
+    private void share(LocalPlayer p) {
+        Map<String, Integer> own = count(p), usable = stock(p), all = new HashMap<>(usable);
+        content.values().forEach(c -> c.forEach((id, n) -> all.merge(id, n, Integer::sum)));
+        all.replaceAll((id, n) -> {
+            int total = own.getOrDefault(id, 0) + content.values().stream().mapToInt(c -> c.getOrDefault(id, 0)).sum();
+            return device(id) ? n : Math.max(0, Math.min(n, total - reserve.asInt()));
+        });
+        plan = planner(p).plan(target, all);
+        if (plan == null) {
+            missing();
+            return;
+        }
+        int kinds = 0;
+        for (var e : plan.required(target).entrySet()) {
+            int rest = e.getValue() - usable.getOrDefault(e.getKey(), 0);
+            if (rest > 0) kinds++;
+            for (Stores s : content.keySet()) {
+                int n = Math.min(rest, content.get(s).getOrDefault(e.getKey(), 0));
+                if (n <= 0) continue;
+                takes.computeIfAbsent(s, k -> new LinkedHashMap<>()).put(e.getKey(), n);
+                rest -= n;
+            }
+        }
+        if (free(p) < kinds + 1) {
+            fail(p, "no room for the material");
+            return;
+        }
+        Kyrox.LOG.info("Taking {}", takes);
+        queue.addAll(takes.keySet());
+        taking = null;
+        go(Phase.TAKE);
+    }
+
+    private void take(LocalPlayer p) {
+        if (!Hands.claim(this)) return;
+        Stores s = queue.peek();
+        if (s == null) {
+            go(Phase.PLAN);
+            return;
+        }
+        if (!ready(p, s)) {
+            if (age > ANSWER && opened == 0) fail(p, s + " does not open");
+            return;
+        }
+        Map<String, Integer> list = takes.get(s);
+        if (taking == null) {
+            if (list.isEmpty()) {
+                shut(p);
+                queue.poll();
+                return;
+            }
+            taking = list.keySet().iterator().next();
+            before = p.getInventory().countItem(item(taking));
+            age = 0;
+            s.take(p, taking, list.get(taking));
+            return;
+        }
+        ItemStack hand = p.containerMenu.getCarried();
+        int n = list.get(taking);
+        if (!hand.isEmpty() && hand.getCount() >= n) for (Slot to : p.containerMenu.slots) if (to.container == p.getInventory() && to.getContainerSlot() < 36 && !to.hasItem()) {
+            click(p, to.index, 0, ClickType.PICKUP);
+            break;
+        }
+        if (p.containerMenu.getCarried().isEmpty() && p.getInventory().countItem(item(taking)) >= before + n) {
+            list.remove(taking);
+            taking = null;
+        } else if (age > ANSWER) fail(p, "did not get " + taking);
+    }
+
+    // ---- Table and oven
+
+    private boolean smelting() {
+        return step.recipe().kind() != Craft.Kind.GRID;
+    }
+
+    private void place(LocalPlayer p) {
+        BlockPos at = smelting() ? oven : table;
+        if (at != null) {
+            if (!there(p, at, smelting() ? ovenItem : Craft.TABLE)) {
+                if (smelting()) oven = null;
+                else table = null;
+                fail(p, "the block was refused");
+            } else if (age > CONFIRMED) go(Phase.OPEN);
+            return;
+        }
+        if (age > ANSWER) {
+            fail(p, "no place for a block");
+            return;
+        }
+        String what = smelting() ? plan.oven() : Craft.TABLE;
+        int slot = slot(p, what, s -> true);
+        at = slot < 0 ? null : Depot.spot(p);
+        if (at == null || !Hands.claim(this)) return;
+        Control.look(p, Vec3.atCenterOf(at));
+        if (!Shelter.put(p, at, List.of(slot))) return;
+        if (smelting()) {
+            oven = at;
+            ovenItem = what;
+        } else table = at;
+        age = 0;
+    }
+
+    private static boolean there(LocalPlayer p, BlockPos at, String what) {
+        return p.level().getBlockState(at).is(((BlockItem) item(what)).getBlock());
+    }
+
+    /** In reach, or walks there. */
+    private boolean near(LocalPlayer p, BlockPos at) {
+        if (p.canReach(at, 0)) return true;
+        double x = at.getX() + 0.5, z = at.getZ() + 0.5;
+        if (++walked < WALK) Control.move(x - p.getX(), z - p.getZ(), p.horizontalCollision, false);
+        age = 0;
+        return false;
+    }
+
+    private void open(LocalPlayer p) {
+        BlockPos at = smelting() ? oven : plan.bench().equals(Craft.TABLE) ? table : null;
+        AbstractContainerMenu m = p.containerMenu;
+        if (smelting() ? m instanceof AbstractFurnaceMenu : m instanceof RecipeBookMenu<?> && !(m instanceof AbstractFurnaceMenu) && m != p.inventoryMenu) {
+            if (++opened > CONTENT / 2) {
+                opened = 0;
+                go(loaded ? Phase.EMPTY : Phase.FILL);
+            }
+            return;
+        }
+        opened = 0;
+        if (at != null) {
+            if (walked >= WALK || !there(p, at, smelting() ? ovenItem : Craft.TABLE)) {
+                if (walked >= WALK) report();
+                if (smelting()) {
+                    oven = null;
+                    loaded = false;
+                } else table = null;
+                fail(p, "table or oven is out of reach");
+                return;
+            }
+            if (!near(p, at)) return;
+        }
+        if (age > ANSWER) {
+            fail(p, "no window");
+            return;
+        }
+        if (age % 20 != 1 || !Hands.claim(this)) return;
+        if (at != null) {
+            Control.look(p, Vec3.atCenterOf(at));
+            MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at).add(0, 0.4, 0), Direction.UP, at, false));
+        } else {
+            int slot = slot(p, plan.bench(), s -> true);
+            if (slot >= 0 && Hands.select(p, slot)) MC.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+        }
+    }
+
+    // ---- Windows
+
+    private void click(LocalPlayer p, int slot, int button, ClickType input) {
+        MC.gameMode.handleInventoryMouseClick(p.containerMenu.containerId, slot, button, input, p);
+    }
+
+    /** Puts n of an item into a slot of the open window. */
+    private boolean put(LocalPlayer p, String what, int slot, int n) {
+        AbstractContainerMenu m = p.containerMenu;
+        for (Slot from : m.slots) {
+            if (n <= 0) break;
+            if (from.container != p.getInventory() || from.getContainerSlot() >= 36 || !plain(from.getItem()) || !Recipes.id(from.getItem()).equals(what)) continue;
+            click(p, from.index, 0, ClickType.PICKUP);
+            int part = Math.min(n, m.getCarried().getCount());
+            for (int i = 0; i < part; i++) click(p, slot, 1, ClickType.PICKUP);
+            if (!m.getCarried().isEmpty()) click(p, from.index, 0, ClickType.PICKUP);
+            n -= part;
+        }
+        return n <= 0 && m.getCarried().isEmpty();
+    }
+
+    /** One place per tick. */
+    private void fill(LocalPlayer p) {
+        if (!Hands.claim(this)) return;
+        if (smelting()) {
+            if (!put(p, step.items().get(0), AbstractFurnaceMenu.INGREDIENT_SLOT, batch) | !put(p, plan.fuel(), AbstractFurnaceMenu.FUEL_SLOT, plan.fuelCount())) {
+                loaded = true;
+                fail(p, "the oven does not take the material");
+                return;
+            }
+            loaded = true;
+            burn = batch * (step.recipe().kind() == Craft.Kind.BLAST ? 100 : 200) + 20;
+            p.closeContainer();
+            go(Phase.BURN);
+            return;
+        }
+        if (!(p.containerMenu instanceof RecipeBookMenu<?> m)) {
+            fail(p, "the window was closed");
+            return;
+        }
+        List<String> items = step.items();
+        while (place < items.size() && items.get(place) == null) place++;
+        if (place >= items.size()) {
+            go(Phase.RESULT);
+            return;
+        }
+        int width = step.recipe().width() == 0 ? m.getGridWidth() : step.recipe().width();
+        int to = 1 + place / width * m.getGridWidth() + place % width;
+        if (put(p, items.get(place), to, batch)) place++;
+        else fail(p, "cannot put " + items.get(place));
+    }
+
+    private void result(LocalPlayer p) {
+        if (!Hands.claim(this)) return;
+        Item wanted = item(step.recipe().result());
+        ItemStack out = p.containerMenu.getSlot(0).getItem();
+        boolean done = p.getInventory().countItem(wanted) >= before + batch * step.recipe().count();
+        if (done) {
+            close(p);
+            go(Phase.PLAN);
+        } else if (out.is(wanted)) {
+            if (age % 10 == 1) click(p, 0, 0, ClickType.QUICK_MOVE);
+        } else if (age > ANSWER) {
+            // The server knows this recipe differently, so another way is looked for.
+            Kyrox.LOG.info("The server refused {}: {} there, {} before, result {}, grid {}", step.recipe().id(), p.getInventory().countItem(wanted), before, out, p.containerMenu.slots.subList(1, 5).stream().map(x -> x.getItem().toString()).toList());
+            refused.add(step.recipe().id());
+            close(p);
+            go(Phase.PLAN);
+        }
+    }
+
+    private void empty(LocalPlayer p) {
+        if (!Hands.claim(this) || !(p.containerMenu instanceof AbstractFurnaceMenu m)) {
+            if (age > ANSWER) fail(p, "the oven was closed");
+            return;
+        }
+        if (m.getSlot(0).hasItem() && m.isLit()) {
+            burn = 40;
+            p.closeContainer();
+            go(Phase.BURN);
+            return;
+        }
+        for (int i = 2; i >= 0; i--) if (m.getSlot(i).hasItem()) {
+            if (age % 10 == 1) click(p, i, 0, ClickType.QUICK_MOVE);
+            if (age > ANSWER) fail(p, "the oven cannot be emptied");
+            return;
+        }
+        loaded = false;
+        p.closeContainer();
+        go(Phase.PLAN);
+    }
+
+    /** Nothing stays at the cursor or in the grid. A real window gives it back when it closes, the own inventory does not. */
+    private void close(LocalPlayer p) {
+        opened = 0;
+        if (p.containerMenu != p.inventoryMenu) {
+            p.closeContainer();
+            return;
+        }
+        AbstractContainerMenu m = p.inventoryMenu;
+        if (!m.getCarried().isEmpty()) for (int i = 9; i < 45; i++) if (!m.getSlot(i).hasItem()) {
+            click(p, i, 0, ClickType.PICKUP);
+            break;
+        }
+        for (int i = 1; i <= 4; i++) if (m.getSlot(i).hasItem()) click(p, i, 0, ClickType.QUICK_MOVE);
+    }
+
+    /** A fight comes first. */
+    private void halt(LocalPlayer p) {
+        if (phase == Phase.PACK) MC.gameMode.stopDestroyBlock();
+        boolean window = p.containerMenu != p.inventoryMenu;
+        if (window || phase == Phase.FILL || phase == Phase.RESULT) close(p);
+        Kyrox.LOG.info("Interrupted at {}", phase);
+        walked = 0;
+        switch (phase) {
+            case READ, TAKE -> {
+                // Whatever has been taken already counts as inventory now.
+                queue.clear();
+                phase = Phase.IDLE;
+            }
+            case OPEN, EMPTY -> {
+                if (loaded) {
+                    burn = 0;
+                    go(Phase.BURN);
+                } else go(Phase.PLAN);
+            }
+            case PLACE, FILL, RESULT -> go(Phase.PLAN);
+            default -> {}
+        }
+    }
+
+    // ---- Tidying up
+
+    private void pack(LocalPlayer p) {
+        BlockPos at = table != null ? table : oven;
+        if (at == null) {
+            go(Phase.COLLECT);
+            return;
+        }
+        String what = at == table ? Craft.TABLE : ovenItem;
+        if (!there(p, at, what)) {
+            packed.add(what);
+            drop(at);
+            return;
+        }
+        if (walked >= WALK || age > 400) {
+            report();
+            drop(at);
+            return;
+        }
+        if (!near(p, at) || !Hands.claim(this)) return;
+        BlockState state = p.level().getBlockState(at);
+        int slot = Items.AutoTool.best(p, state);
+        if (state.requiresCorrectToolForDrops() && !p.getInventory().getItem(slot).isCorrectToolForDrops(state)) {
+            // Without a pickaxe the oven would be lost.
+            report();
+            drop(at);
+            return;
+        }
+        p.getInventory().selected = slot;
+        Control.look(p, Vec3.atCenterOf(at));
+        if (MC.gameMode.continueDestroyBlock(at, Direction.UP)) p.swing(InteractionHand.MAIN_HAND);
+    }
+
+    private void drop(BlockPos at) {
+        MC.gameMode.stopDestroyBlock();
+        if (at == table) table = null;
+        else {
+            oven = null;
+            loaded = false;
+        }
+        age = walked = 0;
+    }
+
+    private void collect(LocalPlayer p) {
+        ItemEntity next = null;
+        for (ItemEntity e : p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(6, 3, 6)))
+            if (packed.contains(Recipes.id(e.getItem())) && (next == null || p.distanceToSqr(e) < p.distanceToSqr(next))) next = e;
+        if (next == null && age > 20 || age > 100) go(Phase.IDLE);
+        else if (next != null) Control.move(next.getX() - p.getX(), next.getZ() - p.getZ(), p.horizontalCollision, false);
+    }
+}
