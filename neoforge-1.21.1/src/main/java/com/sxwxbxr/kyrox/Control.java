@@ -18,6 +18,7 @@ import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 public final class Control {
     private static boolean wanted, jump, sprint, sneak, force;
     private static double dx, dz;
+    private static int dug;
 
     private Control() {}
 
@@ -43,7 +44,16 @@ public final class Control {
         return o.keyUp.isDown() || o.keyDown.isDown() || o.keyLeft.isDown() || o.keyRight.isDown() || o.keyJump.isDown();
     }
 
+    /** Baritone swims up while it digs. In shallow water the look then swings between two blocks and none of them ever breaks. */
+    private static void standInWater(MovementInputUpdateEvent e) {
+        var p = e.getEntity();
+        // Between two hits it does not press the key for a moment.
+        dug = BaritoneLink.digging() ? 10 : dug - 1;
+        if (dug > 0 && !playerSteers() && p.isInWater() && !p.isUnderWater() && !p.level().noCollision(p, p.getBoundingBox().expandTowards(0, -1.2, 0))) e.getInput().jumping = false;
+    }
+
     static void apply(MovementInputUpdateEvent e) {
+        standInWater(e);
         if (!wanted) return;
         wanted = false;
         if (playerSteers() && !force) return;

@@ -145,6 +145,11 @@ public final class BaritoneLink {
         }
     }
 
+    /** For the log when a job stands still. */
+    public static String describe() {
+        return Api.describe();
+    }
+
     public static void normal() {
         Api.normal();
     }
@@ -165,6 +170,17 @@ public final class BaritoneLink {
 
         static Settings settings() {
             return BaritoneAPI.getSettings();
+        }
+
+        static String describe() {
+            var path = main().getPathingBehavior();
+            var now = path.getCurrent();
+            String step = "no path";
+            if (now != null && now.getPosition() < now.getPath().movements().size()) {
+                var m = now.getPath().movements().get(now.getPosition());
+                step = m.getClass().getSimpleName() + " " + m.getSrc() + " to " + m.getDest();
+            }
+            return step + ", searching " + path.getInProgress().isPresent() + ", goal " + path.getGoal();
         }
 
         static boolean working() {

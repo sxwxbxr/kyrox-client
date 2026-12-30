@@ -1820,11 +1820,11 @@ public final class SelfTest {
         set("bunker", "tempo", 4.0);
         turn("criticals", true);
         // Always fresh ground: what an earlier run has dug out would spoil the yield.
-        int place = (int) (System.currentTimeMillis() / 60000 % 5000);
+        int place = Integer.getInteger("kyrox.selftest.place", (int) (System.currentTimeMillis() / 60000 % 5000));
         for (int i = 0; i < segments; i++) {
             boolean hard = i % 2 == 1, deep = i == 1 || i == 2, diamond = i >= 2;
             String name = (hard ? "hard" : "normal") + (deep ? " deep" : " cave") + (diamond ? " diamond" : " iron");
-            int died = deaths, left = 0, total = 0;
+            int died = deaths, left = 0, total = 0, traced = 0;
             float low = 20;
             long end = System.currentTimeMillis() + minutes * 60000L, spent = 0;
             while (System.currentTimeMillis() < end) try {
@@ -1850,6 +1850,12 @@ public final class SelfTest {
                         wave();
                     }
                     runLow = Math.min(runLow, now[0]);
+                    // At a place that is known for a standstill: what happens tick by tick.
+                    if (Integer.getInteger("kyrox.selftest.place") != null && i == 0 && System.currentTimeMillis() - start > 20000 && traced < 120) for (; traced < 120; traced++) {
+                        LOG.info("SELFTEST trace {}", get(() -> p() == null ? "" : String.format("%.2f %.2f ground %s, eyes in water %s, jump %s, slot %d, stage %d, %s, digging %s", p().getY(), p().getZ(), p().onGround(), p().isUnderWater(), p().input.jumping,
+                                p().getInventory().selected, MC().gameMode.getDestroyStage(), MC().hitResult instanceof net.minecraft.world.phys.BlockHitResult h ? h.getBlockPos().toShortString() : "none", BaritoneLink.digging())));
+                        Thread.sleep(50);
+                    }
                     have = Math.max(have, (int) now[1]);
                     if (now[2] == 0) { why = "switched itself off"; break; }
                     if (System.currentTimeMillis() - noted > 120000) {

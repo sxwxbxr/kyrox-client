@@ -17,6 +17,7 @@ import net.minecraftforge.client.event.InputUpdateEvent;
 public final class Control {
     private static boolean wanted, jump, sprint, sneak, force;
     private static double dx, dz;
+    private static int dug;
 
     private Control() {}
 
@@ -42,7 +43,16 @@ public final class Control {
         return o.keyBindForward.isKeyDown() || o.keyBindBack.isKeyDown() || o.keyBindLeft.isKeyDown() || o.keyBindRight.isKeyDown() || o.keyBindJump.isKeyDown();
     }
 
+    /** Baritone swims up while it digs. In shallow water the look then swings between two blocks and none of them ever breaks. */
+    private static void standInWater(InputUpdateEvent e) {
+        net.minecraft.entity.player.EntityPlayer p = e.getEntityPlayer();
+        // Between two hits it does not press the key for a moment.
+        dug = BaritoneLink.digging() ? 10 : dug - 1;
+        if (dug > 0 && !playerSteers() && p.isInWater() && !p.isInsideOfMaterial(Material.WATER) && !p.world.getCollisionBoxes(p, p.getEntityBoundingBox().expand(0, -1.2, 0)).isEmpty()) e.getMovementInput().jump = false;
+    }
+
     static void apply(InputUpdateEvent e) {
+        standInWater(e);
         if (!wanted) return;
         wanted = false;
         if (playerSteers() && !force) return;

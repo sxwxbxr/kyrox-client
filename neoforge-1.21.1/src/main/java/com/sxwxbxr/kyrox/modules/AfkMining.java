@@ -190,6 +190,8 @@ public final class AfkMining extends Module {
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();
             case RESTART -> {
+                Kyrox.LOG.info("No progress at {}, on {}, in front {}, digging {}: {}", p.blockPosition().toShortString(), MC.level.getBlockState(p.blockPosition().below()),
+                        MC.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit ? MC.level.getBlockState(hit.getBlockPos()) + " " + hit.getBlockPos().toShortString() : MC.hitResult, BaritoneLink.digging(), BaritoneLink.describe());
                 restarts++;
                 idle = 0;
                 BaritoneLink.stop();
