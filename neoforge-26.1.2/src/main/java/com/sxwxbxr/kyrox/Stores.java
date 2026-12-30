@@ -28,6 +28,7 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer;
 import net.p3pp3rf1y.sophisticatedbackpacks.network.BackpackOpenPayload;
+import net.p3pp3rf1y.sophisticatedbackpacks.util.PlayerInventoryProvider;
 
 /** Backpack and wireless storage carried by the player. Uses the window each mod opens for its own key, so the server needs nothing. */
 public enum Stores {
@@ -102,7 +103,7 @@ public enum Stores {
 
     abstract void move(LocalPlayer p, AbstractContainerMenu m, String item, int n);
 
-    boolean device(ItemStack s) {
+    public boolean device(ItemStack s) {
         Identifier id = BuiltInRegistries.ITEM.getKey(s.getItem());
         // Addons such as ae2wtlib or Quartz Arsenal start with the same name.
         return id.getNamespace().startsWith(mod) && id.getPath().matches(items);
@@ -121,6 +122,20 @@ public enum Stores {
     /** Asks the server for the window. */
     public void open(LocalPlayer p) {
         guard(() -> request(p));
+    }
+
+    /** Number of backpacks that can be opened without putting them down. */
+    public static int backpacks(LocalPlayer p) {
+        int[] out = {0};
+        BACKPACK.guard(() -> out[0] = Backpack.all(p).size());
+        return out[0];
+    }
+
+    public static void openBackpack(LocalPlayer p, int number) {
+        BACKPACK.guard(() -> {
+            var all = Backpack.all(p);
+            if (number < all.size()) ClientPacketDistributor.sendToServer(all.get(number));
+        });
     }
 
     public boolean isOpen(LocalPlayer p) {
@@ -148,7 +163,7 @@ public enum Stores {
         } catch (LinkageError e) {
             loaded = false;
             Kyrox.LOG.error("This version of {} does not fit", mod, e);
-            Modules.message(label + ": diese Version passt nicht zum Werkzeug-Nachschub");
+            Modules.message(label + ": diese Version wird nicht unterstützt");
         }
     }
 
@@ -161,6 +176,15 @@ public enum Stores {
     private static final class Backpack {
         static void open() {
             ClientPacketDistributor.sendToServer(new BackpackOpenPayload());
+        }
+
+        static List<BackpackOpenPayload> all(LocalPlayer p) {
+            List<BackpackOpenPayload> out = new ArrayList<>();
+            PlayerInventoryProvider.get().runOnBackpacks(p, (stack, handler, identifier, slot) -> {
+                out.add(new BackpackOpenPayload(slot, identifier, handler));
+                return false;
+            });
+            return out;
         }
 
         static boolean shows(AbstractContainerMenu m) {

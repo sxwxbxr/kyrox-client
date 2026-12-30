@@ -6,6 +6,7 @@ import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Stores;
 import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.Weapons;
 import com.sxwxbxr.kyrox.core.Afk;
@@ -39,7 +40,7 @@ public final class AfkMining extends Module {
     private static final int TRASHED = 90;
 
     private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 4, 1, 16, 1);
-    private final Setting.Bool chests = bool("kisten", "Volles Inventar in mitgebrachte Kisten legen", true);
+    private final Setting.Bool chests = bool("kisten", "Volles Inventar in Rucksack oder Kisten legen", true);
     private final Setting.Places places = places("kistenorte", "Kisten mit Erzen", this::go);
 
     private final Depot depot = new Depot(this::remember);
@@ -113,8 +114,8 @@ public final class AfkMining extends Module {
         place = p.position();
         BaritoneLink.careful(TOOL_RESERVE, BuiltInRegistries.ITEM.stream().filter(i -> i instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())).toList());
         BaritoneLink.mine(blocks());
-        int brought = chests.value ? Depot.chests(p) : 0;
-        Modules.message((hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft ohne Totem") + (brought > 0 ? ", Kisten dabei: " + brought : ", ohne Kisten"));
+        int brought = chests.value ? Depot.chests(p) : 0, bags = chests.value ? Stores.backpacks(p) : 0;
+        Modules.message((hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft ohne Totem") + (bags > 0 ? ", Rucksäcke: " + bags : "") + (brought > 0 ? ", Kisten dabei: " + brought : ", ohne Kisten"));
     }
 
     public boolean storing() {
@@ -183,7 +184,7 @@ public final class AfkMining extends Module {
         int free = free(p);
         if (free > 0) full = 0;
         // With chests there is more time to find a place for one.
-        else if (!depot.running() && (!chests.value || Depot.chests(p) == 0 || p.tickCount % 6 == 0)) full++;
+        else if (!depot.running() && (!chests.value || Depot.chests(p) + Stores.backpacks(p) == 0 || p.tickCount % 6 == 0)) full++;
         var d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.losing(), Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
                 p.getAirSupply(), p.getFoodData().getFoodLevel(), Use.meals(p), tools(p) || Modules.RESTOCK.running(), free, full, idle, restarts));
         switch (d.action()) {

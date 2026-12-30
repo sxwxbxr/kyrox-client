@@ -107,6 +107,7 @@ public final class SelfTest {
             part(parts, "axe", this::axe);
             part(parts, "criticals", this::criticals);
             part(parts, "hunger", this::hunger);
+            part(parts, "backpack", this::backpack);
             part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
             part(parts, "fight", this::fight);
@@ -1105,6 +1106,55 @@ public final class SelfTest {
         check("nobody died", deaths == before && get(() -> p().isAlive()), "");
         turn("afkmining", false);
         check("chests may be broken again", get(() -> baritone.api.BaritoneAPI.getSettings().blocksToDisallowBreaking.value.isEmpty()), "");
+    }
+
+    /** Raw iron in the numbered backpack, read in its own window. */
+    private int inBackpack(int number) throws InterruptedException {
+        on(() -> Stores.openBackpack(p(), number));
+        until(() -> Stores.BACKPACK.isOpen(p()), 5);
+        sleep(15);
+        int n = get(() -> Stores.BACKPACK.isOpen(p()) ? Stores.BACKPACK.read(p()).getOrDefault("minecraft:raw_iron", 0) : -1);
+        on(() -> p().closeContainer());
+        sleep(5);
+        return n;
+    }
+
+    /** Two small backpacks, then a chest; a zombie comes while the second one is filled. */
+    private void backpack() throws Exception {
+        reset();
+        equip(true);
+        cmd("item replace entity @p hotbar.5 with chest 4");
+        cmd("item replace entity @p hotbar.6 with sophisticatedbackpacks:backpack");
+        cmd("item replace entity @p inventory.0 with sophisticatedbackpacks:backpack");
+        for (int i = 0; i < 28; i++) cmd("setblock " + (i % 7 * 3 - 9) + " -60 " + (8 + i / 7 * 3) + " diamond_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(java.util.Arrays.asList("minecraft:diamond_ore")));
+        sleep(20);
+        check("two backpacks are seen", get(() -> Stores.backpacks(p())) == 2, get(() -> Stores.backpacks(p())));
+        int before = deaths, all = 0;
+        turn("afkmining", true);
+        for (int run = 1; run <= 3; run++) {
+            int was = get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON));
+            for (int i = 0; i < 26; i++) cmd("give @p raw_iron 64");
+            until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) >= was + 64 * 20, 10);
+            sleep(5);
+            boolean opened = until(() -> Modules.AFK_MINING.storing(), 30);
+            if (run == 2) cmd("summon zombie 4 -60 4 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
+            boolean done = until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) <= 256 && !Modules.AFK_MINING.storing(), 60);
+            if (run == 2) until(() -> alive0("zombie") == 0, 30);
+            check("inventory is emptied, run " + run, opened && done, get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) + " raw iron carried");
+        }
+        turn("afkmining", false);
+        sleep(10);
+        int first = inBackpack(0), second = inBackpack(1), chest = inChests(net.minecraft.world.item.Items.RAW_IRON), carried = get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON));
+        int ground = get(() -> {
+            int n = 0;
+            for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.item.ItemEntity i && i.getItem().is(net.minecraft.world.item.Items.RAW_IRON)) n += i.getItem().getCount();
+            return n;
+        });
+        check("nothing is lost", first + second + chest + carried + ground == 3 * 26 * 64 && first > 0 && second > 0 && chest > 0,
+                "backpacks " + first + " and " + second + ", chests " + chest + ", carried " + carried + ", on the ground " + ground + " of " + 3 * 26 * 64);
+        check("both backpacks and own things are still there", get(() -> Stores.backpacks(p())) == 2 && count("diamond_sword") == 1 && count("diamond_pickaxe") == 1, "");
+        check("nobody died", deaths == before && get(() -> p().isAlive()), "");
     }
 
     private static int count0or(net.minecraft.world.item.Item item) {
