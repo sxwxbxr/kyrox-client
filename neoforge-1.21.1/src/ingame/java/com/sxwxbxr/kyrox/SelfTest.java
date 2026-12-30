@@ -141,7 +141,8 @@ public final class SelfTest {
             part(parts, "afkcheck", () -> afk(4, 3, 0));
             part(parts, "afkone", () -> afk(1, 4, 8));
             part(parts, "afkstress", () -> afk(4, 3, 20));
-            part(parts, "afkalone", () -> alone(Integer.getInteger("kyrox.selftest.minutes", 65)));
+            part(parts, "afkalone", () -> alone(Integer.getInteger("kyrox.selftest.minutes", 65), false));
+            part(parts, "afkhard", () -> alone(Integer.getInteger("kyrox.selftest.minutes", 65), true));
             part(parts, "afk", () -> afk(4, 30, 0));
             if (SERVER != null && parts.contains("stopserver")) cmd("stop");
         } catch (Throwable e) {
@@ -2207,7 +2208,8 @@ public final class SelfTest {
     }
 
     /** One place, equipped once and never again: iron tools, material for new ones, chests. Goes on by hand after leaving, as a player would. */
-    private void alone(int minutes) throws Exception {
+    /** @param hard difficulty, a wave of monsters every 90 seconds and metal for only a few pickaxes */
+    private void alone(int minutes, boolean hard) throws Exception {
         for (String c : List.of("gamerule doMobSpawning true", "gamerule doDaylightCycle true", "gamerule keepInventory false")) cmd(c);
         List<String> wanted = new java.util.ArrayList<>();
         for (String o : List.of("iron", "gold", "copper", "coal", "diamond", "emerald", "redstone", "lapis")) wanted.addAll(List.of("minecraft:" + o + "_ore", "minecraft:deepslate_" + o + "_ore"));
@@ -2215,14 +2217,15 @@ public final class SelfTest {
         set("bunker", "tempo", 4.0);
         turn("criticals", true);
         turn("nachschub", true);
-        supply(Integer.getInteger("kyrox.selftest.place", (int) (System.currentTimeMillis() / 60000 % 5000)), false, false, false);
+        supply(Integer.getInteger("kyrox.selftest.place", (int) (System.currentTimeMillis() / 60000 % 5000)), hard, false, false);
         // The first pickaxe is needed anew within minutes.
         cmd("item replace entity @p hotbar.1 with iron_pickaxe[damage=120]");
         for (int i = 2; i < 5; i++) cmd("item replace entity @p hotbar." + i + " with air");
-        String[] kit = {"iron_ingot 48", "oak_log 16", "chest 16", "cobblestone 64", "cooked_beef 64"};
+        String[] kit = {hard ? "iron_ingot 6" : "iron_ingot 48", "oak_log 16", "chest 16", "cobblestone 64", "cooked_beef 64"};
         for (int i = 0; i < kit.length; i++) cmd("item replace entity @p inventory." + i + " with " + kit[i]);
         sleep(20);
-        long begin = System.currentTimeMillis(), end = begin + minutes * 60000L, noted = 0, since = begin, longest = 0;
+        long begin = System.currentTimeMillis(), end = begin + minutes * 60000L, noted = 0, since = begin, longest = 0, attack = begin + 90000;
+        int waves = 0;
         int died = deaths, left = 0, mined = 0, was = get(SelfTest::ores), fresh = 0, uses = 0;
         float low = 20;
         on(() -> m("afkmining").enabled.value = true);
@@ -2257,6 +2260,16 @@ public final class SelfTest {
                 was = get(() -> p() == null ? 0 : ores());
                 continue;
             }
+            String rests = get(SelfTest::parked);
+            if (!"null".equals(rests)) {
+                LOG.info("SELFTEST alone parked after {} s: {}", (System.currentTimeMillis() - begin) / 1000, rests);
+                break;
+            }
+            if (hard && System.currentTimeMillis() > attack) {
+                attack = System.currentTimeMillis() + 90000;
+                waves++;
+                wave();
+            }
             mined += Math.max(0, now[0] - was);
             was = now[0];
             if (now[1] > uses + 100) fresh++;
@@ -2272,7 +2285,7 @@ public final class SelfTest {
             Thread.sleep(200);
         }
         longest = Math.max(longest, System.currentTimeMillis() - since);
-        LOG.info("SELFTEST alone sum: {} min, longest {} min in one piece, deaths {}, left {}, lowest health {}, ores {}, pickaxes crafted {}", noted(begin), longest / 60000, deaths - died, left, low, mined, fresh - 1);
+        LOG.info("SELFTEST alone sum: {} waves, {} min, longest {} min in one piece, deaths {}, left {}, lowest health {}, ores {}, pickaxes crafted {}", waves, noted(begin), longest / 60000, deaths - died, left, low, mined, fresh - 1);
         on(() -> { m("afkmining").enabled.value = false; m("nachschub").enabled.value = false; });
         sleep(40);
     }
