@@ -116,6 +116,7 @@ public final class SelfTest {
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
             part(parts, "axe", this::axe);
+            part(parts, "tools", this::tools);
             part(parts, "shield", this::shield);
             part(parts, "creepers", this::creepers);
             part(parts, "leaps", this::leaps);
@@ -593,7 +594,13 @@ public final class SelfTest {
     private static final java.util.concurrent.atomic.AtomicInteger BLOCKED = new java.util.concurrent.atomic.AtomicInteger(), LANDED = new java.util.concurrent.atomic.AtomicInteger();
     private static volatile double damage;
 
+    /** Blocks the server saw broken, as "block tool". */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> BROKEN = new java.util.concurrent.ConcurrentHashMap<>();
+
     private static void count() {
+        net.minecraftforge.common.MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.level.BlockEvent.BreakEvent e) -> {
+            if (e.getPlayer() instanceof net.minecraft.server.level.ServerPlayer p) BROKEN.merge(BuiltInRegistries.BLOCK.getKey(e.getState().getBlock()).getPath() + " " + BuiltInRegistries.ITEM.getKey(p.getMainHandItem().getItem()).getPath(), 1, Integer::sum);
+        });
         MinecraftForge.EVENT_BUS.addListener((net.minecraftforge.event.entity.living.ShieldBlockEvent e) -> {
             if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer && e.getDamageSource().getDirectEntity() instanceof LivingEntity && e.getBlockedDamage() > 0) BLOCKED.incrementAndGet();
         });
@@ -617,12 +624,16 @@ public final class SelfTest {
         long start = System.currentTimeMillis();
         int before = deaths, ticks = 0, up = 0, killed = -2;
         while (BLOCKED.get() + LANDED.get() < 50 && System.currentTimeMillis() - start < 300000) {
+            cmd("execute at @p run kill @e[type=zombie,distance=9..]");
+            sleep(2);
             long here = alive("zombie");
             for (long i = here; i < 2; i++) {
                 cmd("summon zombie " + (i * 6 - 3) + " -60 7 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
                 killed++;
             }
             cmd("effect give @p instant_health 1 2 true");
+            // Zombies of some packs do not see far enough to follow.
+            if (get(() -> Math.abs(p().getX()) + Math.abs(p().getZ()) > 8)) cmd("tp @p 0.5 -60 0.5");
             for (int i = 0; i < 20; i++) {
                 if (get(() -> Modules.AUTO_FIGHT.defending())) {
                     ticks++;
@@ -695,6 +706,8 @@ public final class SelfTest {
                 }
                 if (alive("zombie") == 0) killed++;
                 cmd("effect give @p instant_health 1 2 true");
+            // Zombies of some packs do not see far enough to follow.
+            if (get(() -> Math.abs(p().getX()) + Math.abs(p().getZ()) > 8)) cmd("tp @p 0.5 -60 0.5");
             }
             double share = get(() -> Modules.CRITICALS.share());
             check("jumps with Criticals " + (on ? "on" : "off"), killed == 6 && (on ? jumps == 0 : jumps > 0), jumps + " jumps, " + killed + " killed, critical share " + share);
@@ -763,6 +776,123 @@ public final class SelfTest {
         var b = baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getInputOverrideHandler();
         for (var i : baritone.api.utils.input.Input.values()) if (b.isInputForcedDown(i)) return true;
         return false;
+    }
+
+    private static int broken(String block, String tool) {
+        return BROKEN.entrySet().stream().filter(e -> e.getKey().startsWith(block + " ") && (tool == null || e.getKey().equals(block + " " + tool))).mapToInt(java.util.Map.Entry::getValue).sum();
+    }
+
+    /** @return worn uses of the first tool of this kind, -1 without one */
+    private static int worn(String item) {
+        return get(() -> {
+            for (int i = 0; i < 36; i++) {
+                var s = p().getInventory().getItem(i);
+                if (BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().equals(item)) return s.getDamageValue();
+            }
+            return -1;
+        });
+    }
+
+    private void toolSet(String iron) throws Exception {
+        reset();
+        cmd("item replace entity @p hotbar.0 with diamond_sword");
+        cmd("item replace entity @p hotbar.1 with diamond_pickaxe");
+        cmd("item replace entity @p hotbar.2 with iron_axe");
+        cmd("item replace entity @p hotbar.3 with diamond_axe");
+        cmd("item replace entity @p hotbar.4 with iron_shovel");
+        cmd("item replace entity @p hotbar.5 with diamond_shovel");
+        if (iron != null) cmd("item replace entity @p inventory.4 with " + iron);
+        cmd("item replace entity @p weapon.offhand with shield");
+        cmd("item replace entity @p inventory.20 with bread 32");
+        BROKEN.clear();
+        sleep(10);
+    }
+
+    private static final String[] MINED = {"stone", "deepslate", "iron_ore", "deepslate_diamond_ore", "oak_log", "gravel"};
+
+    /** @param each number of every kind */
+    private void field(int each) {
+        for (int i = 0; i < MINED.length * each; i++) cmd("setblock " + (i % 10 - 5) + " " + (-60 + i / 10 % 2) + " " + (4 + i / 20 * 2) + " " + MINED[i % MINED.length]);
+        List<String> ids = new java.util.ArrayList<>();
+        for (String m : MINED) ids.add("minecraft:" + m);
+        set("abbauen", "bloecke", ids);
+    }
+
+    private boolean mined(int each, int seconds) throws Exception {
+        return until(() -> java.util.Arrays.stream(MINED).allMatch(m -> broken(m, null) >= each), seconds);
+    }
+
+    private void assign(String stone, String ore, String wood, String earth) {
+        String[][] all = {{"stein", stone}, {"erze", ore}, {"holz", wood}, {"erde", earth}};
+        for (String[] a : all) set("autotool", a[0], a[1]);
+    }
+
+    private void tools() throws Exception {
+        String iron = "minecraft:iron_pickaxe", diamond = "minecraft:diamond_pickaxe";
+        toolSet("iron_pickaxe");
+        assign(iron, diamond, "minecraft:iron_axe", "minecraft:iron_shovel");
+        MenuScreen[] screen = new MenuScreen[1];
+        on(() -> {
+            MC().setScreen(screen[0] = new MenuScreen());
+            screen[0].show(Module.Category.ALLTAG, m("autotool"));
+        });
+        shot("panel-autotool");
+        on(() -> screen[0].showTools("stein"));
+        shot("tools");
+        on(() -> MC().setScreen(null));
+
+        // 102 blocks, with a fight in between.
+        field(17);
+        turn("autofight", true);
+        on(() -> m("abbauen").run(p()));
+        until(() -> broken("stone", null) + broken("iron_ore", null) >= 6, 40);
+        boolean own = get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value);
+        cmd("execute at @p run summon zombie ~3 ~ ~3 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
+        boolean done = mined(17, 240);
+        sleep(5);
+        int soft = broken("stone", "iron_pickaxe") + broken("deepslate", "iron_pickaxe"), ores = broken("iron_ore", "diamond_pickaxe") + broken("deepslate_diamond_ore", "diamond_pickaxe");
+        check("every block with its tool", done && soft == 34 && ores == 34 && broken("oak_log", "iron_axe") == 17 && broken("gravel", "iron_shovel") == broken("gravel", null), new java.util.TreeMap<>(BROKEN).toString());
+        check("wear of the pickaxes", worn("iron_pickaxe") == soft && worn("diamond_pickaxe") == ores, "iron " + worn("iron_pickaxe") + ", diamond " + worn("diamond_pickaxe") + ", sword " + worn("diamond_sword"));
+        check("the zombie died", alive("zombie") == 0, "");
+        on(BaritoneLink::stop);
+        sleep(5);
+        check("baritone's setting is back", own && !get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value), "");
+        turn("autofight", false);
+
+        for (String[] c : new String[][] {{"missing", null}, {"nearly broken", "iron_pickaxe{Damage:243}"}}) {
+            toolSet(c[1]);
+            field(3);
+            on(() -> m("abbauen").run(p()));
+            done = mined(3, 60);
+            check("chosen tool is " + c[0], done && broken("stone", "diamond_pickaxe") == 3 && broken("oak_log", "iron_axe") == 3, new java.util.TreeMap<>(BROKEN).toString());
+            on(BaritoneLink::stop);
+        }
+
+        toolSet("iron_pickaxe");
+        assign("", iron, "", "");
+        cmd("setblock 0 -60 4 obsidian");
+        cmd("setblock 2 -60 4 iron_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:obsidian", "minecraft:iron_ore")));
+        on(() -> m("abbauen").run(p()));
+        until(() -> broken("obsidian", null) == 1 && broken("iron_ore", null) == 1, 60);
+        check("too weak for obsidian", broken("obsidian", "diamond_pickaxe") == 1 && broken("iron_ore", "iron_pickaxe") == 1, new java.util.TreeMap<>(BROKEN).toString());
+        on(BaritoneLink::stop);
+
+        // Two of the same kind, only the enchantment differs; by hand with AutoTool.
+        toolSet(null);
+        cmd("item replace entity @p hotbar.6 with diamond_pickaxe{Enchantments:[{id:\"minecraft:fortune\",lvl:3s}]}");
+        sleep(5);
+        String fortune = get(() -> com.sxwxbxr.kyrox.modules.Items.AutoTool.describe(p(), p().getInventory().getItem(6)));
+        assign("", fortune, "", "");
+        cmd("setblock 0 -59 2 iron_ore");
+        cmd("tp @p 0.5 -60 0.5 0 20");
+        turn("autotool", true);
+        sleep(5);
+        dig(true);
+        until(() -> broken("iron_ore", null) == 1, 10);
+        dig(false);
+        check("tells enchantments apart", broken("iron_ore", null) == 1 && get(() -> p().getInventory().getItem(6).getDamageValue()) == 1, fortune);
+        assign("", "", "", "");
     }
 
     private void axe() throws Exception {

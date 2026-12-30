@@ -4,6 +4,7 @@ import com.mojang.logging.LogUtils;
 import com.sxwxbxr.kyrox.modules.Render;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.InputEvent;
@@ -14,6 +15,7 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -39,6 +41,10 @@ public final class Kyrox {
                 e.register(MENU);
                 for (Module m : Modules.ALL) e.register(m.key);
             });
+        // Before the first hit at every new block, from the player or from Baritone.
+        MinecraftForge.EVENT_BUS.addListener((PlayerInteractEvent.LeftClickBlock e) -> {
+            if (e.getEntity() instanceof LocalPlayer p) Modules.AUTO_TOOL.before(p, e.getPos());
+        });
             // Own mouse hits; gameMode.attack sends its packet before the attack event of the loader.
             MinecraftForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, InputEvent.InteractionKeyMappingTriggered.class, e -> {
                 Minecraft mc = Minecraft.getInstance();

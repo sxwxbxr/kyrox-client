@@ -107,6 +107,7 @@ public final class SelfTest {
             part(parts, "auras", this::auras);
             part(parts, "axe", this::axe);
             part(parts, "tools", this::tools);
+            part(parts, "trace", this::trace);
             part(parts, "shield", this::shield);
             part(parts, "creepers", this::creepers);
             part(parts, "leaps", this::leaps);
@@ -631,12 +632,16 @@ public final class SelfTest {
         long start = System.currentTimeMillis();
         int before = deaths, ticks = 0, up = 0, killed = -2;
         while (BLOCKED.get() + LANDED.get() < 50 && System.currentTimeMillis() - start < 300000) {
+            cmd("execute at @p run kill @e[type=zombie,distance=9..]");
+            sleep(2);
             long here = alive("zombie");
             for (long i = here; i < 2; i++) {
                 cmd("summon zombie " + (i * 6 - 3) + " -60 7 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
                 killed++;
             }
             cmd("effect give @p instant_health 1 2 true");
+            // Zombies of some packs do not see far enough to follow.
+            if (get(() -> Math.abs(p().getX()) + Math.abs(p().getZ()) > 8)) cmd("tp @p 0.5 -60 0.5");
             for (int i = 0; i < 20; i++) {
                 if (get(() -> Modules.AUTO_FIGHT.defending())) {
                     ticks++;
@@ -709,6 +714,8 @@ public final class SelfTest {
                 }
                 if (alive("zombie") == 0) killed++;
                 cmd("effect give @p instant_health 1 2 true");
+            // Zombies of some packs do not see far enough to follow.
+            if (get(() -> Math.abs(p().getX()) + Math.abs(p().getZ()) > 8)) cmd("tp @p 0.5 -60 0.5");
             }
             double share = get(() -> Modules.CRITICALS.share());
             check("jumps with Criticals " + (on ? "on" : "off"), killed == 6 && (on ? jumps == 0 : jumps > 0), jumps + " jumps, " + killed + " killed, critical share " + share);
@@ -779,6 +786,28 @@ public final class SelfTest {
         return false;
     }
 
+    /** Always two zombies, everything about the fight four times a second. */
+    private void trace() throws Exception {
+        equip(true);
+        cmd("item replace entity @p hotbar.0 with wooden_sword");
+        set("autofight", "mutauto", false);
+        set("autofight", "mut", 1.0);
+        cmd("time set midnight");
+        turn("autofight", true);
+        for (int i = 0; i < 240; i++) {
+            for (long n = alive("zombie"); n < 2; n++) cmd("summon zombie " + (n * 6 - 3) + " -60 7 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
+            sleep(5);
+            LOG.info("SELFTEST trace {}", get(() -> {
+                StringBuilder out = new StringBuilder(String.format("me %s hp %.1f charge %.2f reach %.1f ground %b using %s held %s attr %.2f/%.2f hud %s", p().position(), p().getHealth(), p().getAttackStrengthScale(0),
+                        p().entityInteractionRange(), p().onGround(), p().getUseItem(), p().getMainHandItem(), p().getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED), p().getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE), Modules.AUTO_FIGHT.status()));
+                for (Entity e : MC().level.entitiesForRendering()) if (e instanceof LivingEntity l && e != p()) out.append(" | ").append(l.getType().toShortString()).append(String.format(" %.1f %.1f %.1f hp %.1f/%.1f distance %.1f", l.getX(), l.getY(), l.getZ(), l.getHealth(), l.getMaxHealth(), Targets.distance(p(), l)));
+                return out.toString();
+            }));
+        }
+        set("autofight", "mutauto", true);
+        cmd("time set noon");
+    }
+
     private static int broken(String block, String tool) {
         return BROKEN.entrySet().stream().filter(e -> e.getKey().startsWith(block + " ") && (tool == null || e.getKey().equals(block + " " + tool))).mapToInt(java.util.Map.Entry::getValue).sum();
     }
@@ -847,6 +876,7 @@ public final class SelfTest {
         turn("autofight", true);
         on(() -> m("abbauen").run(p()));
         until(() -> broken("stone", null) + broken("iron_ore", null) >= 6, 40);
+        boolean own = get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value);
         cmd("execute at @p run summon zombie ~3 ~ ~3 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
         boolean done = mined(17, 240);
         sleep(5);
@@ -854,7 +884,6 @@ public final class SelfTest {
         check("every block with its tool", done && soft == 34 && ores == 34 && broken("oak_log", "iron_axe") == 17 && broken("gravel", "iron_shovel") == broken("gravel", null), new java.util.TreeMap<>(BROKEN).toString());
         check("wear of the pickaxes", worn("iron_pickaxe") == soft && worn("diamond_pickaxe") == ores, "iron " + worn("iron_pickaxe") + ", diamond " + worn("diamond_pickaxe") + ", sword " + worn("diamond_sword"));
         check("the zombie died", alive("zombie") == 0, "");
-        boolean own = get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value);
         on(BaritoneLink::stop);
         sleep(5);
         check("baritone's setting is back", own && !get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value), "");

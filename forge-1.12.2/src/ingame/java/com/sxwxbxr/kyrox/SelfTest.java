@@ -384,6 +384,8 @@ public final class SelfTest {
                 killed++;
             }
             cmd("effect @p instant_health 1 2 true");
+            // Zombies of some packs do not see far enough to follow.
+            if (get(() -> Math.abs(p().posX) + Math.abs(p().posZ) > 8)) cmd("tp @p 0.5 4 0.5");
             for (int i = 0; i < 20; i++) {
                 if (get(() -> Modules.AUTO_FIGHT.defending())) {
                     ticks++;
@@ -456,6 +458,8 @@ public final class SelfTest {
                 }
                 if (alive("zombie") == 0) killed++;
                 cmd("effect @p instant_health 1 2 true");
+            // Zombies of some packs do not see far enough to follow.
+            if (get(() -> Math.abs(p().posX) + Math.abs(p().posZ) > 8)) cmd("tp @p 0.5 4 0.5");
             }
             double share = get(() -> Modules.CRITICALS.share());
             check("jumps with Criticals " + (on ? "on" : "off"), killed == 6 && (on ? jumps == 0 : jumps > 0), jumps + " jumps, " + killed + " killed, critical share " + share);
