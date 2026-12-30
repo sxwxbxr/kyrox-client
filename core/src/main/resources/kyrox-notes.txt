@@ -1,7 +1,8 @@
 // Versionshinweise für das Menü, für alle Minecraft-Versionen dieselbe Datei. Neuste Version zuerst.
 // Ohne Eintrag für die Version aus build.gradle schlägt der Bau fehl.
 // = Version | Datum | Minecraft-Versionen    > Release Notes    + Neu    ~ Geändert    * Behoben    ! Bekannte Probleme
-// # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler. NotesTest vergleicht den Wert mit dem Code.
+// # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
+// % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
 = 0.2.0-prerelease4 | 30.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
 > AFK-Mining überlebt mehr: Hexen werden sofort angegriffen, vor Schützen rennt die Figur weg und mauert sich erst in sicherer Entfernung ein.
@@ -39,6 +40,39 @@
 # Werkzeug-Nachschub | Längste Suche | – | 4 min | Restock#SEARCH=4800/1200
 # Werkzeug-Nachschub | Suche höchstens so weit weg | – | 96 Blöcke | Restock#FAR=96
 # Werkzeug-Nachschub | Pause nach einer Suche ohne Erfolg | – | 5 min | Restock#REST=6000/1200
+% AutoEat | Isst schon bei unter 18 Hunger, wenn das Leben tiefer ist als | 70 % | 90 % | Items~p.getMaxHealth() * 0.9
+% AutoFight | Hexe: angreifen, wenn das Leben höher ist als | – | 1,6 × Trankschaden | Fight~(engaged ? 1.3 : 1.6)
+% AutoFight | Hexe: weiterkämpfen, solange das Leben höher ist als | – | 1,3 × Trankschaden | Fight~(engaged ? 1.3 : 1.6)
+% AutoFight | Deckung vor Hexe oder unerreichbarem Schützen, wenn das Leben tiefer ist als | – | 90 % | Fight#HURT=0.9*100-0
+% AutoFight | Deckung vor unbekanntem Angreifer, wenn das Leben tiefer ist als | – | 90 % | AutoFight~p.getMaxHealth() * 0.9
+% AutoFight | Unbekannter Angreifer: der Treffer zählt noch | – | 1 s | AutoFight~now - struck > 20
+% AutoFight | Hexe: Block auf dem Weg abbauen, wenn es höchstens dauert | – | 3 s | Hunt~ticks > 60
+% AutoFight | Hexe: höchstens so weit auf dem Weg nach unten springen | – | 3 Blöcke | Way#DROP=3
+% AutoFight | Hexe: Weg suchen im Umkreis von | – | 14 Blöcken | Way#RADIUS=14
+% AutoFight | Hexe: längster Weg, Abbauen eingerechnet | – | 10 s | Way#LONGEST=200/20
+% AutoFight | Flucht: Weg suchen im Umkreis von | – | 28 Blöcken | Way#FAR=28
+% AutoFight | Wegsuche: höchstens geprüfte Felder | – | 4000 | Way#BUDGET=4000
+% AutoFight | Flucht nur, wenn danach voraussichtlich mindestens so viel Leben bleibt | – | 2 | Escape~- expected < 2
+% AutoFight | Flucht: Anteil der Pfeile, der erwartungsgemäss trifft | – | 40 % | Escape#HITS=0.4*100-0
+% AutoFight | Flucht: angenommene Wurfweite, plus 2 Blöcke Reserve | – | 10 Blöcke | Escape#THROW=10
+% AutoFight | Flucht: angenommene Zeit je Block | – | 0,2 s | Escape#PACE=4/20
+% AutoFight | Flucht abbrechen nach Stillstand von mehr als | – | 0,75 s | Escape~still > 15
+% AutoFight | Flucht abbrechen, wenn das Leben höchstens so hoch ist | – | 6 | Escape~Math.min(hit, 6)
+% AutoFight | Keine Flucht vor Schützen, wenn ein anderer Gegner näher ist als | – | 6 Blöcke | AutoFight~Targets.distance(p, e) < 6)
+% AutoFight | Ausser Sicht gilt, wer nicht gesehen wird bis | – | 48 Blöcke | Escape~seen(p, at, 48)
+% AutoFight | Ausweichen: Gewicht der Fluchtrichtung | 0 | 1,2 | Dodge~1.2 * (dx * gx + dz * gz)
+% AFK-Mining | Deckung, wenn das Leben höchstens so hoch ist | – | stärkster Treffer + Gift + 1 | AutoFight~<= worstHit + poison(p) + 1
+% AFK-Mining | Diese Deckung erneut versuchen nach | – | 5 s | AutoFight~covered = now + 100
+% AFK-Mining | Nach dem Beitreten auf Gegner achten | – | 5 s | AfkMining~++since > 100
+% AFK-Mining | Nach dem Beitreten Deckung vor Gegnern im Umkreis von | – | 16 Blöcken | AfkMining~Targets.near(p, 16,
+% AFK-Mining | Nach dem Beitreten Deckung auch ohne Gegner, wenn das Leben tiefer ist als | – | 90 % | AfkMining~p.getMaxHealth() * 0.9
+% AFK-Mining | Waffe aus dem Inventar in die Hotbar holen, wenn sie besser ist um | – | 25 % | AfkMining~i < 9 ? 1 : 1.25
+% AFK-Mining | Weg zur Luft suchen: seitlich, nach oben, nach unten | – | 10, 24, 3 Blöcke | Ascent~SIDE = 10, UP = 24, DOWN = 3
+% AFK-Mining | Weg zur Luft: höchstens geprüfte Felder | – | 4000 | Ascent#BUDGET=4000
+% Werkzeug-Nachschub | Suche: Nutzungen, die für den Rückweg bleiben | – | 15 | Restock#LAST_USES=15
+% Werkzeug-Nachschub | Suche: zusätzliche Nutzungen für den Hinweg | – | 10 | Restock#WAY=10
+% Werkzeug-Nachschub | Holz, das für Griffe bleibt und nicht verbrannt wird | – | 4 | Restock#WOOD=4
+% Werkzeug-Nachschub | Als Kohle gilt Brennstoff, der mindestens brennt | – | 80 s | Craft#COAL_TICKS=1600/20
 @ Neue Standardwerte gelten nur, wenn du die Mod neu installierst. Deine gespeicherten Einstellungen bleiben, wie sie sind, auch der Schildwert.
 
 = 0.2.0-vorab3 | 30.12.2026 | 1.21.1
@@ -50,6 +84,7 @@
 # AFK-Mining | Welt bei Gefahr verlassen | immer | an, ausschaltbar | AfkMining.verlassen=true
 # AFK-Mining | Neustarts vergessen nach Abstand von | – | 24 Blöcken | AfkMining#AWAY=24
 # AFK-Mining | Neustarts vergessen nach guter Arbeit von | – | 2 min | AfkMining#WELL=2400/1200
+% AutoFight | Blick dreht sich zum Gegner höchstens um | 36° je Tick | sofort |
 
 = 0.2.0-vorab2 | 30.12.2026 | 1.21.1
 > AutoFight zittert nicht mehr zwischen Gegnern und Blöcken hin und her.
@@ -62,6 +97,9 @@
 # AutoFight | Schild vor einem Treffer heben | 0,5 s | 0,3 s | AutoFight.schildvorlauf=0.3
 # AutoFight | Eine Entscheidung gilt mindestens | – | 0,5 s | Steady#HOLD=10/20
 # Werkzeug-Nachschub | Neuer Versuch, wenn nur der Platz fehlt | – | 3 s | Restock#SOON=60/20
+% AutoFight | Blick dreht sich zum Gegner höchstens um | sofort | 36° je Tick |
+% AutoFight | Schild deckt Treffer bis zu diesem Winkel neben der Blickmitte | – | 70° | AutoFight~Math.toRadians(70)
+% AutoFight | In die Enge getrieben gilt weiter für | – | 0,75 s | Steady#CORNERED=15/20
 @ Der neue Schildwert gilt nur bei einer Neuinstallation. Hast du schon eine ältere Version benutzt, steht bei dir noch 0,5 s.
 
 = 0.2.0-vorab1 | 30.12.2026 | 1.21.1
@@ -80,6 +118,16 @@
 # Werkzeug-Nachschub | Material übrig lassen | – | 0 | Restock.reserve=0
 # Werkzeug-Nachschub | Rohmaterial schmelzen | – | an | Restock.schmelzen=true
 # Werkzeug-Nachschub | Fehlenden Ofen craften | – | an | Restock.ofen=true
+% Werkzeug-Nachschub | Neuer Versuch, wenn Material fehlt | – | 60 s | Restock#RETRY=1200/20
+% Werkzeug-Nachschub | Gibt auf, wenn ein Kampf länger dauert als | – | 2 min | Restock#TOO_LONG=2400/1200
+% Werkzeug-Nachschub | Wartet nach einem Kampf | – | 2 s | Restock#CALM=40/20
+% Werkzeug-Nachschub | Wartet auf den Server höchstens | – | 3 s | Restock#ANSWER=60/20
+% Werkzeug-Nachschub | Rückweg höchstens | – | 10 s | Restock#WALK=200/20
+% Werkzeug-Nachschub | Grösste Menge auf einmal | – | 16 | Restock#LARGEST_BATCH=16
+% Werkzeug-Nachschub | Rezeptsuche: höchstens geprüfte Schritte | – | 40000 | Craft#BUDGET=40000
+% Werkzeug-Nachschub | Schmelzzeit je Teil | – | 10 s | Craft#SMELT_TICKS=200/20
+% AutoTool | Gewähltes Werkzeug schonen ab übrigen Nutzungen | – | 10 | Items#RESERVE=10
+% AntiFall | Verkürzt Schritte an der Kante um je | – | 0,05 Blöcke | Edge#STEP=0.05
 
 = 0.1.3 | 30.12.2026 | 26.1.2, 1.20.1, 1.12.2
 > AutoFight blockt gezielter, und Baritone wartet, bis der Kampf vorbei ist.
@@ -89,6 +137,10 @@
 * AutoFight: Schaute beim Blocken vom Creeper weg und nahm so den vollen Schaden.
 # AutoFight | Schild vor einem Treffer heben | – | 0,5 s |
 # AutoFight | Baritone wartet nach dem Kampf | – | 3 s | AutoFight.pause=3
+% AutoFight | Schild: angenommener Abstand zwischen zwei Schlägen eines Gegners | – | 1 s | Parry#INTERVAL=20/20
+% AutoFight | Schild: kürzester angenommener Abstand | – | 0,5 s | Parry#FASTEST=10/20
+% AutoFight | Schild: wartet auf einen Gegner, der nicht zuschlägt, höchstens | – | 0,4 s | Parry#PATIENCE=8/20
+% AutoFight | Schild: angenommenes Tempo eines Gegners | – | 0,12 Blöcke je Tick | Parry#WALK=0.12
 
 = 0.1.2 | 30.12.2026 | 26.1.2, 1.20.1, 1.12.2
 > Killaura bleibt bei der geladenen Waffe.
@@ -102,6 +154,12 @@
 ~ AFK-Mining: Verlässt die Welt früher, wenn sie festsitzt und schnell Leben verliert.
 * AFK-Mining: Vergass Baritone den Auftrag, stand die Figur still. Jetzt bekommt es ihn neu.
 # AFK-Mining | Lebensverlust zählt über | – | 3 s | Held#LATELY=60/20
+% AutoFight | Wegrennen gilt als erfolglos bei weniger Bewegung als | – | 0,6 Blöcke | Held#MOVED=0.6
+% AutoFight | Diese Bewegung wird gemessen über | – | 0,5 s | Held#TRY=10/20
+% AutoFight | Danach nicht mehr wegrennen für | – | 2 s | Held#REMEMBER=40/20
+% AutoFight | Ein Gegner ist den Wänden im Weg, wenn er näher steht als | – | 1,5 Blöcke | Fight#IN_THE_WAY=1.5
+% AFK-Mining | Baritone den Auftrag neu geben, wenn er nach einer Pause fehlt für | – | 1 s | Resume#LOST=20/20
+% AFK-Mining | Baritone den Auftrag neu geben, wenn es nach einer Pause stillsteht für | – | 10 s | Resume#STUCK=200/20
 
 = 0.1.0 | 29.12.2026 | 26.1.2, 1.20.1, 1.12.2
 > Erste Version von Kyrox Client.

@@ -26,8 +26,13 @@ class NotesTest {
     /** Only the newest mention of a value has to match, older versions had other ones. */
     @Test void newValuesAreThoseInTheCode() throws IOException {
         Set<String> seen = new HashSet<>();
-        for (Notes.Version v : Notes.all()) for (Notes.Value value : v.values()) {
+        for (Notes.Version v : Notes.all()) for (Notes.Value value : Stream.concat(v.values().stream(), v.internal().stream()).toArray(Notes.Value[]::new)) {
             if (value.code().isEmpty()) continue;
+            int literal = value.code().indexOf('~');
+            if (literal > 0) {
+                assertTrue(source(value.code().substring(0, literal)).contains(value.code().substring(literal + 1)), value.code() + " is not in the code");
+                continue;
+            }
             Matcher m = Pattern.compile("(\\w+)([.#])(\\w+)=([\\w.]+)(?:/(\\d+))?(?:\\*(\\d+)-(\\d+))?").matcher(value.code());
             assertTrue(m.matches(), value.code());
             if (!seen.add(m.group(1) + m.group(2) + m.group(3))) continue;

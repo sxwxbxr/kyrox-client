@@ -323,11 +323,8 @@ final class MenuScreen extends GuiScreen {
         y = group(ui, "GEÄNDERT", v.changed(), x, y, w);
         y = group(ui, "BEHOBEN", v.fixed(), x, y, w);
         y = group(ui, "BEKANNTE PROBLEME", v.known(), x, y, w);
-        if (!v.values().isEmpty()) {
-            y = title(ui, "WERTE", area.text, x, y + ui.px(12));
-            y = values(ui, Type.LABEL, Ui.FAINT, x, y, w, "FUNKTION", "EINSTELLUNG", "ALT", "NEU");
-            for (Notes.Value n : v.values()) y = values(ui, Type.BODY, Ui.TEXT, x, y, w, n.function(), n.setting(), n.before(), n.after());
-        }
+        y = table(ui, area, "WERTE", "EINSTELLUNG", v.values(), x, y, w);
+        y = table(ui, area, "INTERN, NICHT EINSTELLBAR", "WERT", v.internal(), x, y, w);
         y += ui.px(8);
         for (String s : v.hints()) y += ui.paragraph(Type.BODY, s, x, y + ui.px(14), w, 9, ui.px(18), Ui.MUTED) + ui.px(6);
         return y;
@@ -347,6 +344,14 @@ final class MenuScreen extends GuiScreen {
             y += ui.paragraph(Type.BODY, s, x + ui.px(16), y + ui.px(14), w - ui.px(16), 9, ui.px(18), Ui.TEXT) + ui.px(5);
         }
         return y + ui.px(8);
+    }
+
+    private static int table(Ui ui, Area area, String name, String what, List<Notes.Value> rows, int x, int y, int w) {
+        if (rows.isEmpty()) return y;
+        y = title(ui, name, area.text, x, y + ui.px(12));
+        y = values(ui, Type.LABEL, Ui.FAINT, x, y, w, "FUNKTION", what, "ALT", "NEU");
+        for (Notes.Value n : rows) y = values(ui, Type.BODY, Ui.TEXT, x, y, w, n.function(), n.setting(), n.before(), n.after());
+        return y;
     }
 
     private static int values(Ui ui, Type type, int color, int x, int y, int w, String... cells) {

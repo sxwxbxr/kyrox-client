@@ -16,7 +16,7 @@ public final class Notes {
     public record Value(String function, String setting, String before, String after, String code) {}
 
     public record Version(String id, String date, String minecraft, List<String> release, List<String> added, List<String> changed, List<String> fixed,
-                          List<String> known, List<Value> values, List<String> hints) {
+                          List<String> known, List<Value> values, List<Value> internal, List<String> hints) {
         public String title() {
             return id.replace("-prerelease", " Prerelease ").replace("-vorab", " Vorab ");
         }
@@ -47,7 +47,7 @@ public final class Notes {
             for (int i = 0; i < part.length; i++) part[i] = part[i].trim();
             char kind = line.charAt(0);
             if (kind == '=') {
-                v = new Version(part[0], part[1], part[2], new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+                v = new Version(part[0], part[1], part[2], new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
                 out.add(v);
                 continue;
             }
@@ -59,7 +59,7 @@ public final class Notes {
                 case '*' -> v.fixed.add(text);
                 case '!' -> v.known.add(text);
                 case '@' -> v.hints.add(text);
-                case '#' -> v.values.add(new Value(part[0], part[1], part[2], part[3], part[4]));
+                case '#', '%' -> (kind == '#' ? v.values : v.internal).add(new Value(part[0], part[1], part[2], part[3], part[4]));
                 default -> throw new IllegalArgumentException(line);
             }
         }
