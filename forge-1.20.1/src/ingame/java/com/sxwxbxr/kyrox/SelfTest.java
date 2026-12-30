@@ -114,6 +114,7 @@ public final class SelfTest {
             part(parts, "curios", this::curios);
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
+            part(parts, "axe", this::axe);
             part(parts, "criticals", this::criticals);
             part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
@@ -577,6 +578,54 @@ public final class SelfTest {
             check(aura, dead && alive("villager") == 1 && alive("cow") == 1 && alive("wolf") == 1,
                     String.format("%.1f s, zombies %d, villager %d, cow %d, wolf %d", (System.currentTimeMillis() - start) / 1000.0, alive("zombie"), alive("villager"), alive("cow"), alive("wolf")));
             turn(aura, false);
+        }
+    }
+
+    /** Which hotbar item lands the hits, with a tool beside the weapon that is quicker but weaker. */
+    private void axe() throws Exception {
+        List<List<String>> kits = List.of(List.of("minecraft:iron_pickaxe", "minecraft:stone_axe"),
+                List.of("minecraft:stone_axe", "minecraft:iron_pickaxe", "minecraft:iron_shovel"),
+                List.of("minecraft:iron_pickaxe", "minecraft:iron_axe", "minecraft:iron_sword"),
+                List.of("allthemodium:alloy_paxel", "minecraft:iron_pickaxe"),
+                List.of("justdirethings:celestigem_paxel", "justdirethings:celestigem_pickaxe", "minecraft:iron_axe"),
+                List.of("silentgear:paxel", "minecraft:iron_pickaxe", "minecraft:stone_axe"));
+        for (List<String> kit : kits) {
+            if (kit.stream().anyMatch(i -> !BuiltInRegistries.ITEM.containsKey(new ResourceLocation(i)))) continue;
+            for (String mode : List.of("killaura", "killaura autotool", "multiaura", "tpaura", "autofight")) {
+                reset();
+                for (int i = 0; i < kit.size(); i++) cmd("item replace entity @p hotbar." + i + " with " + kit.get(i));
+                for (int i = 0; i < 3; i++) cmd("summon zombie " + (i - 1) * 1.5 + " -60 " + (mode.equals("tpaura") ? 7 : 2.5) + " {NoAI:1b,ArmorItems:[{},{},{},{id:\"minecraft:stone_button\",Count:1b}]}");
+                on(() -> p().getInventory().selected = 0);
+                boolean digs = mode.endsWith("autotool");
+                if (digs) {
+                    cmd("fill -3 -61 -3 3 -61 3 obsidian");
+                    cmd("tp @p 0.5 -60 0.5 0 90");
+                }
+                sleep(30);
+                for (String m : mode.split(" ")) turn(m, true);
+                long start = System.currentTimeMillis();
+                int switches = 0, slot = get(() -> p().getInventory().selected);
+                double left = 60;
+                Map<String, Integer> hits = new java.util.TreeMap<>();
+                while (left > 0 && System.currentTimeMillis() - start < 20000) {
+                    if (digs) on(() -> MC().options.keyAttack.setDown(true));
+                    int now = get(() -> p().getInventory().selected);
+                    double health = get(() -> {
+                        double sum = 0;
+                        for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.monster.Zombie z && z.isAlive()) sum += z.getHealth();
+                        return sum;
+                    });
+                    if (now != slot) switches++;
+                    if (health < left) hits.merge(slot < kit.size() ? kit.get(slot).replaceAll(".*:", "") : "hand", 1, Integer::sum);
+                    slot = now;
+                    left = health;
+                    sleep(1);
+                }
+                on(() -> MC().options.keyAttack.setDown(false));
+                check("axe " + mode + " " + kit, left <= 0 && hits.keySet().stream().noneMatch(h -> h.contains("pickaxe") || h.contains("shovel")) && switches <= 1,
+                        String.format("%.1f s, %d switches, hits %s", (System.currentTimeMillis() - start) / 1000.0, switches, hits));
+                for (String m : mode.split(" ")) turn(m, false);
+            }
         }
     }
 

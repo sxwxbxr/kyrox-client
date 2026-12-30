@@ -109,7 +109,8 @@ public final class Modules {
                 failed(m, e);
             }
         }
-        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running() || AFK_MINING.storing());
+        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running() || AFK_MINING.storing()
+                || ALL.stream().anyMatch(m -> m instanceof Combat.Aura && ((Combat.Aura) m).fighting()));
         if (ok) BaritoneLink.resume(p.getX(), p.getY(), p.getZ());
         AFK_MINING.leaveIfWanted(p);
     }

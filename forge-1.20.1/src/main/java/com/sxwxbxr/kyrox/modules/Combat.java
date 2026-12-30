@@ -5,6 +5,7 @@ import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
 import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.Weapons;
+import com.sxwxbxr.kyrox.core.Guard;
 import com.sxwxbxr.kyrox.core.Kind;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.util.List;
@@ -31,17 +32,34 @@ public final class Combat {
         protected final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", false);
         protected final Setting.Bool weapon = bool("waffe", "Beste Waffe nehmen", true);
 
+        private final Guard guard = new Guard();
+        private long now;
+        private boolean fighting;
+
         Aura(String id, String name, double range, double max) {
             super(Category.KAMPF, id, name);
             this.range = num("reichweite", "Reichweite", range, 2, max, 0.1);
         }
 
+        /** Baritone has to wait; gives up on somebody who takes no damage. */
+        public boolean fighting() {
+            return active() && fighting;
+        }
+
+        @Override protected void onDisable(LocalPlayer p) {
+            guard.reset();
+            fighting = false;
+        }
+
         protected abstract void strike(LocalPlayer p, List<LivingEntity> targets);
 
         @Override protected void tick(LocalPlayer p) {
-            if (p.isUsingItem() || !p.isAlive() || p.getAttackStrengthScale(0) < 1) return;
+            if (!p.isAlive()) return;
             List<LivingEntity> targets = Targets.near(p, range.value, players.value, animals.value, true);
-            if (targets.isEmpty() || !Hands.claim(this)) return;
+            fighting = guard.tick(++now, targets.isEmpty() ? -1 : targets.get(0).getId(), targets.isEmpty() ? 0 : targets.get(0).getHealth(), false);
+            boolean charged = p.getAttackStrengthScale(0) >= 1;
+            // The hands stay taken between two hits, or AutoTool would put its tool there and the charge would start again.
+            if (targets.isEmpty() || p.isUsingItem() || !fighting && !charged || !Hands.claim(this)) return;
             if (weapon.value) {
                 int slot = Weapons.best(p, targets.get(0), targets.size());
                 if (slot != p.getInventory().selected) {
@@ -50,7 +68,7 @@ public final class Combat {
                     return;
                 }
             }
-            strike(p, targets);
+            if (charged) strike(p, targets);
         }
     }
 

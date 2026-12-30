@@ -39,6 +39,23 @@ class FightTest {
         assertEquals(-1, Fight.bestWeapon(List.of(AXE, SWORD), zombie(1, 2), true, 1));
     }
 
+    /** Iron pickaxe and stone axe, reported from ATM11. */
+    @Test void keepsTheChargedAxe() {
+        Weapon pickaxe = new Weapon(4, 16.7, false, false), axe = new Weapon(9, 25, false, false);
+        for (int health = 1; health <= 40; health++) {
+            Enemy e = new Enemy(1, health, new Defence(2, 0, 0, 0), 3, 20, 2, false, false, true, true);
+            for (double ready : new double[] {0, 0.5, 1}) assertEquals(0, Fight.bestWeapon(List.of(axe.held(ready), pickaxe), e, false, 1), health + " " + ready);
+            // Only a last hit is worth it, every other time the axe comes out.
+            assertEquals(health <= 3 ? 0 : 1, Fight.bestWeapon(List.of(pickaxe.held(1), axe), e, false, 1), "" + health);
+            assertEquals(1, Fight.bestWeapon(List.of(pickaxe, axe), e, false, 1));
+        }
+        // Nearly the same: no change in either direction. Clearly better: change.
+        Weapon iron = new Weapon(6, 12.5, true, false);
+        assertEquals(0, Fight.bestWeapon(List.of(iron.held(1), SWORD), zombie(1, 2), false, 1));
+        assertEquals(1, Fight.bestWeapon(List.of(HAND.held(1), SWORD), zombie(1, 2), false, 1));
+        assertEquals(0, Fight.bestWeapon(List.of(pickaxe.held(1), HAND), zombie(1, 2), false, 1));
+    }
+
     @Test void fightsOneZombieFleesFromTwelve() {
         var one = Fight.decide(self(20, false, false, false), List.of(zombie(1, 2)), List.of(HAND, SWORD), Decision.NOTHING);
         assertEquals(Action.FIGHT, one.action());

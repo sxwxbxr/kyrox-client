@@ -64,7 +64,8 @@ public final class Weapons {
             ItemStack s = p.getInventory().getItem(i);
             boolean usable = !breaking(s);
             if (usable || i == selected) {
-                out.weapons.add(usable ? melee(p, s) : new Weapon(1, 5, false, false));
+                Weapon w = usable ? melee(p, s) : new Weapon(1, 5, false, false);
+                out.weapons.add(i == selected ? w.held(p.getAttackStrengthScale(0)) : w);
                 out.slots.add(i);
             }
             if (usable && !p.getProjectile(s).isEmpty()) {

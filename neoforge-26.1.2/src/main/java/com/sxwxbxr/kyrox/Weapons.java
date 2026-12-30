@@ -52,7 +52,8 @@ public final class Weapons {
             // Spears attack by holding the key, which this client does not do.
             boolean usable = !breaking && !s.has(DataComponents.PIERCING_WEAPON);
             if (usable || i == selected) {
-                out.weapons.add(usable ? melee(p, s) : new Weapon(1, 5, false, false));
+                Weapon w = usable ? melee(p, s) : new Weapon(1, 5, false, false);
+                out.weapons.add(i == selected ? w.held(p.getAttackStrengthScale(0)) : w);
                 out.slots.add(i);
             }
             if (!breaking && !p.getProjectile(s).isEmpty()) {

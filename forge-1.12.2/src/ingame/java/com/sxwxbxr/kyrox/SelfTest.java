@@ -132,6 +132,7 @@ public final class SelfTest {
             part(parts, "farm", this::farm);
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
+            part(parts, "axe", this::axe);
             part(parts, "criticals", this::criticals);
             part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
@@ -328,6 +329,50 @@ public final class SelfTest {
 
     private static String type(Entity e) {
         return EntityList.getKey(e) == null ? "?" : EntityList.getKey(e).getPath();
+    }
+
+    /** Which hotbar item lands the hits, with a tool beside the weapon that is quicker but weaker. */
+    private void axe() throws Exception {
+        List<List<String>> kits = Arrays.asList(Arrays.asList("iron_pickaxe", "stone_axe"), Arrays.asList("stone_axe", "iron_pickaxe", "iron_shovel"),
+                Arrays.asList("iron_pickaxe", "iron_axe", "iron_sword"));
+        for (List<String> kit : kits) {
+            for (String mode : Arrays.asList("killaura", "killaura autotool", "multiaura", "tpaura", "autofight")) {
+                reset();
+                for (int i = 0; i < kit.size(); i++) slot("hotbar." + i, kit.get(i));
+                for (int i = 0; i < 3; i++) summon("zombie", (i - 1) * 1.5 + " 4 " + (mode.equals("tpaura") ? 7 : 2.5), "stone_button", ",NoAI:1b");
+                on(() -> p().inventory.currentItem = 0);
+                boolean digs = mode.endsWith("autotool");
+                if (digs) {
+                    cmd("fill -3 3 -3 3 3 3 obsidian");
+                    cmd("tp @p 0.5 4 0.5 0 90");
+                }
+                sleep(30);
+                for (String m : mode.split(" ")) turn(m, true);
+                long start = System.currentTimeMillis();
+                int switches = 0, slot = get(() -> p().inventory.currentItem);
+                double left = 60;
+                java.util.Map<String, Integer> hits = new TreeMap<>();
+                while (left > 0 && System.currentTimeMillis() - start < 20000) {
+                    if (digs) on(() -> net.minecraft.client.settings.KeyBinding.setKeyBindState(MC().gameSettings.keyBindAttack.getKeyCode(), true));
+                    int now = get(() -> p().inventory.currentItem);
+                    double health = get(() -> {
+                        double sum = 0;
+                        for (net.minecraft.entity.Entity e : MC().world.loadedEntityList)
+                            if (e instanceof net.minecraft.entity.monster.EntityZombie && ((EntityLivingBase) e).isEntityAlive()) sum += ((EntityLivingBase) e).getHealth();
+                        return sum;
+                    });
+                    if (now != slot) switches++;
+                    if (health < left) hits.merge(slot < kit.size() ? kit.get(slot).replaceAll(".*:", "") : "hand", 1, Integer::sum);
+                    slot = now;
+                    left = health;
+                    sleep(1);
+                }
+                on(() -> net.minecraft.client.settings.KeyBinding.setKeyBindState(MC().gameSettings.keyBindAttack.getKeyCode(), false));
+                check("axe " + mode + " " + kit, left <= 0 && hits.keySet().stream().noneMatch(h -> h.contains("pickaxe") || h.contains("shovel")) && switches <= 1,
+                        String.format("%.1f s, %d switches, hits %s", (System.currentTimeMillis() - start) / 1000.0, switches, hits));
+                for (String m : mode.split(" ")) turn(m, false);
+            }
+        }
     }
 
     /** Only on the client thread. */

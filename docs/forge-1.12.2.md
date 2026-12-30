@@ -55,7 +55,7 @@ In `forge-1.12.2/`, `JAVA_HOME` auf JDK 25, Temurin 8 in `../.jdk/`, Baritone-Ja
     ..\gradlew.bat -p . build
 
 `build` baut das Release-Jar, prüft es auf Java 8 (`verify/CheckJar.java`) und lässt die Tests von
-core laufen. Release: `build/libs/kyrox-client-forge-1.12.2-0.1.1.jar`.
+core laufen. Release: `build/libs/kyrox-client-forge-1.12.2-0.1.2.jar`.
 
 ## Selbsttest
 

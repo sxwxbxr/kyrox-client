@@ -9,8 +9,16 @@ import java.util.List;
 public final class Fight {
     public enum Action { NONE, FIGHT, SHOOT, BACK_OFF, HEAL, RETREAT, BUNKER }
 
-    /** @param damage per full hit before armour @param cooldown ticks between full hits */
-    public record Weapon(double damage, double cooldown, boolean sweep, boolean ranged) {}
+    /** @param damage per full hit before armour @param cooldown ticks between full hits @param ready 0 to 1 charge of the one in the hand, -1 for the others */
+    public record Weapon(double damage, double cooldown, boolean sweep, boolean ranged, double ready) {
+        public Weapon(double damage, double cooldown, boolean sweep, boolean ranged) {
+            this(damage, cooldown, sweep, ranged, -1);
+        }
+
+        public Weapon held(double ready) {
+            return new Weapon(damage, cooldown, sweep, ranged, ready);
+        }
+    }
 
     /** @param hit expected loss per hit after own armour @param interval ticks between its hits @param known false = guessed */
     public record Enemy(int id, double health, Defence defence, double hit, double interval, double distance,
@@ -55,6 +63,7 @@ public final class Fight {
     }
 
     private static final double RESERVE = 1.3;
+    private static final double CLEARLY_BETTER = 1.25;
     private static final double TIGHT_FROM = 1, BOLD_FROM = 2;
     /** A style is left only when its border is crossed by this much. */
     private static final double HYSTERESIS = 1.2;
@@ -79,19 +88,36 @@ public final class Fight {
         return hit <= 0 ? 1e6 : Math.ceil(e.health / hit) * Math.max(10, w.cooldown);
     }
 
+    /** The held weapon may have its charge already, every other one starts from nothing. */
+    private static double ticksFromNow(Weapon w, Enemy e) {
+        return ticksToKill(w, e) - (w.ready < 0 ? 0 : w.cooldown * w.ready);
+    }
+
+    /** Hits weaker and does clearly less over time than another one, like a pickaxe beside an axe. */
+    private static boolean outclassed(Weapon w, List<Weapon> weapons) {
+        return weapons.stream().anyMatch(o -> o.ranged == w.ranged && o.damage > w.damage && o.damage / Math.max(10, o.cooldown) > CLEARLY_BETTER * w.damage / Math.max(10, w.cooldown));
+    }
+
+    /** The one that ends the fight first. The held one stays until another is clearly better, because changing loses the charge. */
     public static int bestWeapon(List<Weapon> weapons, Enemy e, boolean ranged, int group) {
-        int best = -1;
-        double bestTicks = Double.MAX_VALUE;
+        int best = -1, held = -1;
+        double bestTicks = Double.MAX_VALUE, heldTicks = 0;
         for (int i = 0; i < weapons.size(); i++) {
             Weapon w = weapons.get(i);
             if (w.ranged != ranged) continue;
-            double ticks = ticksToKill(w, e) * (w.sweep && group > 1 ? 0.8 : 1);
+            boolean finishes = w.ready >= 1 && Damage.taken(w.damage, e.defence) >= e.health;
+            if (outclassed(w, weapons) && !finishes) continue;
+            double ticks = ticksFromNow(w, e) * (w.sweep && group > 1 ? 0.8 : 1);
+            if (w.ready >= 0) {
+                held = i;
+                heldTicks = ticks;
+            }
             if (ticks < bestTicks) {
                 bestTicks = ticks;
                 best = i;
             }
         }
-        return best;
+        return held >= 0 && heldTicks <= bestTicks * CLEARLY_BETTER ? held : best;
     }
 
     private static double perTick(Enemy e) {
