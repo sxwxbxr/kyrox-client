@@ -46,6 +46,7 @@ Die Funktion ist da und vorsichtiger eingestellt, verlassen darf man sich nicht 
 | Fullbright | Gamma 100 |
 | AFK-Abbau | Schwelle zum Verlassen 10, ohne Totem Start verweigert (`ohnetotem`), Abbruch bei Durst 6 oder Frieren/Brennen, lebenswichtige First-Aid-Teile begrenzen das gerechnete Leben |
 | Selbsttest | ohne Teil `curios` und ohne Testserver, nur Einzelspieler |
+| Werkzeug-Nachschub | kein Lager und keine Rucksäcke (ein getragener Wearable Backpack öffnet sich nur mit der Serveroption «Enable Self Interaction»), kein tragbarer Werktisch; ohne Werkzeug in der Liste passiert nichts |
 
 ## Bauen und prüfen
 

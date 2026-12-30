@@ -4,6 +4,7 @@ import com.sxwxbxr.kyrox.BaritoneLink;
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Recipes;
 import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.Weapons;
 import com.sxwxbxr.kyrox.core.Setting;
@@ -245,7 +246,8 @@ public final class Items {
             for (int i = 0; i < 36; i++) {
                 ItemStack s = p.inventory.getStackInSlot(i);
                 // Named, enchanted or filled items are never trash.
-                if (i == keep || s.isEmpty() || s.hasTagCompound() || !list.value.contains(id(s)) && !list.value.contains(id(s) + ":" + s.getMetadata())) continue;
+                if (i == keep || s.isEmpty() || s.hasTagCompound() || !list.value.contains(id(s)) && !list.value.contains(id(s) + ":" + s.getMetadata())
+                        || Recipes.count(p, Recipes.id(s)) - s.getCount() < Modules.RESTOCK.needed(s)) continue;
                 Hands.click(p, i, 1, ClickType.THROW);
                 thrown++;
             }

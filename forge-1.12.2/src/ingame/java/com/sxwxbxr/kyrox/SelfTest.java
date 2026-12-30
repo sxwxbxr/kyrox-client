@@ -155,6 +155,7 @@ public final class SelfTest {
             part(parts, "bridge", this::bridge);
             part(parts, "antifall", this::antifall);
             part(parts, "chests", this::chests);
+            part(parts, "restock", this::restock);
             part(parts, "siege", this::siege);
             part(parts, "sight", this::sight);
             part(parts, "input", this::input);
@@ -1543,6 +1544,95 @@ public final class SelfTest {
 
     private static int count0or(net.minecraft.item.Item item) {
         return count0(item);
+    }
+
+    private static boolean good() {
+        for (ItemStack s : p().inventory.mainInventory) if (s.getItem() == net.minecraft.init.Items.IRON_PICKAXE && s.getItemDamage() < 10) return true;
+        return false;
+    }
+
+    private static int blocksAround() {
+        int n = 0;
+        for (BlockPos at : BlockPos.getAllInBox(new BlockPos(-8, 3, -8), new BlockPos(8, 8, 8))) {
+            net.minecraft.block.Block b = MC().world.getBlockState(at).getBlock();
+            if (b == net.minecraft.init.Blocks.CRAFTING_TABLE || b == net.minecraft.init.Blocks.FURNACE || b == net.minecraft.init.Blocks.LIT_FURNACE) n++;
+        }
+        return n;
+    }
+
+    private static void wornPickaxe(String slot) {
+        slot(slot, "iron_pickaxe 1 " + (net.minecraft.init.Items.IRON_PICKAXE.getMaxDamage(new ItemStack(net.minecraft.init.Items.IRON_PICKAXE)) - 25));
+    }
+
+    /** A nearly broken iron pickaxe and this material. @param kept what must still be there afterwards, as "item count" */
+    private void restock(String name, boolean possible, Runnable meanwhile, List<String> items, String... kept) throws Exception {
+        // -Dkyrox.restock=furnace,log runs only the cases with one of these in their name.
+        if (!wanted(name)) return;
+        reset();
+        slot("hotbar.0", "diamond_sword");
+        wornPickaxe("hotbar.1");
+        // Not /give: with RLCraft's ItemPhysic pickup the items would lie on the ground.
+        for (int i = 0; i < items.size(); i++) slot(i < 7 ? "hotbar." + (i + 2) : "inventory." + (i - 7), items.get(i));
+        sleep(10);
+        set("nachschub", "werkzeuge", new java.util.ArrayList<>(java.util.Collections.singletonList("minecraft:iron_pickaxe")));
+        int before = deaths;
+        long start = System.currentTimeMillis();
+        turn("nachschub", true);
+        if (meanwhile != null) {
+            until(() -> Modules.RESTOCK.running(), 10);
+            sleep(15);
+            meanwhile.run();
+        }
+        boolean made = until(() -> good() && !Modules.RESTOCK.running(), possible ? 90 : 12);
+        double took = (System.currentTimeMillis() - start) / 1000.0;
+        sleep(10);
+        StringBuilder wrong = new StringBuilder();
+        for (String k : kept) {
+            String[] w = k.split(" ");
+            if (count(w[0]) != Integer.parseInt(w[1])) wrong.append(w[0]).append(' ').append(count(w[0])).append(" instead of ").append(w[1]).append("; ");
+        }
+        int left = get(SelfTest::blocksAround);
+        check("restock " + name, made == possible && wrong.length() == 0 && left == 0 && deaths == before && get(() -> MC().currentScreen == null),
+                String.format("made %b in %.1f s, blocks left %d, %s", made, took, left, wrong));
+        turn("nachschub", false);
+        turn("autofight", false);
+    }
+
+    private static boolean wanted(String name) {
+        return Arrays.stream(System.getProperty("kyrox.restock", "").split(",")).anyMatch(name::contains);
+    }
+
+    private void restock() throws Exception {
+        // Packs change recipes; this shows what the cases can work with.
+        on(() -> {
+            Recipes.refresh();
+            for (String id : new String[] {"minecraft:iron_pickaxe", "minecraft:stick", "minecraft:planks", "minecraft:crafting_table", "minecraft:furnace"})
+                for (com.sxwxbxr.kyrox.core.Craft.Recipe r : Recipes.of(id)) LOG.info("SELFTEST recipe {} x{} from {}", id, r.count(), r.slots().stream().map(slot -> slot.size() > 3 ? slot.subList(0, 3) + "+" + (slot.size() - 3) : slot.toString()).collect(java.util.stream.Collectors.joining(" ")));
+        });
+        List<String> plain = Arrays.asList("iron_ingot 3", "stick 2", "crafting_table");
+        restock("from ingots, sticks and a table", true, null, plain, "crafting_table 1", "iron_ingot 0", "stick 0", "iron_pickaxe 2");
+        // NoTreePunching (RLCraft) takes planks out of logs, and sticks out of planks, only with a saw.
+        if (net.minecraftforge.fml.common.Loader.isModLoaded("notreepunching"))
+            restock("table from planks, no log by hand", true, null, Arrays.asList("iron_ingot 3", "stick 2", "planks 4"), "iron_ingot 0", "planks 0");
+        else restock("table and sticks from a log", true, null, Arrays.asList("iron_ingot 3", "log 2"), "iron_ingot 0");
+        restock("iron ore and a furnace", true, null, Arrays.asList("iron_ore 3", "stick 2", "crafting_table", "furnace", "coal 2"), "furnace 1", "crafting_table 1", "iron_ore 0", "coal 1");
+        restock("iron ore without a furnace", true, null, Arrays.asList("iron_ore 3", "stick 2", "crafting_table", "cobblestone 20", "coal 2"), "furnace 1", "crafting_table 1", "cobblestone 12");
+        restock("one ingot short", false, null, Arrays.asList("iron_ingot 2", "stick 2", "crafting_table"), "iron_ingot 2", "stick 2", "crafting_table 1");
+        List<String> full = new java.util.ArrayList<>(plain);
+        for (int i = 0; i < 31; i++) full.add("dirt 64");
+        restock("full inventory", false, null, full, "iron_ingot 3", "stick 2", "crafting_table 1", "dirt " + 31 * 64);
+        restock("zombie in between", true, () -> {
+            on(() -> m("autofight").enabled.value = true);
+            cmd("summon zombie 5 4 5 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + "}");
+        }, Arrays.asList("iron_ore 3", "stick 2", "crafting_table", "furnace", "coal 2"), "furnace 1", "crafting_table 1");
+        restock("twice in a row", true, null, Arrays.asList("iron_ingot 6", "stick 4", "crafting_table"), "iron_ingot 3", "stick 2");
+        if (!wanted("twice in a row")) return;
+        cmd("clear @p iron_pickaxe");
+        wornPickaxe("hotbar.0");
+        sleep(5);
+        turn("nachschub", true);
+        check("second one", until(() -> good() && !Modules.RESTOCK.running(), 60), "ingots left " + count("iron_ingot"));
+        turn("nachschub", false);
     }
 
     /** A witch, a creeper and a skeleton around somebody who is hurt already. */
