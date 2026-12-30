@@ -134,6 +134,7 @@ public final class SelfTest {
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
             part(parts, "park", this::park);
+            part(parts, "dive", this::dive);
             part(parts, "fetch", this::fetch);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
             part(parts, "afkshort", () -> afk(1, 2, 0));
@@ -1997,6 +1998,43 @@ public final class SelfTest {
         check("fetch, " + name, good, String.format("%.0f s, searched %s, parked %s, diamonds %d, deaths %d", (System.currentTimeMillis() - start) / 1000.0, looked[0], here ? get(SelfTest::parked) : leftBecause(), then - diamonds, deaths - before));
         if (!here) rejoin();
         turn("afkmining", false);
+    }
+
+    /** Under water during unattended mining: a deep shaft, a way around a corner and a chamber without a way out. */
+    private void dive() throws Exception {
+        String[][] places = {
+            {"shaft", "fill 0 -60 0 0 -49 0 water"},
+            {"around a corner", "fill 0 -60 0 5 -59 0 water", "fill 5 -60 0 5 -49 0 water"},
+            {"closed chamber", "fill 0 -60 0 0 -59 0 water"}};
+        for (String[] place : places) {
+            reset();
+            equip(true);
+            cmd("gamerule doMobSpawning false");
+            cmd("fill -8 -61 -8 8 -45 8 stone");
+            cmd("fill -8 -48 -8 8 -45 8 air");
+            if (place[0].startsWith("closed")) cmd("fill -8 -56 -8 8 -45 8 air");
+            for (int i = 1; i < place.length; i++) cmd(place[i]);
+            cmd("tp @p 0.5 -60 0.5");
+            sleep(5);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            set("afkmining", "kisten", false);
+            int before = deaths;
+            turn("afkmining", true);
+            // Without a job Baritone does nothing against the water.
+            on(BaritoneLink::stop);
+            float[] low = {20, 300};
+            boolean dived = until(() -> p() == null || p().getAirSupply() < 240, 15);
+            boolean up = until(() -> {
+                if (p() == null) return true;
+                low[0] = Math.min(low[0], p().getHealth());
+                low[1] = Math.min(low[1], p().getAirSupply());
+                return p().getAirSupply() >= 280;
+            }, 40) && get(() -> p() != null);
+            check("comes up for air, " + place[0], dived && up && low[0] == 20 && deaths == before, String.format("dived %s, lowest air %.0f, lowest health %.1f, at %s", dived, low[1], low[0], get(() -> p() == null ? "left: " + MC().screen : p().blockPosition().toShortString())));
+            if (get(() -> p() == null)) return;
+            turn("afkmining", false);
+        }
+        cmd("fill -8 -60 -8 8 -45 8 air");
     }
 
     private static Object fetchGoal() {

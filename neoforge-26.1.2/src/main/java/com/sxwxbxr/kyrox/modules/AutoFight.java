@@ -196,7 +196,7 @@ public final class AutoFight extends Module {
             courage.value = estimate.tick(new Courage.Kit(totem, Use.heals(p), shield.value && Hands.isShield(p.getOffhandItem()), bunker.value && Modules.SHELTER.canBuild(p)),
                     lost, p.getMaxHealth(), Modules.byId("afkmining").active() ? Courage.UNATTENDED : 1);
         }
-        if (!p.isAlive() || p.isCreative() || p.isSpectator() || Modules.SHELTER.running()) {
+        if (!p.isAlive() || p.isCreative() || p.isSpectator() || Modules.SHELTER.running() || Modules.AFK_MINING.surfacing()) {
             defending = false;
             shown = null;
             fled = 0;

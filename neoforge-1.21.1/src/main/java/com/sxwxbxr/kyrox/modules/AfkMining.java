@@ -58,6 +58,7 @@ public final class AfkMining extends Module {
     private String parked;
     private String cause;
     private int tries;
+    private final Surface surface = new Surface();
     private List<String> mined = java.util.Collections.emptyList();
     private boolean built;
     private LocalPlayer self;
@@ -135,7 +136,15 @@ public final class AfkMining extends Module {
     }
 
     public boolean storing() {
-        return depot.running();
+        return depot.running() || surface.running();
+    }
+
+    boolean surfacing() {
+        return surface.running();
+    }
+
+    public boolean digging() {
+        return surface.digging();
     }
 
     private void remember(BlockPos chest) {
@@ -169,6 +178,7 @@ public final class AfkMining extends Module {
         depot.stop(p);
         if (parked != null && p != null && Modules.SHELTER.running() && Modules.SHELTER.stays()) Modules.SHELTER.open();
         parked = null;
+        surface.stop();
         before.forEach((m, on) -> m.enabled.value = on);
         before.clear();
         BaritoneLink.stop();
@@ -191,7 +201,10 @@ public final class AfkMining extends Module {
             guard(p);
             return;
         }
-        boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Modules.RESTOCK.running() || Hands.using();
+        boolean rose = surface.running(), rising = surface.step(p);
+        // Again and again at the same place means that there is no way on.
+        if (rising && !rose) again(p);
+        boolean busy = rising || Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Modules.RESTOCK.running() || Hands.using();
         depot.tick(p, chests.value && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
         busy |= depot.running();
         if (p.position().distanceTo(place) > 3) {
@@ -224,8 +237,7 @@ public final class AfkMining extends Module {
             case RESTART -> {
                 Kyrox.LOG.info("No progress at {}, on {}, in front {}, digging {}: {}", p.blockPosition().toShortString(), MC.level.getBlockState(p.blockPosition().below()),
                         MC.hitResult instanceof net.minecraft.world.phys.BlockHitResult hit ? MC.level.getBlockState(hit.getBlockPos()) + " " + hit.getBlockPos().toShortString() : MC.hitResult, BaritoneLink.digging(), BaritoneLink.describe());
-                if (restarts++ == 0) trouble = p.position();
-                well = 0;
+                again(p);
                 idle = 0;
                 BaritoneLink.stop();
                 BaritoneLink.mine(blocks());
@@ -238,6 +250,11 @@ public final class AfkMining extends Module {
             }
             case GO_ON -> trashWait = 0;
         }
+    }
+
+    private void again(LocalPlayer p) {
+        if (restarts++ == 0) trouble = p.position();
+        well = 0;
     }
 
     private Afk.State state(LocalPlayer p, boolean tools, int free, int full, int idle, int restarts) {

@@ -28,7 +28,7 @@ public final class Afk {
     }
 
     public static final int MEALS = 8, BUNKER_BLOCKS = 16, FREE_SLOTS = 3;
-    private static final int STUCK = 600, ATTEMPTS = 3, FULL = 200, LAST_BREATH = 60, STARVING = 6;
+    private static final int STUCK = 600, ATTEMPTS = 3, FULL = 200, LAST_BREATH = 100, STARVING = 6;
 
     private Afk() {}
 
