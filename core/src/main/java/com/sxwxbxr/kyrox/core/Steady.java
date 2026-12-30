@@ -5,7 +5,7 @@ import com.sxwxbxr.kyrox.core.Fight.Decision;
 import com.sxwxbxr.kyrox.core.Fight.Enemy;
 import java.util.List;
 
-/** Keeps the fight from changing its mind every tick, and the head from jumping. */
+/** Keeps the fight from changing its mind every tick. */
 public final class Steady {
     /** Ticks a decision lasts at least. */
     private static final int HOLD = 10;
@@ -30,13 +30,5 @@ public final class Steady {
     public boolean cornered(long now, boolean cornered) {
         if (cornered) corneredUntil = now + CORNERED;
         return now < corneredUntil;
-    }
-
-    /** The next angle on the way to the wanted one. */
-    public static float turn(float from, float to, float most) {
-        float way = (to - from) % 360;
-        if (way > 180) way -= 360;
-        if (way < -180) way += 360;
-        return from + Math.max(-most, Math.min(most, way));
     }
 }

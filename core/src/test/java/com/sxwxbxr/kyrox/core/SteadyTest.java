@@ -37,10 +37,4 @@ class SteadyTest {
         s.decide(40, d(Action.FIGHT, 7), ONE, 1);
         assertEquals(Action.RETREAT, s.decide(41, d(Action.RETREAT, 1), ONE, 1).action(), "its target is gone");
     }
-
-    @Test void turnsTheShortWay() {
-        assertEquals(190, Steady.turn(170, -100, 20), 1e-3);
-        assertEquals(-5, Steady.turn(0, 355, 20), 1e-3);
-        assertEquals(700, Steady.turn(720, 340, 40), 1e-3);
-    }
 }

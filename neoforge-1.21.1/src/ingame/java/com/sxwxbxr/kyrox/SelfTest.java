@@ -1278,6 +1278,10 @@ public final class SelfTest {
         double lastTurn;
         String state = "";
         int target = -1;
+        /** Times and ticks the enemy it wants to hit was not in view, hits, and hits meanwhile. */
+        int lost, late, hits, blind;
+        boolean away;
+        float charge;
 
         void tick() {
             var p = p();
@@ -1305,6 +1309,13 @@ public final class SelfTest {
             int id = t == null ? -1 : t.getId();
             if (id >= 0 && target >= 0 && id != target) targets++;
             if (id >= 0) target = id;
+            boolean off = t != null && t.getBoundingBox().getCenter().subtract(eye).normalize().dot(view) < 0.87;
+            if (off) late++;
+            if (off && !away) lost++;
+            away = off;
+            float load = p.getAttackStrengthScale(0);
+            if (load < charge - 0.5) { hits++; if (off) blind++; }
+            charge = load;
             if (Boolean.getBoolean("kyrox.selftest.gaze") && lines++ < 400) LOG.info("SELFTEST gaze yaw {} pitch {} turn {} enemy {} target {} hand {} using {} : {}", (int) yaw, (int) pitch, (int) turn, seen, id, p.getInventory().selected, p.isUsingItem(), now);
         }
     }
@@ -1340,7 +1351,7 @@ public final class SelfTest {
             String helpers = parts[0];
             boolean rough = parts[1].equals("rough");
             int ms = Integer.parseInt(parts[2]);
-            int[] sum = new int[8];
+            int[] sum = new int[14];
             double all = 0;
             int died = deaths;
             for (var scene : scenes.entrySet()) {
@@ -1375,16 +1386,16 @@ public final class SelfTest {
                 boolean won = until(() -> scene.getValue().stream().allMatch(t -> alive0(t) == 0) || deaths > before, 40);
                 gaze = null;
                 delay(0);
-                LOG.info("SELFTEST look {}, {} ms, {}: {} s, won {}, died {}, fight {} ticks, jumps {}, to and fro {}, on enemy {} %, on block {} %, states {}, targets {}, blocked {} of {}, turned {} per tick", (helpers.isEmpty() ? "alone" : "with " + helpers) + (rough ? ", rough" : ", flat"), ms, scene.getKey(),
-                        (System.currentTimeMillis() - start) / 1000, won, deaths - before, g.fight, g.jumps, g.turns, 100 * g.onEnemy / Math.max(1, g.fight), 100 * g.onBlock / Math.max(1, g.fight), g.states, g.targets, BLOCKED.get(), BLOCKED.get() + LANDED.get(), (int) (g.turned / Math.max(1, g.fight)));
-                int[] add = {g.fight, g.jumps, g.turns, g.onEnemy, g.onBlock, g.states, g.targets, won ? 1 : 0};
-                for (int k = 0; k < 8; k++) sum[k] += add[k];
+                LOG.info("SELFTEST look {}, {} ms, {}: {} s, won {}, died {}, fight {} ticks, jumps {}, to and fro {}, on enemy {} %, on block {} %, states {}, targets {}, blocked {} of {}, turned {} per tick, off target {} times {} ticks, hits {}, blind {}", (helpers.isEmpty() ? "alone" : "with " + helpers) + (rough ? ", rough" : ", flat"), ms, scene.getKey(),
+                        (System.currentTimeMillis() - start) / 1000, won, deaths - before, g.fight, g.jumps, g.turns, 100 * g.onEnemy / Math.max(1, g.fight), 100 * g.onBlock / Math.max(1, g.fight), g.states, g.targets, BLOCKED.get(), BLOCKED.get() + LANDED.get(), (int) (g.turned / Math.max(1, g.fight)), g.lost, g.late, g.hits, g.blind);
+                int[] add = {g.fight, g.jumps, g.turns, g.onEnemy, g.onBlock, g.states, g.targets, won ? 1 : 0, g.lost, g.late, g.hits, g.blind, BLOCKED.get(), BLOCKED.get() + LANDED.get()};
+                for (int k = 0; k < add.length; k++) sum[k] += add[k];
                 all += (System.currentTimeMillis() - start) / 1000.0;
                 if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
             }
             double s = Math.max(1, sum[0]) / 20.0;
-            LOG.info("SELFTEST look sum {}, {} ms: jumps {} per s, to and fro {} per s, on enemy {} %, on block {} %, states {} per s, targets {} per s, won {} of 9, deaths {}, {} s", (helpers.isEmpty() ? "alone" : "with " + helpers) + (rough ? ", rough" : ", flat"), ms,
-                    String.format("%.2f", sum[1] / s), String.format("%.2f", sum[2] / s), 100 * sum[3] / Math.max(1, sum[0]), 100 * sum[4] / Math.max(1, sum[0]), String.format("%.2f", sum[5] / s), String.format("%.2f", sum[6] / s), sum[7], deaths - died, (int) all);
+            LOG.info("SELFTEST look sum {}, {} ms: jumps {} per s, to and fro {} per s, on enemy {} %, on block {} %, states {} per s, targets {} per s, won {} of {}, deaths {}, {} s, off target {} times {} ticks, hits {}, blind {}, blocked {} of {}", (helpers.isEmpty() ? "alone" : "with " + helpers) + (rough ? ", rough" : ", flat"), ms,
+                    String.format("%.2f", sum[1] / s), String.format("%.2f", sum[2] / s), 100 * sum[3] / Math.max(1, sum[0]), 100 * sum[4] / Math.max(1, sum[0]), String.format("%.2f", sum[5] / s), String.format("%.2f", sum[6] / s), sum[7], scenes.size(), deaths - died, (int) all, sum[8], sum[9], sum[10], sum[11], sum[12], sum[13]);
         }
         cmd("time set noon");
         reset();

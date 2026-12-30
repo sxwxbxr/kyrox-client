@@ -1,6 +1,5 @@
 package com.sxwxbxr.kyrox;
 
-import com.sxwxbxr.kyrox.core.Steady;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
@@ -72,14 +71,6 @@ public final class Control {
         var input = e.getInput();
         input.keyPresses = new Input(forward > 0.3, forward < -0.3, left > 0.3, left < -0.3, jump, sneak, sprint);
         input.moveVector = new Vec2((float) left, (float) forward).scale(sneak ? 0.3f : 1);
-    }
-
-    /** Towards it, but no faster than a head turns. */
-    public static void turn(LocalPlayer p, Vec3 at, float most) {
-        float yaw = p.getYRot(), pitch = p.getXRot();
-        look(p, at);
-        p.setYRot(Steady.turn(yaw, p.getYRot(), most));
-        p.setXRot(Steady.turn(pitch, p.getXRot(), most));
     }
 
     public static void look(LocalPlayer p, Vec3 at) {

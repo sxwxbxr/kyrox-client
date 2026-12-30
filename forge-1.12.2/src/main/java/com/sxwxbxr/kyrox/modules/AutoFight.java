@@ -84,8 +84,6 @@ public final class AutoFight extends Module {
     private final Guard guard = new Guard();
     private Held held = new Held();
     private Steady steady = new Steady();
-    /** Degrees per tick: half around takes a quarter of a second. */
-    private static final float TURN = 36;
     /** Up to here from the middle of the view a shield still covers a hit, with something to spare. */
     private static final double COVERED = Math.cos(Math.toRadians(70));
     private double[] fleeing;
@@ -379,7 +377,7 @@ public final class AutoFight extends Module {
                 // Somebody out of reach is watched, there is nothing to run from.
                 boolean watch = d.action() == Action.NONE && shooters.isEmpty() && arrows.isEmpty();
                 boolean moved = !watch && evade(p, shooters, arrows, away, true);
-                if (watch && hands) byId.values().stream().min(Comparator.comparingDouble(p::getDistanceSq)).ifPresent(e -> Control.turn(p, e.getPositionEyes(1), TURN));
+                if (watch && hands) byId.values().stream().min(Comparator.comparingDouble(p::getDistanceSq)).ifPresent(e -> Control.look(p, e.getPositionEyes(1)));
                 if (target != null && hands && canHit(p, target) && p.getCooledAttackStrength(0) >= 1 && !Hands.using(this)) Hands.attack(p, target);
                 else if (!moved && hands && first != null) block(p, first);
                 else if (raised(p)) Hands.release(this, p);
@@ -428,7 +426,7 @@ public final class AutoFight extends Module {
         Control.move(mx, mz, leap || Control.climbs(p, mx, mz), distance > 4);
         if (!hands) return;
 
-        Control.turn(p, t.getEntityBoundingBox().getCenter(), TURN);
+        Control.look(p, t.getEntityBoundingBox().getCenter());
         if (Hands.using() && !raised(p)) Hands.release(this, p);
         if (Hands.using() && !raised(p)) return;
         if (p.inventory.currentItem != slot) {
@@ -532,7 +530,7 @@ public final class AutoFight extends Module {
     }
 
     private void block(EntityPlayerSP p, Blow b, EntityLivingBase target) {
-        if (target == null || !covers(p, target.getPositionVector(), b.from())) Control.turn(p, b.from(), b.explosion() ? 180 : 2 * TURN);
+        if (target == null || !covers(p, target.getPositionVector(), b.from())) Control.look(p, b.from());
         if (Hands.using(this) && !raised(p)) Hands.release(this, p);
         if (!Hands.using(this)) Hands.use(this, p, Hands.OFFHAND, 200);
     }
@@ -563,7 +561,7 @@ public final class AutoFight extends Module {
             return false;
         }
         runs = run && !p.isHandActive();
-        if (run) Control.turn(p, p.getPositionEyes(1).add(x * 5, 0, z * 5), TURN);
+        if (run) Control.look(p, p.getPositionEyes(1).add(x * 5, 0, z * 5));
         Control.move(x, z, Control.climbs(p, x, z), run);
         return true;
     }
@@ -614,13 +612,11 @@ public final class AutoFight extends Module {
     private void shoot(EntityPlayerSP p, EntityLivingBase t, int slot) {
         double ticks = p.getDistance(t) / 3;
         // Arrows lose 0.05 per tick of vertical speed; the target keeps moving meanwhile.
-        Vec3d at = t.getPositionEyes(1).add((t.posX - t.prevPosX) * ticks, 0.025 * ticks * ticks, (t.posZ - t.prevPosZ) * ticks);
-        Control.turn(p, at, TURN);
-        boolean aimed = at.subtract(p.getPositionEyes(1)).normalize().dotProduct(p.getLook(1)) > 0.999;
+        Control.look(p, t.getPositionEyes(1).add((t.posX - t.prevPosX) * ticks, 0.025 * ticks * ticks, (t.posZ - t.prevPosZ) * ticks));
         if (!Hands.using(this)) {
             Hands.use(this, p, slot, 80);
             return;
         }
-        if (p.getItemInUseMaxCount() >= 21 && p.canEntityBeSeen(t) && aimed) Hands.release(this, p);
+        if (p.getItemInUseMaxCount() >= 21 && p.canEntityBeSeen(t)) Hands.release(this, p);
     }
 }
