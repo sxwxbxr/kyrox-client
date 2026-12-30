@@ -1611,9 +1611,9 @@ public final class SelfTest {
         });
         List<String> plain = Arrays.asList("iron_ingot 3", "stick 2", "crafting_table");
         restock("from ingots, sticks and a table", true, null, plain, "crafting_table 1", "iron_ingot 0", "stick 0", "iron_pickaxe 2");
-        // NoTreePunching (RLCraft) takes planks out of logs only with a saw.
+        // NoTreePunching (RLCraft) takes planks out of logs, and sticks out of planks, only with a saw.
         if (net.minecraftforge.fml.common.Loader.isModLoaded("notreepunching"))
-            restock("table and sticks from planks, no log by hand", true, null, Arrays.asList("iron_ingot 3", "planks 8"), "iron_ingot 0");
+            restock("table from planks, no log by hand", true, null, Arrays.asList("iron_ingot 3", "stick 2", "planks 4"), "iron_ingot 0", "planks 0");
         else restock("table and sticks from a log", true, null, Arrays.asList("iron_ingot 3", "log 2"), "iron_ingot 0");
         restock("iron ore and a furnace", true, null, Arrays.asList("iron_ore 3", "stick 2", "crafting_table", "furnace", "coal 2"), "furnace 1", "crafting_table 1", "iron_ore 0", "coal 1");
         restock("iron ore without a furnace", true, null, Arrays.asList("iron_ore 3", "stick 2", "crafting_table", "cobblestone 20", "coal 2"), "furnace 1", "crafting_table 1", "cobblestone 12");
