@@ -109,6 +109,7 @@ public final class SelfTest {
             part(parts, "tools", this::tools);
             part(parts, "trace", this::trace);
             part(parts, "shield", this::shield);
+            part(parts, "lead", this::lead);
             part(parts, "creepers", this::creepers);
             part(parts, "leaps", this::leaps);
             part(parts, "jobpause", this::jobpause);
@@ -621,6 +622,18 @@ public final class SelfTest {
 
     /** Two walkers at a time until fifty blows were struck. */
     private void shield() throws Exception {
+        shield(0, 2, 50);
+    }
+
+    /** What the lead costs and brings, against one and two. */
+    private void lead() throws Exception {
+        for (int foes = 1; foes <= 2; foes++) for (double ahead : new double[] {0.3, 0.4, 0.5}) shield(ahead, foes, 40);
+        set("autofight", "schildvorlauf", 0.5);
+    }
+
+    private void shield(double ahead, int foes, int blows) throws Exception {
+        reset();
+        if (ahead > 0) set("autofight", "schildvorlauf", ahead);
         equip(true);
         cmd("item replace entity @p hotbar.0 with wooden_sword");
         set("autofight", "mutauto", false);
@@ -630,12 +643,12 @@ public final class SelfTest {
         LANDED.set(0);
         turn("autofight", true);
         long start = System.currentTimeMillis();
-        int before = deaths, ticks = 0, up = 0, killed = -2;
-        while (BLOCKED.get() + LANDED.get() < 50 && System.currentTimeMillis() - start < 300000) {
+        int before = deaths, ticks = 0, up = 0, killed = -foes;
+        while (BLOCKED.get() + LANDED.get() < blows && System.currentTimeMillis() - start < 300000) {
             cmd("execute at @p run kill @e[type=zombie,distance=9..]");
             sleep(2);
             long here = alive("zombie");
-            for (long i = here; i < 2; i++) {
+            for (long i = here; i < foes; i++) {
                 cmd("summon zombie " + (i * 6 - 3) + " -60 7 {PersistenceRequired:1b,equipment:{head:{id:\"minecraft:iron_helmet\"}}}");
                 killed++;
             }
@@ -652,7 +665,7 @@ public final class SelfTest {
         }
         int kept = BLOCKED.get(), hit = LANDED.get();
         double seconds = (System.currentTimeMillis() - start) / 1000.0;
-        check("shield against walkers", kept + hit >= 50 && kept >= 0.6 * (kept + hit), String.format("%d of %d blows blocked = %.0f %%, shield up %.0f %% of the fight, %d killed in %.0f s, deaths %d",
+        check("shield against " + foes + (ahead > 0 ? " with " + ahead + " s" : ""), kept + hit >= blows && kept >= 0.6 * (kept + hit), String.format("%d of %d blows blocked = %.0f %%, shield up %.0f %% of the fight, %d killed in %.0f s, deaths %d",
                 kept, kept + hit, 100.0 * kept / Math.max(1, kept + hit), 100.0 * up / Math.max(1, ticks), killed, seconds, deaths - before));
         turn("autofight", false);
         set("autofight", "mutauto", true);

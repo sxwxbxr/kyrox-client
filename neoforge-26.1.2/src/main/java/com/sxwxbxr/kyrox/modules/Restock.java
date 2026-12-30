@@ -631,7 +631,7 @@ public final class Restock extends Module {
             if (age % 10 == 1) click(p, 0, 0, ContainerInput.QUICK_MOVE);
         } else if (age > ANSWER) {
             // The server knows this recipe differently, so another way is looked for.
-            Kyrox.LOG.info("The server refused {}", step.recipe().id());
+            Kyrox.LOG.info("The server refused {}: {} there, {} before, result {}, grid {}", step.recipe().id(), p.getInventory().countItem(wanted), before, out, p.containerMenu.slots.subList(1, 5).stream().map(x -> x.getItem().toString()).toList());
             refused.add(step.recipe().id());
             close(p);
             go(Phase.PLAN);

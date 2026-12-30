@@ -472,7 +472,7 @@ public final class AutoFight extends Module {
     }
 
     private double window(LocalPlayer p) {
-        return canBlock(p) ? Math.max(ahead.value * 20, lead(p) + 2) : 0;
+        return canBlock(p) ? Math.max(ahead.value * 20, lead(p) + 1) : 0;
     }
 
     private boolean canBlock(LocalPlayer p) {
