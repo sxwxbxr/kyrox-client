@@ -141,6 +141,7 @@ public final class SelfTest {
             part(parts, "ledge", this::ledge);
             part(parts, "snipe", () -> snipe(false));
             part(parts, "weak", () -> snipe(true));
+            part(parts, "below", () -> snipe(false, 5));
             part(parts, "witch", this::witch);
             part(parts, "flee", this::flee);
             part(parts, "arrows", this::arrows);
@@ -2343,12 +2344,22 @@ public final class SelfTest {
         cmd("difficulty normal");
     }
 
-    private static final List<String> SCENES = List.of("witch above", "witch 7 blocks", "witch behind a corner", "skeleton above", "witch and zombie");
+    private static final List<String> SCENES = List.of("witch above", "witch 7 blocks", "witch behind a corner", "skeleton above", "witch and zombie", "witch below");
 
     /** One of the scenes, cut into the rock at the player in one of four directions. */
     private static void scene(int which) {
         BlockPos at = get(() -> p().blockPosition());
         Direction to = Direction.from2DDataValue(DICE.nextInt(4)), side = to.getClockWise();
+        // Rebuilt from the ATM10 run: a stair down with two blocks still in the way, the player on the edge between two cells.
+        if (which == 5) {
+            cut(at, to, side, -2, 5, -2, 2, -5, 3, "deepslate");
+            int[][] open = {{-1, 1, 2}, {0, 0, 1}, {1, 0, 1}, {2, -1, 0}, {3, -3, -1}};
+            for (int[] o : open) cut(at, to, side, o[0], o[0], 0, 0, o[1], o[2], "air");
+            cmd(String.format(java.util.Locale.ROOT, "tp @p %.2f %d %.2f", at.getX() + 0.5 + 0.49 * to.getStepX(), at.getY(), at.getZ() + 0.5 + 0.49 * to.getStepZ()));
+            BlockPos w = at.relative(to, 3).below(3);
+            cmd("summon witch " + w.getX() + " " + w.getY() + " " + w.getZ() + " {PersistenceRequired:1b}");
+            return;
+        }
         boolean above = which == 0 || which == 3, corner = which == 2;
         cut(at, to, side, 0, corner ? 4 : 8, corner ? 0 : -1, corner ? 0 : 1, -1, -1, "stone");
         cut(at, to, side, 0, corner ? 4 : 8, corner ? 0 : -1, corner ? 0 : 1, 0, above ? 6 : 2, "air");
@@ -2378,7 +2389,7 @@ public final class SelfTest {
     }
 
     /** Attackers out of reach in the middle of unattended mining, on hard, every scene at ten places. */
-    private void snipe(boolean weak) throws Exception {
+    private void snipe(boolean weak, int... only) throws Exception {
         set("autofight", "weglaufen", !"false".equals(System.getProperty("kyrox.selftest.run")));
         String name = weak ? "weak " : "snipe ";
         cmd("gamerule doMobSpawning false");
@@ -2388,7 +2399,7 @@ public final class SelfTest {
         int first = Integer.getInteger("kyrox.selftest.place", 100);
         for (int place = 0; place < Integer.getInteger("kyrox.selftest.places", 10); place++) {
             minerAt(first + place);
-            for (int i = 0; i < SCENES.size(); i++) {
+            for (int i : only.length > 0 ? only : java.util.stream.IntStream.range(0, SCENES.size()).toArray()) {
                 int before = deaths, scene = i;
                 // Parked or switched off it would be no test: elsewhere again.
                 if (get(() -> p() == null || !m("afkmining").enabled.value) || !"null".equals(get(SelfTest::parked))) {

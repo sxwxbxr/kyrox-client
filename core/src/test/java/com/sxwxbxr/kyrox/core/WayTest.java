@@ -30,6 +30,12 @@ class WayTest {
         assertTrue(s.dig().isEmpty());
     }
 
+    @Test void staysWhereTheWayEnds() {
+        Way.Step s = Way.next(rock(0, 0, 0, -1), 0, 0, 0);
+        assertEquals(0, s.x());
+        assertTrue(s.dig().isEmpty());
+    }
+
     @Test void staysOutOfRockThatMustStay() {
         assertNull(Way.next(rock(6, 0, 0, -1), 6, 0, 0));
     }
