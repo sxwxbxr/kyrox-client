@@ -25,7 +25,7 @@ final class Hunt {
 
     private final Map<Integer, Long> given = new HashMap<>();
     private int target = -1, spent;
-    private long now, planned, stepped = -1000;
+    private long now, planned, stepped = -1000, dug = -1000;
     private Way.Step step;
     private BlockPos from;
     private boolean digging;
@@ -67,14 +67,24 @@ final class Hunt {
             spent = 0;
             planned = 0;
         }
-        BlockPos feet = BlockPos.containing(p.getX(), p.getY() + 0.01, p.getZ());
-        if (now >= planned || !feet.equals(from) && p.onGround()) {
+        BlockPos feet = landing(p, BlockPos.containing(p.getX(), p.getY() + 0.01, p.getZ()));
+        if (now >= planned || !feet.equals(from) && p.onGround() && now - dug > 2) {
             from = feet;
             planned = now + 10;
             BlockPos to = e.blockPosition().subtract(feet);
             step = Way.next(new Cells(p, e, feet, reach), to.getX(), to.getY(), to.getZ());
         }
         return step != null;
+    }
+
+    /** On the way down the edge still carries the body when its middle is already past it: then the step below counts, or the plan leads back up. */
+    private static BlockPos landing(LocalPlayer p, BlockPos feet) {
+        for (int i = 1; i <= 3; i++) {
+            BlockPos at = feet.below(i);
+            if (Control.dangerous(p.level().getBlockState(at))) return feet;
+            if (!(p.level().getBlockState(at).getCollisionShape(p.level(), at).isEmpty())) return feet.below(i - 1);
+        }
+        return feet;
     }
 
     void step(LocalPlayer p, LivingEntity e) {
@@ -90,7 +100,12 @@ final class Hunt {
         for (int[] d : step.dig()) {
             BlockPos at = from.offset(d[0], d[1], d[2]);
             if (p.level().getBlockState(at).getCollisionShape(p.level(), at).isEmpty()) continue;
-            Control.move(0, 0, false, false);
+            // On the edge between two cells each has a plan of its own, and every change starts the block anew.
+            double mx = from.getX() + 0.5 - p.getX(), mz = from.getZ() + 0.5 - p.getZ();
+            boolean off = Math.max(Math.abs(mx), Math.abs(mz)) > 0.25;
+            Control.move(off ? mx : 0, off ? mz : 0, false, false);
+            dug = now;
+            planned = now + 2;
             Hands.take(this, p);
             digging = true;
             Surface.dig(p, at);

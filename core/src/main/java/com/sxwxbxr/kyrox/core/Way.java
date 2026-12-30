@@ -34,6 +34,8 @@ public final class Way {
 
     /** @param tx,ty,tz cell of the enemy @return the first step, null when there is no way or it takes too long */
     public static Step next(Cells c, int tx, int ty, int tz) {
+        // On its edge the enemy may still be out of reach: to the middle, not on to the next cell and back.
+        if (c.goal(0, 0, 0)) return new Step(0, 0, 0, List.of());
         List<Step> way = search(c, n -> WALK * (Math.abs(tx - n.x) + Math.abs(tz - n.z)), RADIUS);
         return way == null ? null : way.get(0);
     }

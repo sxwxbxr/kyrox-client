@@ -4,7 +4,7 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
-= 0.2.0-prerelease4 | 30.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
+= 0.2.0-prerelease4 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
 > AFK-Mining überlebt mehr: Hexen werden sofort angegriffen, vor Schützen rennt die Figur weg und mauert sich erst in sicherer Entfernung ein.
 > Bevor sie die Welt verlässt, sucht sie neu zuerst Deckung.
 > Geht Kohle oder Erz für neues Werkzeug aus, sucht sie im AFK-Mining selbst danach.
@@ -22,6 +22,7 @@
 ~ Benennung: Vorabversionen heissen neu «Prerelease».
 * AFK-Mining: Das Schwert blieb nicht in der Hotbar, wenn Baritone eine Spitzhacke holte.
 * AFK-Mining: Verliess die Welt, obwohl die Deckung schon im Bau war.
+* AutoFight: Auf dem Weg nach unten zu einer Hexe blieb die Figur an der Kante stehen und steckte Tränke ein.
 * Menü: In Minecraft 1.12.2 war bei manchen Texten der letzte Buchstabe abgeschnitten.
 ! Beim Beitreten eines grossen Packs wie ATM10 steht die Figur rund eine Minute ungeschützt auf dem Server, während dein Spiel noch lädt.
 ! Der Nether ist mit AFK-Mining nicht geprüft.
