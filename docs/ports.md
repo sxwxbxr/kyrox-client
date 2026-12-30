@@ -64,3 +64,10 @@ Aus `forge-1.20.1` stammen Zeichnen (ESP, Xray, Werte am Ziel), Mixins und Einga
   `tools/afk.sh afkshort 10 neoforge-1.21.1` (Ordner `run/server-1.21.1`), Pack: `tools/atm.py <Launcher> <Kopie> <Teile> 21.1.268 1.21.1 3.3.3`.
 
 In ATM10 scheitert das Laden von Baritones Blockdaten (`Registry neovitae:sentient_upgrades not found`, ausgelöst im Befehls-Event von Neo Vitae). Baritone fängt das je Block ab und kennt dann keine Beute: `#mine` baut ab, läuft aber liegengebliebenen Drops nicht nach und kann keine Stückzahl zählen (Kyrox gibt keine vor). Das Spiel friert dadurch nicht ein. Der AFK-Selbsttest braucht eine normale Welt; im Einzelspieler kann er nach einem Verlassen nicht neu beitreten.
+
+## Neue Version
+
+1. `version` in `build.gradle` setzen, zum Beispiel `0.2.0-prerelease5` (gilt auch für 1.12.2).
+2. Zuoberst in `core/src/main/resources/kyrox-notes.txt` einen Eintrag schreiben, das Format steht am Anfang der Datei. Ohne ihn schlägt der Bau fehl.
+3. Geänderte Werte aus dem Diff holen, nicht aus dem Kopf, auch Konstanten. `NotesTest` vergleicht jeden Wert mit Quellenangabe mit dem Code von 1.21.1.
+4. Ändert sich ein Standardwert: gespeicherte Einstellungen bleiben, darum gehört ein Hinweis (`@`) in den Eintrag.
