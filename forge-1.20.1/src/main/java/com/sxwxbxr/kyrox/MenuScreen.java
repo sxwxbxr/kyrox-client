@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.sxwxbxr.kyrox.Ui.Area;
 import com.sxwxbxr.kyrox.Ui.Type;
 import com.sxwxbxr.kyrox.core.Setting;
+import com.sxwxbxr.kyrox.core.Notes;
 import com.sxwxbxr.kyrox.core.ToolChoice;
 import com.sxwxbxr.kyrox.modules.Items;
 import java.util.ArrayList;
@@ -47,6 +48,10 @@ final class MenuScreen extends Screen {
     private Module waitingForKey;
     private Field editing;
     private String focus;
+    /** Version whose notes are shown, or -1. */
+    private int version = -1;
+    private double listScroll;
+    private int listScrollMax, listRight;
     private Zone dragging;
     private double scroll, panelScroll;
     private int scrollMax, panelScrollMax, clipTop, clipBottom;
@@ -69,7 +74,7 @@ final class MenuScreen extends Screen {
         zones.clear();
         clipTop = 0;
         clipBottom = ui.height;
-        covered = open != null;
+        covered = open != null || version >= 0;
 
         ui.fill(0, 0, ui.width, ui.height, Ui.fade(Ui.BG, 0.94f));
         int bar = ui.px(48), status = ui.px(33), tools = bar + ui.px(20), top = tools + ui.px(34 + 24);
@@ -82,6 +87,10 @@ final class MenuScreen extends Screen {
             zones.clear();
             covered = false;
             panel(ui);
+        } else if (version >= 0) {
+            zones.clear();
+            covered = false;
+            notes(ui);
         }
         Hud.notice(ui, status + ui.px(12));
         ui.end();
@@ -236,8 +245,121 @@ final class MenuScreen extends Screen {
         String calm = "BEWEGUNG REDUZIEREN";
         int cw = ui.width(Type.LABEL, calm);
         ui.text(Type.LABEL, calm, right - ui.px(12) - cw, y, cw, h, 0, Ui.FAINT);
-        int room = right - ui.px(36) - cw - x;
+        String news = Modules.newVersion() ? "NEU: " + Notes.all().get(0).title().toUpperCase(Locale.GERMAN) : "VERSIONSHINWEISE";
+        int nw = ui.width(Type.LABEL, news), nx = right - ui.px(48) - cw - nw;
+        float hover = hover(ui, "notes", nx - ui.px(8), y, nw + ui.px(16), h, () -> {
+            Ui.restart("panel");
+            focus = null;
+            openNotes(0);
+        });
+        ui.text(Type.LABEL, news, nx, y, nw, h, 0, Modules.newVersion() ? Area.of(category).text : Ui.mix(Ui.MUTED, Ui.STRONG, hover));
+        int room = nx - ui.px(28) - x;
         ui.text(Type.LABEL, ui.shorten(Type.LABEL, where.toUpperCase(Locale.GERMAN), room), x, y, 0, h, 0, Ui.FAINT);
+    }
+
+    // ---- Notes of the versions ----
+
+    private void openNotes(int index) {
+        version = index;
+        panelScroll = 0;
+        editing = null;
+    }
+
+    private void notes(Ui ui) {
+        Area area = Area.of(category);
+        float a = ui.animate("panel", true, 0.22);
+        ui.fill(0, 0, ui.width, ui.height, Ui.fade(Ui.SCRIM, a));
+        zone("scrim", 0, 0, ui.width, ui.height, this::closePanel);
+        int w = Math.min(ui.px(1000), ui.width - ui.px(64)), h = ui.height - ui.px(80), pad = ui.px(24), head = ui.px(76), side = ui.px(210);
+        int x = (ui.width - w) / 2, y = (ui.height - h) / 2 + ui.px(24 * (1 - a)), l = ui.line();
+        zone("panel", x, y, w, h, () -> {});
+        ui.fill(x, y, w, h, Ui.fade(Ui.BG, a));
+        if (a < 0.5) return;
+
+        List<Notes.Version> all = Notes.all();
+        clipTop = y + head;
+        clipBottom = y + h - l;
+        ui.clip(x, clipTop, w, clipBottom - clipTop);
+        int row = ui.px(48);
+        listRight = x + side;
+        listScrollMax = Math.max(0, all.size() * row - (clipBottom - clipTop));
+        listScroll = Math.min(listScroll, listScrollMax);
+        for (int i = 0; i < all.size(); i++) {
+            int at = i, ry = clipTop + i * row - (int) listScroll;
+            float hover = hover(ui, "version." + i, x, ry, side, row, () -> openNotes(at));
+            ui.fill(x, ry, side, row, Ui.fade(Ui.TEXT, i == version ? 0.08f : 0.05f * hover));
+            if (i == version) ui.fill(x, ry, ui.px(3), row, area.solid);
+            ui.text(Type.BODY, all.get(i).title(), x + pad, ry + ui.px(20), i == version ? Ui.STRONG : Ui.mix(Ui.MUTED, Ui.STRONG, hover));
+            ui.text(Type.LABEL, all.get(i).date(), x + pad, ry + ui.px(37), Ui.FAINT);
+        }
+        ui.fill(x + side, clipTop, l, h, Ui.BORDER);
+        int visible = clipBottom - clipTop, top = clipTop - (int) panelScroll;
+        int end = text(ui, area, all.get(version), x + side + pad, top + ui.px(12), w - side - 2 * pad);
+        ui.unclip();
+        panelScrollMax = Math.max(0, end - top + pad - visible);
+        panelScroll = Math.min(panelScroll, panelScrollMax);
+        scrollBar(ui, x + w - ui.px(8), clipTop, visible, panelScroll, panelScrollMax);
+        scrollBar(ui, x + side - ui.px(5), clipTop, visible, listScroll, listScrollMax);
+        clipTop = 0;
+        clipBottom = ui.height;
+
+        ui.fill(x, y, w, head, Ui.BG);
+        ui.fill(x, y, w, head, Ui.fade(area.solid, 0.09f));
+        ui.border(x, y, w, h, Ui.BORDER_STRONG);
+        ui.fill(x, y + head - l, w, l, Ui.BORDER);
+        ui.fill(x, y, w, ui.px(2), area.solid);
+        ui.text(Type.NAME, "Versions", x + pad, y, 0, head, 0, Ui.STRONG);
+        ui.text(Type.NAME, "hinweise", x + pad + ui.width(Type.NAME, "Versions"), y, 0, head, 0, area.text);
+        int box = ui.px(34), cx = x + w - pad - box, cy = y + (head - box) / 2;
+        float hover = hover(ui, "panel.close", cx, cy, box, box, this::back);
+        ui.border(cx, cy, box, box, Ui.mix(Ui.BORDER, Ui.BORDER_STRONG, hover));
+        cross(ui, cx + box / 2, cy + box / 2, Ui.mix(Ui.MUTED, Ui.STRONG, hover));
+    }
+
+    /** @return the lower end */
+    private int text(Ui ui, Area area, Notes.Version v, int x, int y, int w) {
+        ui.text(Type.LABEL, "MINECRAFT " + v.minecraft(), x, y + ui.px(16), Ui.FAINT);
+        y = title(ui, "RELEASE NOTES", area.text, x, y + ui.px(28));
+        for (String s : v.release()) y += ui.paragraph(Type.BODY, s, x, y + ui.px(14), w, 9, ui.px(18), Ui.STRONG) + ui.px(6);
+        y = title(ui, "PATCH NOTES", area.text, x, y + ui.px(12));
+        y = group(ui, "NEU", v.added(), x, y, w);
+        y = group(ui, "GEÄNDERT", v.changed(), x, y, w);
+        y = group(ui, "BEHOBEN", v.fixed(), x, y, w);
+        y = group(ui, "BEKANNTE PROBLEME", v.known(), x, y, w);
+        if (!v.values().isEmpty()) {
+            y = title(ui, "WERTE", area.text, x, y + ui.px(12));
+            y = values(ui, Type.LABEL, Ui.FAINT, x, y, w, "FUNKTION", "EINSTELLUNG", "ALT", "NEU");
+            for (Notes.Value n : v.values()) y = values(ui, Type.BODY, Ui.TEXT, x, y, w, n.function(), n.setting(), n.before(), n.after());
+        }
+        y += ui.px(8);
+        for (String s : v.hints()) y += ui.paragraph(Type.BODY, s, x, y + ui.px(14), w, 9, ui.px(18), Ui.MUTED) + ui.px(6);
+        return y;
+    }
+
+    private static int title(Ui ui, String s, int color, int x, int y) {
+        ui.text(Type.BUTTON, s, x, y + ui.px(16), color);
+        return y + ui.px(28);
+    }
+
+    private static int group(Ui ui, String name, List<String> lines, int x, int y, int w) {
+        if (lines.isEmpty()) return y;
+        ui.text(Type.LABEL, name, x, y + ui.px(12), Ui.MUTED);
+        y += ui.px(22);
+        for (String s : lines) {
+            ui.fill(x + ui.px(2), y + ui.px(7), ui.px(4), ui.px(4), Ui.FAINT);
+            y += ui.paragraph(Type.BODY, s, x + ui.px(16), y + ui.px(14), w - ui.px(16), 9, ui.px(18), Ui.TEXT) + ui.px(5);
+        }
+        return y + ui.px(8);
+    }
+
+    private static int values(Ui ui, Type type, int color, int x, int y, int w, String... cells) {
+        int[] from = {0, w * 27 / 100, w * 66 / 100, w * 82 / 100, w + ui.px(12)};
+        int h = 0;
+        for (int i = 0; i < 4; i++)
+            h = Math.max(h, ui.paragraph(type, cells[i], x + from[i], y + ui.px(17), from[i + 1] - from[i] - ui.px(12), 5, ui.px(18),
+                    type == Type.LABEL ? color : i == 3 ? Ui.STRONG : i == 1 ? color : Ui.MUTED));
+        ui.fill(x, y + h + ui.px(7), w, ui.line(), Ui.BORDER);
+        return y + h + ui.px(8);
     }
 
     // ---- Panel with the settings of one module ----
@@ -566,7 +688,8 @@ final class MenuScreen extends Screen {
 
     @Override public boolean mouseScrolled(double x, double y, double dy) {
         double step = -dy * 60 * minecraft.getWindow().getGuiScale() / 2.0;
-        if (open == null) scroll = Mth.clamp(scroll + step, 0, scrollMax);
+        if (version < 0 && open == null) scroll = Mth.clamp(scroll + step, 0, scrollMax);
+        else if (version >= 0 && mx < listRight) listScroll = Mth.clamp(listScroll + step, 0, listScrollMax);
         else panelScroll = Mth.clamp(panelScroll + step, 0, panelScrollMax);
         return true;
     }
@@ -616,7 +739,8 @@ final class MenuScreen extends Screen {
         Zone z = stops.get(at < 0 ? by > 0 ? 0 : stops.size() - 1 : Math.floorMod(at + by, stops.size()));
         focus = z.id;
         double move = z.y < z.top ? z.y - z.top : z.y + z.h > z.bottom ? z.y + z.h - z.bottom : 0;
-        if (open == null) scroll = Mth.clamp(scroll + move, 0, scrollMax);
+        if (version < 0 && open == null) scroll = Mth.clamp(scroll + move, 0, scrollMax);
+        else if (version >= 0 && z.id.startsWith("version.")) listScroll = Mth.clamp(listScroll + move, 0, listScrollMax);
         else panelScroll = Mth.clamp(panelScroll + move, 0, panelScrollMax);
     }
 
@@ -628,7 +752,7 @@ final class MenuScreen extends Screen {
                 return true;
             }
             // Typing without a chosen field searches.
-            if (open == null) editing = new Field("search", () -> search, v -> {
+            if (version < 0 && open == null) editing = new Field("search", () -> search, v -> {
                 search = v;
                 scroll = 0;
             });
@@ -655,12 +779,13 @@ final class MenuScreen extends Screen {
         } else if (picking != null) {
             picking = null;
             panelScroll = 0;
-        } else if (open != null) closePanel();
+        } else if (open != null || version >= 0) closePanel();
         else onClose();
     }
 
     private void closePanel() {
         open = null;
+        version = -1;
         picking = null;
         choosing = null;
         editing = null;
@@ -674,11 +799,18 @@ final class MenuScreen extends Screen {
         else openAction(panel).run();
     }
 
+    void showNotes(int index, double scrolled) {
+        closePanel();
+        openNotes(index);
+        panelScroll = scrolled;
+    }
+
     void showTools(String key) {
         for (Setting<?> s : open.settings) if (s.key.equals(key)) choosing = (Setting.Tool) s;
     }
 
     @Override public void removed() {
+        Modules.versionSeen();
         Modules.save();
     }
 

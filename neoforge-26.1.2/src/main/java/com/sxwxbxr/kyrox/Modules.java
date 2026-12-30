@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox;
 
+import com.sxwxbxr.kyrox.core.Notes;
 import com.sxwxbxr.kyrox.core.Setting;
 import com.sxwxbxr.kyrox.modules.AfkMining;
 import com.sxwxbxr.kyrox.modules.Anti;
@@ -149,9 +150,23 @@ public final class Modules {
         Hud.hold(text);
     }
 
+    /** Version whose menu was open last. */
+    private static String seen = "";
+
+    /** The menu points at the notes until it was open once after an update. */
+    static boolean newVersion() {
+        return !seen.equals(Notes.all().get(0).id());
+    }
+
+    static void versionSeen() {
+        seen = Notes.all().get(0).id();
+    }
+
     static void load() {
         Properties stored = read(FILE);
         Ui.calm = Boolean.parseBoolean(stored.getProperty("menue.ruhig"));
+        // A new installation has nothing to compare with.
+        seen = stored.isEmpty() ? Notes.all().get(0).id() : stored.getProperty("menue.version", "");
         for (Module m : ALL) {
             m.enabled.load(stored.getProperty(m.id + ".an"));
             for (Setting<?> s : m.settings) s.load(stored.getProperty(m.id + "." + s.key));
@@ -163,6 +178,7 @@ public final class Modules {
     public static void save() {
         Properties out = new Properties();
         out.setProperty("menue.ruhig", String.valueOf(Ui.calm));
+        out.setProperty("menue.version", seen);
         for (Module m : ALL) {
             out.setProperty(m.id + ".an", m.enabled.save());
             for (Setting<?> s : m.settings) out.setProperty(m.id + "." + s.key, s.save());

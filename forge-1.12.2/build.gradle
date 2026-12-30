@@ -4,7 +4,10 @@ plugins {
     id 'xyz.wagyourtail.jvmdowngrader' version '2.0.1'
 }
 
-version = '0.1.3'
+// The same version and notes as the others.
+version = (file('../build.gradle').text =~ /version = '([^']+)'/)[0][1]
+def newest = file('../core/src/main/resources/kyrox-notes.txt').readLines('UTF-8').find { it.startsWith('=') }
+if (newest?.substring(1)?.split(/\|/)?.first()?.trim() != version) throw new GradleException("kyrox-notes.txt has no entry for ${version} at the top")
 group = 'com.sxwxbxr.kyrox'
 base { archivesName = 'kyrox-client-forge-1.12.2' }
 repositories { mavenCentral() }
@@ -18,7 +21,7 @@ minecraft {
 }
 
 // core is compiled from its one source into this jar; the whole jar is then brought down to Java 8.
-sourceSets { main { java { srcDir '../core/src/main/java' } } }
+sourceSets { main { java { srcDir '../core/src/main/java' }; resources { srcDir '../core/src/main/resources' } } }
 dependencies { compileOnly files('libs/baritone-api-forge-1.2.19.jar') }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
@@ -81,7 +84,7 @@ def testClasses17 = tasks.register('testClasses17', Jar) {
     archiveClassifier = 'tests17'
     from(sourceSets.test.output)
     // Downgraded together with core, as in the release, so that shaded stubs have the same names on both sides.
-    from(sourceSets.main.output) { include 'com/sxwxbxr/kyrox/core/**', 'com/sxwxbxr/kyrox/Java8.class' }
+    from(sourceSets.main.output) { include 'com/sxwxbxr/kyrox/core/**', 'com/sxwxbxr/kyrox/Java8.class', 'kyrox-notes.txt' }
 }
 def testClasses8 = tasks.register('testClasses8', xyz.wagyourtail.jvmdg.gradle.task.DowngradeJar) {
     inputFile = testClasses17.flatMap { it.archiveFile }

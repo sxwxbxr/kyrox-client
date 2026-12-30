@@ -109,6 +109,7 @@ public final class SelfTest {
                     "gamerule keepInventory true", "gamerule doImmediateRespawn true", "time set noon", "weather clear")) cmd(c);
             check("every function is available", Modules.ALL.stream().allMatch(m -> m.broken == null), Modules.ALL.stream().filter(m -> m.broken != null).map(m -> m.id).toList() + " " + System.getProperty("kyrox.mixins"));
             part(parts, "menu", this::menu);
+            part(parts, "notes", this::notes);
             part(parts, "basic", this::basic);
             part(parts, "items", this::items);
             part(parts, "farm", this::farm);
@@ -333,6 +334,42 @@ public final class SelfTest {
     }
 
     // ---- Parts ----
+
+    /** Only the pictures of the notes, and that a saved setting survives while the hint goes away. */
+    private void notes() throws Exception {
+        MenuScreen[] screen = new MenuScreen[1];
+        java.nio.file.Path file = Modules.FILE;
+        set("autofight", "schildvorlauf", 0.5);
+        on(() -> {
+            Modules.save();
+            if (!java.nio.file.Files.exists(file)) throw new IllegalStateException(file + " is missing");
+            var old = Modules.read(file);
+            old.remove("menue.version");
+            Modules.write(file, old);
+            Modules.load();
+        });
+        check("hint after an update", get(Modules::newVersion), "");
+        on(() -> MC().setScreen(screen[0] = new MenuScreen()));
+        shot("notes-hint");
+        on(() -> screen[0].showNotes(0, 0));
+        shot("notes-newest");
+        on(() -> screen[0].showNotes(0, 1e4));
+        shot("notes-values");
+        on(() -> screen[0].showNotes(2, 0));
+        shot("notes-older");
+        on(() -> {
+            size(854, 480);
+            screen[0].showNotes(0, 0);
+        });
+        shot("notes-small");
+        on(() -> {
+            size(1600, 900);
+            MC().setScreen(null);
+            Modules.load();
+        });
+        check("hint gone after the menu", !get(Modules::newVersion), "");
+        check("saved shield lead stays", get(() -> Modules.AUTO_FIGHT.settings.stream().anyMatch(x -> x.key.equals("schildvorlauf") && x.save().startsWith("0.5"))), "");
+    }
 
     private void menu() throws Exception {
         MenuScreen[] screen = new MenuScreen[1];

@@ -1,6 +1,13 @@
 subprojects {
-    version = '0.2.0-vorab3'
+    version = '0.2.0-prerelease4'
     group = 'com.sxwxbxr.kyrox'
     repositories { mavenCentral() }
     tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+    // The menu shows the first entry as this version.
+    tasks.withType(Jar).configureEach {
+        doFirst {
+            def newest = rootProject.file('core/src/main/resources/kyrox-notes.txt').readLines('UTF-8').find { it.startsWith('=') }
+            if (newest?.substring(1)?.split(/\|/)?.first()?.trim() != project.version) throw new GradleException("kyrox-notes.txt has no entry for ${project.version} at the top")
+        }
+    }
 }

@@ -1,0 +1,112 @@
+// Versionshinweise für das Menü, für alle Minecraft-Versionen dieselbe Datei. Neuste Version zuerst.
+// Ohne Eintrag für die Version aus build.gradle schlägt der Bau fehl.
+// = Version | Datum | Minecraft-Versionen    > Release Notes    + Neu    ~ Geändert    * Behoben    ! Bekannte Probleme
+// # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler. NotesTest vergleicht den Wert mit dem Code.
+
+= 0.2.0-prerelease4 | 30.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
+> AFK-Mining überlebt mehr: Hexen werden sofort angegriffen, vor Schützen rennt die Figur weg und mauert sich erst in sicherer Entfernung ein.
+> Bevor sie die Welt verlässt, sucht sie neu zuerst Deckung.
+> Geht Kohle oder Erz für neues Werkzeug aus, sucht sie im AFK-Mining selbst danach.
+> Kommst du von 0.1.3 (26.1.2, 1.20.1, 1.12.2), ist auch alles aus 0.2.0 Vorab 1 bis 3 für dich neu.
++ AutoFight: Hexen haben Vorrang. Die Figur sprintet zu ihnen, auch um Ecken, im AFK-Mining auch durch ein paar Blöcke.
++ AutoFight: Vor Hexen und Schützen wegrennen, nur über sichere Blöcke, und sich ausser Sicht einmauern. Gibt es keinen sicheren Weg, mauert sie sich an Ort ein.
++ AutoFight: Vor einem einzelnen Skelett rennt sie quer zur Schusslinie, vor mehreren direkt in Deckung.
++ AutoFight: Deckung auch vor Angreifern, die sie nicht sieht oder nicht erreicht.
++ AFK-Mining: Taucht zum Luftholen auf und gräbt sich dafür notfalls nach oben. Luft hat Vorrang vor dem Kampf.
++ Werkzeug-Nachschub: Sucht im AFK-Mining fehlende Kohle und Erze.
++ Menü: Diese Seite mit den Versionshinweisen.
+~ AFK-Mining: Vor einem womöglich tödlichen Treffer zuerst Deckung. Die Welt verlässt es erst, wenn das nicht geht.
+~ AFK-Mining: Hat es die Welt wegen Gefahr verlassen, geht es nach dem Beitreten zuerst in Deckung.
+~ AutoFight: Schwäche und Gift zählen mit, wenn es Angriff und Rückzug abwägt.
+~ Benennung: Vorabversionen heissen neu «Prerelease».
+* AFK-Mining: Das Schwert blieb nicht in der Hotbar, wenn Baritone eine Spitzhacke holte.
+! Beim Beitreten eines grossen Packs wie ATM10 steht die Figur rund eine Minute ungeschützt auf dem Server, während dein Spiel noch lädt.
+! Der Nether ist mit AFK-Mining nicht geprüft.
+# AutoFight | Vor dem Einmauern weglaufen | – | an | AutoFight.weglaufen=true
+# AutoFight | Abstand zur Hexe, bevor es sich einmauert | an Ort | 16 Blöcke | Escape#FAR=16
+# AutoFight | Abstand zu Schützen, dazu ausser Sicht | an Ort | 5 Blöcke | Escape#ASIDE=5
+# AutoFight | Längste Flucht am Stück | – | 8 s | Escape#LIMIT=160/20
+# AutoFight | Pause bis zur nächsten Flucht | – | 10 s | Escape#PAUSE=200/20
+# AutoFight | Einer Hexe nachgehen, höchstens | – | 10 s | Hunt#LIMIT=200/20
+# AutoFight | Danach diese Hexe nicht verfolgen für | – | 20 s | Hunt#IGNORE=400/20
+# AutoFight | Schild vor einem Treffer heben (nur 26.1.2, 1.20.1, 1.12.2) | 0,5 s | 0,3 s | AutoFight.schildvorlauf=0.3
+# AFK-Mining | Verlässt die Welt bei Restluft von | 3 s | 5 s | Afk#LAST_BREATH=100/20
+# AFK-Mining | Taucht auf bei Restluft von | – | 12 s | Surface#LOW=240/20
+# AFK-Mining | Arbeitet weiter ab Luft für | – | 14 s | Surface#ENOUGH=280/20
+# Werkzeug-Nachschub | Fehlende Kohle und Erze suchen | – | an | Restock.suchen=true
+# Werkzeug-Nachschub | Suche beginnen ab übrigen Nutzungen | – | 100 | Restock.suchstart=100
+# Werkzeug-Nachschub | Längste Suche | – | 4 min | Restock#SEARCH=4800/1200
+# Werkzeug-Nachschub | Suche höchstens so weit weg | – | 96 Blöcke | Restock#FAR=96
+# Werkzeug-Nachschub | Pause nach einer Suche ohne Erfolg | – | 5 min | Restock#REST=6000/1200
+@ Neue Standardwerte gelten nur, wenn du die Mod neu installierst. Deine gespeicherten Einstellungen bleiben, wie sie sind, auch der Schildwert.
+
+= 0.2.0-vorab3 | 30.12.2026 | 1.21.1
+> AFK-Mining trennt nicht mehr, wenn es nicht weiterkommt. Es mauert sich ein und wartet in der Welt auf dich.
++ AFK-Mining: Wartet im Notbunker, wenn kein Weg mehr da ist, das Inventar voll, das Werkzeug fast kaputt oder das Essen aus ist.
++ AFK-Mining: Das Verlassen der Welt bei Gefahr lässt sich ausschalten. Dann kann die Figur sterben.
+~ AutoFight: Schaut den Gegner wieder sofort an statt gleitend.
+* AFK-Mining: Hin- und Herlaufen ohne Weg zählte als Fortschritt.
+# AFK-Mining | Welt bei Gefahr verlassen | immer | an, ausschaltbar | AfkMining.verlassen=true
+# AFK-Mining | Neustarts vergessen nach Abstand von | – | 24 Blöcken | AfkMining#AWAY=24
+# AFK-Mining | Neustarts vergessen nach guter Arbeit von | – | 2 min | AfkMining#WELL=2400/1200
+
+= 0.2.0-vorab2 | 30.12.2026 | 1.21.1
+> AutoFight zittert nicht mehr zwischen Gegnern und Blöcken hin und her.
+~ AutoFight: Bleibt bei einem Gegner und bei einer Entscheidung, statt ständig zu wechseln.
+~ AutoFight: Hebt den Schild kürzer, die Figur bewegt sich mehr.
+~ Killaura: Hält sich zurück, solange AutoFight verteidigt.
+~ Baritone: Gräbt in flachem Wasser, ohne auf und ab zu schwimmen.
+* AutoFight: Rannte vor Gegnern weg, die gar nicht herankamen.
+* Werkzeug-Nachschub: Neben der Mod FastWorkbench blieb das Ergebnis im eigenen Inventar unsichtbar, das Craften kam nicht voran.
+# AutoFight | Schild vor einem Treffer heben | 0,5 s | 0,3 s | AutoFight.schildvorlauf=0.3
+# AutoFight | Eine Entscheidung gilt mindestens | – | 0,5 s | Steady#HOLD=10/20
+# Werkzeug-Nachschub | Neuer Versuch, wenn nur der Platz fehlt | – | 3 s | Restock#SOON=60/20
+@ Der neue Schildwert gilt nur bei einer Neuinstallation. Hast du schon eine ältere Version benutzt, steht bei dir noch 0,5 s.
+
+= 0.2.0-vorab1 | 30.12.2026 | 1.21.1
+> Erste Version für ATM10 (Minecraft 1.21.1).
+> Neu sind Werkzeug-Nachschub, AntiFall und eigene Werkzeuge je Blockart. AFK-Mining füllt jetzt auch Rucksäcke.
++ Werkzeug-Nachschub: Craftet gewählte Werkzeuge neu, bevor sie kaputtgehen, mit Material aus Inventar, Rucksack, Refined Storage und AE2.
++ AntiFall: Bremst vor tiefen Kanten, Lava und Leere und setzt im Fall einen Block unter dich.
++ AutoTool: Werkzeug je Blockart wählen (Stein, Erze, Holz, Erde), auch für Baritone.
++ AFK-Mining: Füllt getragene Rucksäcke von Sophisticated Backpacks, bevor es Kisten setzt.
+~ AntiHunger: Verheimlicht dem Server das Sprinten. Vorher sparte es kaum Hunger.
+~ AFK-Mining: Zeigt seine Kisten als Liste statt als Textfeld.
+* Baritone: Der erste Abbau-Auftrag konnte das Spiel einfrieren.
+# AntiFall | Bremsen ab mehr als | – | 4 Blöcken | AntiFall.tiefe=4
+# Werkzeug-Nachschub | Neu craften ab übrigen Nutzungen | – | 30 | Restock.schwelle=30
+# Werkzeug-Nachschub | Zwischenschritte zurück | – | 2 | Restock.stufen=2
+# Werkzeug-Nachschub | Material übrig lassen | – | 0 | Restock.reserve=0
+# Werkzeug-Nachschub | Rohmaterial schmelzen | – | an | Restock.schmelzen=true
+# Werkzeug-Nachschub | Fehlenden Ofen craften | – | an | Restock.ofen=true
+
+= 0.1.3 | 30.12.2026 | 26.1.2, 1.20.1, 1.12.2
+> AutoFight blockt gezielter, und Baritone wartet, bis der Kampf vorbei ist.
+~ AutoFight: Hebt den Schild nur noch vor einem erwarteten Treffer.
+~ AutoFight: Springt nicht mehr für kritische Treffer, wenn Criticals eingeschaltet ist.
+~ Baritone: Wartet während eines Kampfes und macht danach von selbst weiter.
+* AutoFight: Schaute beim Blocken vom Creeper weg und nahm so den vollen Schaden.
+# AutoFight | Schild vor einem Treffer heben | – | 0,5 s |
+# AutoFight | Baritone wartet nach dem Kampf | – | 3 s | AutoFight.pause=3
+
+= 0.1.2 | 30.12.2026 | 26.1.2, 1.20.1, 1.12.2
+> Killaura bleibt bei der geladenen Waffe.
+* Killaura: Wechselte nach dem ersten Schlag von der Axt zur Spitzhacke und schlug nicht mehr zu.
+* Kampf: Graben während eines Kampfes nahm dem Schlag die Ladung weg.
+# Killaura, AutoFight | Waffe wechseln erst, wenn die andere besser ist um | – | 25 % | Fight#CLEARLY_BETTER=1.25*100-100
+
+= 0.1.1 | 30.12.2026 | 26.1.2, 1.20.1, 1.12.2
+> Die Figur bleibt nicht mehr wehrlos stecken.
++ AutoFight: Kommt sie beim Wegrennen nicht vom Fleck, schlägt sie zurück oder baut sich ein.
+~ AFK-Mining: Verlässt die Welt früher, wenn sie festsitzt und schnell Leben verliert.
+* AFK-Mining: Vergass Baritone den Auftrag, stand die Figur still. Jetzt bekommt es ihn neu.
+# AFK-Mining | Lebensverlust zählt über | – | 3 s | Held#LATELY=60/20
+
+= 0.1.0 | 29.12.2026 | 26.1.2, 1.20.1, 1.12.2
+> Erste Version von Kyrox Client.
++ Kampf: AutoFight, Notbunker, Killaura, Multiaura, TP-Aura, Criticals, Perfektes Timing, AutoTotem.
++ Sehen: Xray, ESP, Fullbright.
++ Schutz: AntiAFK, AntiBlind, AntiCactus, AntiEntityPush, AntiHunger, AntiKnockback, AntiSpam, AntiWaterPush, AntiWobble, NoFall.
++ Bewegen: Jesus, Flight, Speed, Step.
++ Items: AutoEat, AutoTool, AutoSteal, AutoFarm, Sortieren, Müll wegwerfen, Hotbar nachfüllen, schneller abbauen und setzen.
++ Baritone: AFK-Mining mit eigenen Kisten, Abbauen, Ziel, Folgen, Stopp.
