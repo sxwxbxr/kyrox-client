@@ -1,15 +1,15 @@
 """Writes the java argument file that starts the instance copy like the launcher does, offline and with copied libraries.
 
-usage: python tools/atm.py <launcher folder> <copied game folder> <self test parts> [NeoForge version]
+usage: python tools/atm.py <launcher folder> <copied game folder> <self test parts> [NeoForge version] [Minecraft version] [LWJGL version]
 """
 import json, shutil, sys
 from pathlib import Path
 
 launcher, game, parts = Path(sys.argv[1]), Path(sys.argv[2]).resolve(), sys.argv[3]
-neoforge = sys.argv[4] if len(sys.argv) > 4 else '26.1.2.109'
+neoforge, mc, lwjgl = sys.argv[4:] + ['26.1.2.109', '26.1.2', '3.4.1'][len(sys.argv) - 4:]
 libs = game.parent / 'run' / 'libraries'
 metas = [json.loads((launcher / 'meta' / u / f'{v}.json').read_text('utf8'))
-         for u, v in (('net.minecraft', '26.1.2'), ('org.lwjgl3', '3.4.1'), ('net.neoforged', neoforge))]
+         for u, v in (('net.minecraft', mc), ('org.lwjgl3', lwjgl), ('net.neoforged', neoforge))]
 
 
 def path(name):
@@ -44,13 +44,14 @@ client = copied(metas[0]['mainJar']['name'])
 files = [copied(l['name']) for l in metas[2]['mavenFiles']]
 installer = next(f for f in files if f.name.endswith('installer.jar'))
 # Patched client the launcher has made already.
-for made in (launcher / 'libraries/net/neoforged').glob('**/*26.1.2*'):
+for made in [*(launcher / 'libraries/net/neoforged').glob(f'**/*{mc}*'), *(launcher / 'libraries/net/minecraft/client').glob(f'{mc}-*/*'),
+             *(launcher / 'libraries/net/neoforged/neoforge' / neoforge).glob('*')]:
     if made.is_file():
         to = libs / made.relative_to(launcher / 'libraries')
         if not to.exists():
             to.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(made, to)
-values = {'auth_player_name': 'Testspieler', 'version_name': '26.1.2', 'game_directory': game, 'assets_root': launcher / 'assets',
+values = {'auth_player_name': 'Testspieler', 'version_name': mc, 'game_directory': game, 'assets_root': launcher / 'assets',
           'assets_index_name': metas[0]['assetIndex']['id'], 'auth_uuid': '0' * 32, 'auth_access_token': '0', 'user_type': 'legacy', 'version_type': 'release'}
 program = metas[2]['minecraftArguments']
 args = ['-Xmx6G', '-XX:ActiveProcessorCount=8', *metas[0]['+jvmArgs'], f'-Dforgewrapper.librariesDir={libs}', f'-Dforgewrapper.installer={installer}',

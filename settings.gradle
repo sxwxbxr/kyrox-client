@@ -9,4 +9,5 @@ rootProject.name = 'kyrox'
 // core: plain Java without Minecraft classes. Each game version compiles it into its own jar.
 include 'core'
 include 'neoforge-26.1.2'
+include 'neoforge-1.21.1'
 include 'forge-1.20.1'

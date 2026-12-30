@@ -1,0 +1,2434 @@
+package com.sxwxbxr.kyrox;
+
+import com.mojang.logging.LogUtils;
+import com.sxwxbxr.kyrox.core.Setting;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.Screenshot;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.LevelSettings;
+import net.minecraft.world.level.WorldDataConfiguration;
+import net.minecraft.world.level.levelgen.WorldOptions;
+import net.minecraft.world.level.levelgen.presets.WorldPresets;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.api.distmarker.Dist;
+import net.neoforged.fml.common.Mod;
+import org.slf4j.Logger;
+
+/** Drives a real single player game with -Dkyrox.selftest=menu,basic,... and logs SELFTEST lines. Not part of the released jar. */
+@Mod(value = "kyrox", dist = Dist.CLIENT)
+public final class SelfTest {
+    private static final Logger LOG = LogUtils.getLogger();
+    private static final Minecraft MC() { return Minecraft.getInstance(); }
+    /** Address of the own local test server, null for a single player world. */
+    private static final String SERVER = System.getProperty("kyrox.selftest.server");
+    private int failed;
+    /** Counted at the respawn, because an immediate one hides the death from every later look at the player. */
+    private static volatile int deaths;
+
+    public SelfTest() {
+        String parts = System.getProperty("kyrox.selftest");
+        if (parts == null) return;
+        count();
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.Clone.class, e -> deaths++);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Post.class, e -> watchHealth());
+        Thread t = new Thread(() -> play(Arrays.asList(parts.split(","))), "kyrox-selftest");
+        t.setDaemon(true);
+        t.start();
+        Thread stop = new Thread(SelfTest::watch, "kyrox-selftest-stop");
+        stop.setDaemon(true);
+        stop.start();
+    }
+
+    /** Closes the game properly once the file selftest.stop appears, and logs which screen is open while starting. */
+    private static void watch() {
+        try {
+            String last = "";
+            while (!java.nio.file.Files.exists(java.nio.file.Path.of("selftest.stop"))) {
+                Thread.sleep(500);
+                Minecraft mc = MC();
+                String now = mc == null ? "none" : mc.screen + " / " + mc.getOverlay();
+                now = now.replaceAll("@[0-9a-f]+", "");
+                if (!now.equals(last) && (mc == null || mc.level == null)) LOG.info("SELFTEST screen {}", last = now);
+            }
+            LOG.info("SELFTEST asked to stop");
+            MC().execute(MC()::stop);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private interface Step { void run() throws Exception; }
+
+    private void play(List<String> parts) {
+        try {
+            until(() -> MC() != null && MC().screen instanceof TitleScreen && MC().getOverlay() == null, 480);
+            on(() -> {
+                MC().options.pauseOnLostFocus = false;
+                MC().options.hideGui = false;
+                size(1600, 900);
+                if (SERVER == null) MC().createWorldOpenFlows().createFreshLevel("kyrox-test-" + System.currentTimeMillis(),
+                        new LevelSettings("Kyrox Client-Test", GameType.SURVIVAL, false, Difficulty.NORMAL, true, new net.minecraft.world.level.GameRules(), WorldDataConfiguration.DEFAULT),
+                        new WorldOptions(1, false, false), r -> r.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), MC().screen);
+            });
+            LOG.info("SELFTEST window visible: {}, focused: {}, master volume: {}", get(() -> org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(MC().getWindow().getWindow(), org.lwjgl.glfw.GLFW.GLFW_VISIBLE)),
+                    get(() -> MC().isWindowActive()), get(() -> MC().options.getSoundSourceVolume(net.minecraft.sounds.SoundSource.MASTER)));
+            if (SERVER != null) rejoin();
+            until(() -> MC().player != null && MC().level != null && MC().screen == null, 600);
+            sleep(60);
+            for (String c : List.of("gamerule doMobSpawning false", "gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
+                    "gamerule keepInventory true", "gamerule doImmediateRespawn true", "time set noon", "weather clear")) cmd(c);
+            check("every function is available", Modules.ALL.stream().allMatch(m -> m.broken == null), Modules.ALL.stream().filter(m -> m.broken != null).map(m -> m.id).toList() + " " + System.getProperty("kyrox.mixins"));
+            part(parts, "replay", () -> replay(5, "creeper", "witch"));
+            part(parts, "replaywitch", () -> replay(20, "witch"));
+            part(parts, "witchdeath", this::witchdeath);
+            part(parts, "menu", this::menu);
+            part(parts, "basic", this::basic);
+            part(parts, "items", this::items);
+            part(parts, "farm", this::farm);
+            part(parts, "curios", this::curios);
+            part(parts, "losing", this::losing);
+            part(parts, "auras", this::auras);
+            part(parts, "axe", this::axe);
+            part(parts, "tools", this::tools);
+            part(parts, "shield", this::shield);
+            part(parts, "creepers", this::creepers);
+            part(parts, "leaps", this::leaps);
+            part(parts, "jobpause", this::jobpause);
+            part(parts, "criticals", this::criticals);
+            part(parts, "hunger", this::hunger);
+            part(parts, "backpack", this::backpack);
+            part(parts, "restock", this::restock);
+            part(parts, "timing", this::timing);
+            part(parts, "bunker", this::bunker);
+            part(parts, "fight", this::fight);
+            part(parts, "baritone", this::baritone);
+            part(parts, "rest", this::rest);
+            part(parts, "again", this::again);
+            part(parts, "sight", this::sight);
+            part(parts, "input", this::input);
+            part(parts, "tactics", this::tactics);
+            part(parts, "group", this::group);
+            part(parts, "flight", this::flight);
+            part(parts, "walls", this::walls);
+            part(parts, "through", this::through);
+            part(parts, "bridge", this::bridge);
+            part(parts, "antifall", this::antifall);
+            part(parts, "chests", this::chests);
+            part(parts, "siege", this::siege);
+            part(parts, "afkshort", () -> afk(1, 2, 0));
+            part(parts, "afkchests", () -> { crowded = true; afk(2, 12, 0); });
+            part(parts, "afkcheck", () -> afk(4, 3, 0));
+            part(parts, "afkone", () -> afk(1, 4, 8));
+            part(parts, "afkstress", () -> afk(4, 3, 20));
+            part(parts, "afk", () -> afk(4, 30, 0));
+            if (SERVER != null && parts.contains("stopserver")) cmd("stop");
+        } catch (Throwable e) {
+            LOG.error("SELFTEST aborted", e);
+            failed++;
+        }
+        LOG.info("SELFTEST done, {} failed", failed);
+        if (Boolean.getBoolean("kyrox.selftest.stay")) return;
+        MC().execute(MC()::stop);
+    }
+
+    private void part(List<String> parts, String name, Step s) {
+        if (!parts.contains(name)) return;
+        LOG.info("SELFTEST part {}", name);
+        try {
+            int before = deaths;
+            if (!name.startsWith("afk")) reset();
+            s.run();
+            LOG.info("SELFTEST deaths in {}: {}", name, deaths - before);
+        } catch (Throwable e) {
+            LOG.error("SELFTEST FAIL part {}", name, e);
+            failed++;
+        }
+        back(name);
+    }
+
+    // ---- Tools ----
+
+    /** Leaving a world drops every waiting task, so a lost one is asked again. */
+    private static <T> T get(Supplier<T> s) {
+        while (true) {
+            var begun = new java.util.concurrent.atomic.AtomicBoolean();
+            var f = MC().submit(() -> { begun.set(true); return s.get(); });
+            try {
+                // A disconnect drops waiting tasks, so one that never began is sent again.
+                while (true) try {
+                    return f.get(5, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.TimeoutException e) {
+                    if (!begun.get() && f.cancel(false)) break;
+                }
+            } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
+                throw new IllegalStateException(e);
+            }
+        }
+    }
+
+    private static void on(Runnable r) { get(() -> { r.run(); return true; }); }
+
+    private static float seen = 20;
+    private static final Map<String, Integer> TIME = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.ArrayDeque<String> SLOTS = new java.util.ArrayDeque<>();
+
+    /** Every loss of health with its cause while mining unattended. */
+    private static void watchHealth() {
+        LocalPlayer p = p();
+        if (p == null || !m("afkmining").active() && !m("autofight").active()) return;
+        TIME.merge(Modules.SHELTER.running() ? "bunker" : Modules.AUTO_FIGHT.defending() ? Modules.AUTO_FIGHT.status().replaceAll("  S .*", "")
+                : Hands.using() ? "eating" : baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getPathingBehavior().isPathing() ? "mining" : "thinking", 1, Integer::sum);
+        float now = p.getHealth();
+        if (now < seen) {
+            var by = p.getLastDamageSource();
+            LOG.info("SELFTEST hurt {} -> {} by {}{}, bunker {} closed {}, fight: {}, near {}, at {}, charge {}, hand {}, ground {}, baritone pathing {} breaking {}, slots last second {}", seen, now, by == null ? "?" : by.getMsgId(), by == null || by.getEntity() == null ? "" : " of " + by.getEntity().getType().toShortString(),
+                    Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status(),
+                    Targets.near(p, 10, false, false, false).stream().map(e -> e.getType().toShortString() + String.format(" %.1f", Targets.distance(p, e))).toList(), p.blockPosition().toShortString(),
+                    p.getAttackStrengthScale(0), p.getMainHandItem().getItem(), p.onGround(), baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getPathingBehavior().isPathing(),
+                    baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getInputOverrideHandler().isInputForcedDown(baritone.api.utils.input.Input.CLICK_LEFT), SLOTS);
+        }
+        SLOTS.add(p.getInventory().selected + "/" + p.getAttackStrengthScale(0));
+        if (SLOTS.size() > 20) SLOTS.removeFirst();
+        seen = now;
+    }
+    private static void sleep(int ticks) throws InterruptedException { Thread.sleep(ticks * 50L); }
+    private static void size(int w, int h) { org.lwjgl.glfw.GLFW.glfwSetWindowSize(MC().getWindow().getWindow(), w, h); }
+    private static LocalPlayer p() { return MC().player; }
+
+    private static boolean until(BooleanSupplier done, int seconds) throws InterruptedException {
+        long end = System.currentTimeMillis() + seconds * 1000L;
+        while (System.currentTimeMillis() < end) {
+            if (MC() != null && get(done::getAsBoolean)) return true;
+            Thread.sleep(50);
+        }
+        return false;
+    }
+
+    private void check(String name, boolean ok, Object detail) {
+        if (!ok) failed++;
+        LOG.info("SELFTEST {} {}: {}", ok ? "ok  " : "FAIL", name, detail);
+    }
+
+    private static void join() {
+        on(() -> net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new TitleScreen(), MC(), net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(SERVER),
+                new net.minecraft.client.multiplayer.ServerData("Testserver", SERVER, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null));
+    }
+
+    /** After a kick the next part starts with a new connection. */
+    private void back(String after) {
+        try {
+            if (get(() -> MC().player != null)) return;
+            check("still connected after " + after, false, get(() -> String.valueOf(MC().screen)));
+            on(() -> Modules.ALL.forEach(m -> { if (!m.action) m.enabled.value = false; }));
+            if (SERVER == null) return;
+            sleep(40);
+            join();
+            until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
+            sleep(40);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void cmd(String c) {
+        if (SERVER != null) {
+            on(() -> p().connection.sendCommand(c));
+            try { sleep(2); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            return;
+        }
+        var server = MC().getSingleplayerServer();
+        server.submit(() -> server.getCommands().performPrefixedCommand(server.getPlayerList().getPlayers().get(0).createCommandSourceStack()
+                .withPermission(4).withSuppressedOutput(), c)).join();
+    }
+
+    private static Module m(String id) { return Modules.ALL.stream().filter(m -> m.id.equals(id)).findFirst().orElseThrow(); }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static void set(String id, String key, Object v) {
+        on(() -> ((Setting) m(id).settings.stream().filter(s -> s.key.equals(key)).findFirst().orElseThrow()).value = v);
+    }
+
+    private static void turn(String id, boolean on) throws InterruptedException {
+        on(() -> m(id).enabled.value = on);
+        sleep(4);
+    }
+
+    /** Empty flat place, healthy player with nothing on, everything off. */
+    private void reset() throws InterruptedException {
+        on(() -> {
+            Modules.ALL.forEach(m -> { if (!m.action) m.enabled.value = false; });
+            MC().setScreen(null);
+        });
+        sleep(4);
+        cmd("kill @e[type=!player]");
+        cmd("gamemode survival @p");
+        // Some packs put the first spawn high in the air.
+        cmd("spawnpoint @p 0 -60 0");
+        cmd("clear @p");
+        cmd("effect clear @p");
+        cmd("fill -24 -61 -24 24 -61 24 grass_block");
+        cmd("fill -24 -60 -24 24 -52 24 air");
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        cmd("effect give @p instant_health 1 10 true");
+        cmd("effect give @p saturation 1 10 true");
+        sleep(20);
+        cmd("kill @e[type=item]");
+        cmd("effect clear @p");
+        sleep(5);
+    }
+
+    private static void equip(boolean shield) throws InterruptedException {
+        cmd("item replace entity @p armor.head with iron_helmet");
+        cmd("item replace entity @p armor.chest with iron_chestplate");
+        cmd("item replace entity @p armor.legs with iron_leggings");
+        cmd("item replace entity @p armor.feet with iron_boots");
+        cmd("item replace entity @p hotbar.0 with diamond_sword");
+        cmd("item replace entity @p hotbar.1 with diamond_pickaxe");
+        cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+        cmd("item replace entity @p hotbar.3 with cobblestone 64");
+        cmd("item replace entity @p hotbar.4 with golden_apple 4");
+        if (shield) cmd("item replace entity @p weapon.offhand with shield");
+        sleep(10);
+    }
+
+    private static int count(String item) {
+        Item i = BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(item));
+        return get(() -> p().getInventory().countItem(i));
+    }
+
+    private static long alive(String type) {
+        return get(() -> {
+            long n = 0;
+            for (Entity e : MC().level.entitiesForRendering())
+                if (e instanceof LivingEntity l && l.isAlive() && BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals(type)) n++;
+            return n;
+        });
+    }
+
+    private static void shot(String name) throws InterruptedException {
+        sleep(12);
+        on(() -> Screenshot.grab(MC().gameDirectory, "hc-" + name + ".png", MC().getMainRenderTarget(), c -> {}));
+        sleep(4);
+    }
+
+    // ---- Parts ----
+
+    private void menu() throws Exception {
+        MenuScreen[] screen = new MenuScreen[1];
+        on(() -> {
+            m("fullbright").enabled.value = true;
+            m("autofight").enabled.value = true;
+            m("autototem").enabled.value = true;
+            MC().setScreen(screen[0] = new MenuScreen());
+        });
+        for (var c : Module.Category.values()) {
+            on(() -> screen[0].show(c, null));
+            shot("menu-" + c.name().toLowerCase());
+        }
+        on(() -> screen[0].show(Module.Category.KAMPF, m("autofight")));
+        shot("panel-autofight");
+        on(() -> screen[0].show(Module.Category.SEHEN, m("xray")));
+        shot("panel-xray");
+        on(() -> screen[0].show(Module.Category.BARITONE, m("abbauen")));
+        shot("panel-abbauen");
+        set("afkmining", "kistenorte", new java.util.ArrayList<>(List.of("-1 -60 4 overworld", "-2 -60 7 overworld")));
+        on(() -> screen[0].show(Module.Category.BARITONE, m("afkmining")));
+        shot("panel-afkmining");
+        int before = get(() -> MC().options.guiScale().get());
+        int[][] windows = {{854, 480}, {1280, 720}, {1920, 1080}};
+        for (int scale = 1; scale <= 4; scale++) for (int[] w : windows) {
+            int s = scale;
+            on(() -> {
+                MC().options.guiScale().set(s);
+                size(w[0], w[1]);
+                screen[0].show(Module.Category.ALLTAG, null);
+            });
+            sleep(6);
+            shot("scale" + s + "-" + w[0]);
+        }
+        on(() -> {
+            size(854, 480);
+            screen[0].show(Module.Category.KAMPF, m("autofight"));
+        });
+        shot("small-panel");
+        on(() -> {
+            MC().options.guiScale().set(before);
+            size(1600, 900);
+        });
+    }
+
+    private void basic() throws Exception {
+        turn("fullbright", true);
+        cmd("setblock 3 -63 5 diamond_ore");
+        cmd("setblock 2 -63 6 iron_ore");
+        cmd("setblock -3 -60 5 chest");
+        cmd("summon zombie -1 -60 8 {NoAI:1b,Silent:1b,ArmorItems:[{},{},{},{id:\"minecraft:stone_button\"}]}");
+        cmd("tp @p 0.5 -60 0.5 0 25");
+        turn("xray", true);
+        turn("esp", true);
+        sleep(60);
+        shot("xray-esp");
+        turn("xray", false);
+        turn("esp", false);
+        cmd("kill @e[type=zombie]");
+
+        turn("nofall", true);
+        cmd("tp @p 0.5 -40 0.5");
+        sleep(60);
+        check("nofall 20 blocks", get(() -> p().getHealth()) >= 20, get(() -> p().getHealth()));
+        turn("nofall", false);
+
+        turn("antiknockback", true);
+        cmd("summon zombie 2 -60 0.5 {NoAI:1b,Tags:[\"k\"],ArmorItems:[{},{},{},{id:\"minecraft:stone_button\"}]}");
+        sleep(5);
+        double x = get(() -> p().getX());
+        cmd("damage @p 1 minecraft:mob_attack by @e[tag=k,limit=1]");
+        sleep(15);
+        check("antiknockback", Math.abs(get(() -> p().getX()) - x) < 0.05, get(() -> p().getX()) - x);
+        turn("antiknockback", false);
+        cmd("kill @e[type=zombie]");
+
+        turn("antiblind", true);
+        turn("antiwobble", true);
+        cmd("effect give @p blindness 20");
+        cmd("effect give @p nausea 20");
+        sleep(20);
+        shot("antiblind");
+        cmd("effect clear @p");
+
+        turn("anticactus", true);
+        cmd("setblock 1 -61 0 sand");
+        for (int h = -60; h < -57; h++) cmd("setblock 1 " + h + " 0 cactus");
+        cmd("effect give @p instant_health 1 5 true");
+        sleep(10);
+        // Walked into, because the game itself pushes out whoever is set down inside.
+        cmd("tp @p 0.5 -60 0.5 -90 0");
+        on(() -> MC().options.keyUp.setDown(true));
+        sleep(40);
+        on(() -> MC().options.keyUp.setDown(false));
+        check("anticactus", get(() -> p().getHealth() >= 20 && p().getX() > 0.6 && p().getX() < 1), get(() -> p().getHealth() + " at " + p().position()));
+        turn("anticactus", false);
+        cmd("fill 1 -60 0 1 -58 0 air");
+
+        cmd("fill -4 -61 3 4 -61 12 water");
+        cmd("tp @p 0.5 -60 1.5 0 0");
+        turn("jesus", true);
+        on(() -> MC().options.keyUp.setDown(true));
+        sleep(30);
+        double y = get(() -> p().getY());
+        check("jesus walks on water", y > -60.3 && get(() -> p().getZ()) > 4, get(() -> p().position().toString()));
+        on(() -> MC().options.keyUp.setDown(false));
+        turn("jesus", false);
+
+        reset();
+        cmd("fill -4 -60 6 4 -60 9 stone");
+        turn("step", true);
+        turn("speed", true);
+        on(() -> MC().options.keyUp.setDown(true));
+        double z = get(() -> p().getZ());
+        sleep(20);
+        double way = get(() -> p().getZ()) - z;
+        check("step climbs a block", until(() -> p().getY() > -59.1, 3), get(() -> p().position().toString()));
+        check("speed is faster than walking (4.3 blocks/s)", way > 5, way);
+        on(() -> MC().options.keyUp.setDown(false));
+        turn("step", false);
+        turn("speed", false);
+
+        cmd("tp @p 0.5 -50 0.5");
+        turn("flight", true);
+        sleep(60);
+        check("flight stays up", get(() -> p().getY()) > -52, get(() -> p().getY()));
+        turn("flight", false);
+        sleep(60);
+    }
+
+    private void items() throws Exception {
+        cmd("give @p totem_of_undying");
+        turn("autototem", true);
+        check("autototem fills the offhand", until(() -> p().getOffhandItem().is(net.minecraft.world.item.Items.TOTEM_OF_UNDYING), 5), "");
+        turn("autototem", false);
+        cmd("clear @p");
+
+        cmd("give @p cooked_beef 5");
+        cmd("effect give @p hunger 6 200 true");
+        sleep(130);
+        int food = get(() -> p().getFoodData().getFoodLevel());
+        turn("autoeat", true);
+        check("autoeat", until(() -> p().getFoodData().getFoodLevel() > food, 10), "from " + food + " to " + get(() -> p().getFoodData().getFoodLevel()));
+        turn("autoeat", false);
+
+        reset();
+        cmd("setblock 0 -60 2 chest{Items:[{Slot:0b,id:\"minecraft:diamond\",count:5},{Slot:13b,id:\"minecraft:gold_ingot\",count:7}]}");
+        turn("autosteal", true);
+        sleep(5);
+        on(() -> MC().gameMode.useItemOn(p(), InteractionHand.MAIN_HAND, new BlockHitResult(new Vec3(0.5, -59.5, 2), Direction.NORTH, new BlockPos(0, -60, 2), false)));
+        sleep(40);
+        check("autosteal", count("diamond") == 5 && count("gold_ingot") == 7, count("diamond") + " diamonds, " + count("gold_ingot") + " gold");
+        turn("autosteal", false);
+        on(() -> p().closeContainer());
+
+        reset();
+        cmd("item replace entity @p inventory.3 with dirt 10");
+        cmd("item replace entity @p inventory.20 with dirt 10");
+        cmd("item replace entity @p inventory.9 with stone 5");
+        sleep(10);
+        on(() -> m("sortieren").run(p()));
+        sleep(60);
+        check("sort merges stacks", get(() -> p().getInventory().items.stream().filter(s -> !s.isEmpty()).count()) == 2, "");
+
+        farm();
+    }
+
+    private void farm() throws Exception {
+        reset();
+        cmd("fill -2 -61 -2 2 -61 2 farmland[moisture=7]");
+        cmd("fill -2 -60 -2 2 -60 2 wheat[age=7]");
+        cmd("setblock 0 -60 0 air");
+        cmd("give @p wheat_seeds 4");
+        turn("autofarm", true);
+        sleep(120);
+        boolean planted = until(() -> crops0(false) >= 20, 15);
+        check("autofarm harvests and plants", crops(true) == 0 && (planted || count("wheat_seeds") == 0), count("wheat_seeds") + " seeds left, " + crops(true) + " ripe left, " + crops(false) + " planted, " + count("wheat") + " wheat collected, on the ground " + get(() -> MC().level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(12)).stream().map(e -> e.getItem().getCount() + " " + e.getItem().getItem()).sorted().toList()));
+        turn("autofarm", false);
+    }
+
+    private static long crops(boolean ripe) { return get(() -> crops0(ripe)); }
+
+    private static long crops0(boolean ripe) {
+        long n = 0;
+        for (BlockPos b : BlockPos.betweenClosed(-2, -60, -2, 2, -60, 2)) {
+            var s = MC().level.getBlockState(b);
+            if (s.getBlock() instanceof net.minecraft.world.level.block.CropBlock c && c.isMaxAge(s) == ripe) n++;
+        }
+        return n;
+    }
+
+    private void curios() throws Exception {
+        for (String totem : List.of("avaritia:infinity_totem", "artifacts:chorus_totem")) {
+            reset();
+            cmd("curios clear @p");
+            cmd("give @p " + totem);
+            cmd("give @p totem_of_undying");
+            sleep(20);
+            Item item = BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(totem));
+            check("got " + totem, count(totem) == 1, "");
+            turn("autototem", true);
+            sleep(60);
+            boolean worn = get(() -> CuriosLink.wears(p(), i -> i.is(item)));
+            check("autototem wears or holds " + totem, worn || get(() -> !p().getOffhandItem().isEmpty()), "worn " + worn + ", offhand " + get(() -> p().getOffhandItem().toString()));
+            cmd("item replace entity @p inventory.3 with dirt 10");
+            sleep(10);
+            on(() -> m("sortieren").run(p()));
+            sleep(40);
+            check("sorting leaves Curios alone", get(() -> CuriosLink.wears(p(), i -> i.is(item))) == worn, "");
+            cmd("curios clear @p");
+            check("offhand is filled once nothing is worn", until(() -> !p().getOffhandItem().isEmpty(), 5), get(() -> p().getOffhandItem().toString()));
+        }
+    }
+
+    /** Three zombies against somebody almost dead without armour. */
+    private void losing() throws Exception {
+        for (boolean blocks : new boolean[] {true, false}) {
+            reset();
+            cmd("item replace entity @p hotbar.0 with wooden_sword");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+            if (blocks) cmd("item replace entity @p hotbar.3 with cobblestone 64");
+            cmd("time set midnight");
+            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 " + (blocks ? 3 : 7) + " {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+            cmd("damage @p " + (blocks ? 17 : 14) + " minecraft:magic");
+            sleep(5);
+            turn("autofight", true);
+            boolean[] built = new boolean[1];
+            int before = deaths;
+            java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+            until(() -> {
+                built[0] |= Modules.SHELTER.running();
+                seen.add(Modules.AUTO_FIGHT.status().replaceAll("  .*", ""));
+                return deaths > before;
+            }, 25);
+            check(blocks ? "losing with blocks builds a shelter" : "losing without blocks survives 25 s", deaths == before && (built[0] || !blocks),
+                    "health " + get(() -> p().getHealth()) + ", zombies left " + alive("zombie") + ", reasons " + seen);
+            if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+            cmd("time set noon");
+        }
+    }
+
+    private void auras() throws Exception {
+        for (String aura : List.of("killaura", "multiaura", "tpaura")) {
+            reset();
+            equip(false);
+            boolean far = aura.equals("tpaura");
+            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i - 1) * 1.5 + " -60 " + (far ? 7 : 2.5) + " {NoAI:1b,ArmorItems:[{},{},{},{id:\"minecraft:stone_button\"}]}");
+            cmd("summon villager -1.5 -60 -1.5 {NoAI:1b}");
+            cmd("summon cow 1.5 -60 -1.5 {NoAI:1b}");
+            cmd("summon wolf 0 -60 -2 {NoAI:1b,Owner:[I;0,0,0,1]}");
+            sleep(10);
+            long start = System.currentTimeMillis();
+            turn(aura, true);
+            boolean dead = until(() -> alive0("zombie") == 0, 25);
+            check(aura, dead && alive("villager") == 1 && alive("cow") == 1 && alive("wolf") == 1,
+                    String.format("%.1f s, zombies %d, villager %d, cow %d, wolf %d", (System.currentTimeMillis() - start) / 1000.0, alive("zombie"), alive("villager"), alive("cow"), alive("wolf")));
+            turn(aura, false);
+        }
+    }
+
+    /** Which hotbar item lands the hits, with a tool beside the weapon that is quicker but weaker. */
+    /** Blows of mobs at the player as the server counts them: kept off by the shield, landed, and the health they took. */
+    private static final java.util.concurrent.atomic.AtomicInteger BLOCKED = new java.util.concurrent.atomic.AtomicInteger(), LANDED = new java.util.concurrent.atomic.AtomicInteger();
+    private static volatile double damage;
+
+    /** Blocks the server saw broken, as "block tool". */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> BROKEN = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private static void count() {
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent.class, e -> {
+            if (e.getPlayer() instanceof net.minecraft.server.level.ServerPlayer p) BROKEN.merge(BuiltInRegistries.BLOCK.getKey(e.getState().getBlock()).getPath() + " " + BuiltInRegistries.ITEM.getKey(p.getMainHandItem().getItem()).getPath(), 1, Integer::sum);
+        });
+        var bus = net.neoforged.neoforge.common.NeoForge.EVENT_BUS;
+        bus.addListener(net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent.class, e -> {
+            if (e.getEntity() instanceof net.minecraft.server.level.ServerPlayer && e.getDamageSource().getDirectEntity() instanceof LivingEntity && e.getBlocked() && e.getBlockedDamage() > 0) BLOCKED.incrementAndGet();
+        });
+        bus.addListener(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post.class, e -> {
+            if (!(e.getEntity() instanceof net.minecraft.server.level.ServerPlayer) || e.getNewDamage() <= 0) return;
+            damage += e.getNewDamage();
+            if (!(e.getSource().getDirectEntity() instanceof LivingEntity by)) return;
+            LANDED.incrementAndGet();
+            var to = by.position().subtract(e.getEntity().position());
+            double angle = Math.abs(net.minecraft.util.Mth.wrapDegrees(Math.toDegrees(Math.atan2(-to.x, to.z)) - e.getEntity().getYHeadRot()));
+            LOG.info("SELFTEST blow landed: {} ticks of blocking, {} degrees off, {} blocks away", e.getEntity().getTicksUsingItem(), Math.round(angle), String.format("%.2f", to.horizontalDistance()));
+        });
+    }
+
+    /** Two walkers at a time until fifty blows were struck. */
+    private void shield() throws Exception {
+        equip(true);
+        cmd("item replace entity @p hotbar.0 with wooden_sword");
+        set("autofight", "mutauto", false);
+        set("autofight", "mut", 1.0);
+        cmd("time set midnight");
+        BLOCKED.set(0);
+        LANDED.set(0);
+        turn("autofight", true);
+        long start = System.currentTimeMillis();
+        int before = deaths, ticks = 0, up = 0, killed = -2;
+        while (BLOCKED.get() + LANDED.get() < 50 && System.currentTimeMillis() - start < 300000) {
+            long here = alive("zombie");
+            for (long i = here; i < 2; i++) {
+                cmd("summon zombie " + (i * 6 - 3) + " -60 7 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+                killed++;
+            }
+            cmd("effect give @p instant_health 1 2 true");
+            for (int i = 0; i < 20; i++) {
+                if (get(() -> Modules.AUTO_FIGHT.defending())) {
+                    ticks++;
+                    if (get(() -> Hands.isShield(p().getUseItem()))) up++;
+                }
+                sleep(1);
+            }
+        }
+        int kept = BLOCKED.get(), hit = LANDED.get();
+        double seconds = (System.currentTimeMillis() - start) / 1000.0;
+        check("shield against walkers", kept + hit >= 50 && kept >= 0.6 * (kept + hit), String.format("%d of %d blows blocked = %.0f %%, shield up %.0f %% of the fight, %d killed in %.0f s, deaths %d",
+                kept, kept + hit, 100.0 * kept / Math.max(1, kept + hit), 100.0 * up / Math.max(1, ticks), killed, seconds, deaths - before));
+        turn("autofight", false);
+        set("autofight", "mutauto", true);
+        cmd("time set noon");
+    }
+
+    /** Lit creepers in a small room, where running does not help. */
+    private void creepers() throws Exception {
+        for (String side : new String[] {"front", "side", "behind"}) {
+            double sum = 0, worst = 0;
+            int died = 0;
+            for (int run = 0; run < 10; run++) {
+                reset();
+                equip(true);
+                cmd("fill -4 -61 -4 5 -56 5 obsidian");
+                cmd("fill -3 -60 -3 4 -56 4 air");
+                sleep(5);
+                turn("autofight", true);
+                damage = 0;
+                int before = deaths;
+                cmd("summon creeper " + (side.equals("side") ? "3.3 -60 0.5" : side.equals("front") ? "0.5 -60 3.3" : "0.5 -60 -2.3") + " {ignited:1b}");
+                until(() -> alive0("creeper") > 0, 3);
+                until(() -> alive0("creeper") == 0, 6);
+                sleep(10);
+                double lost = deaths > before ? Math.max(20, damage) : damage;
+                died += deaths - before;
+                sum += lost;
+                worst = Math.max(worst, lost);
+                turn("autofight", false);
+            }
+            check("creeper from " + side, worst < 1, String.format("%.1f damage on average, worst %.1f, deaths %d of 10", sum / 10, worst, died));
+        }
+        cmd("fill -4 -61 -4 5 -56 5 air");
+        reset();
+    }
+
+    /** With Criticals on nobody has to jump. */
+    private void leaps() throws Exception {
+        for (boolean on : new boolean[] {true, false}) {
+            reset();
+            equip(false);
+            cmd("item replace entity @p hotbar.0 with wooden_sword");
+            set("autofight", "mutauto", false);
+            set("autofight", "mut", 1.0);
+            cmd("time set midnight");
+            turn("criticals", on);
+            turn("autofight", true);
+            int jumps = 0, killed = 0;
+            boolean ground = true;
+            for (int i = 0; i < 6; i++) {
+                cmd("summon zombie 0 -60 7 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+                sleep(5);
+                long end = System.currentTimeMillis() + 15000;
+                while (alive("zombie") > 0 && System.currentTimeMillis() < end) {
+                    boolean now = get(() -> p().onGround());
+                    if (ground && !now && get(() -> p().getDeltaMovement().y > 0.2)) jumps++;
+                    ground = now;
+                    sleep(1);
+                }
+                if (alive("zombie") == 0) killed++;
+                cmd("effect give @p instant_health 1 2 true");
+            }
+            double share = get(() -> Modules.CRITICALS.share());
+            check("jumps with Criticals " + (on ? "on" : "off"), killed == 6 && (on ? jumps == 0 : jumps > 0), jumps + " jumps, " + killed + " killed, critical share " + share);
+        }
+        set("autofight", "mutauto", true);
+        cmd("time set noon");
+    }
+
+    /** Baritone's keys and the way walked while somebody attacks, and the wait afterwards. */
+    private void jobpause() throws Exception {
+        if (!BaritoneLink.loaded()) { check("baritone is installed", false, ""); return; }
+        equip(true);
+        for (int i = 0; i < 28; i++) cmd("setblock " + (i % 7 * 3 - 9) + " -60 " + (8 + i / 7 * 3) + " diamond_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(java.util.Arrays.asList("minecraft:diamond_ore")));
+        cmd("time set midnight");
+        turn("autofight", true);
+        on(() -> m("abbauen").run(p()));
+        check("job begins", until(() -> drives(), 20), "");
+        for (int run = 1; run <= 3; run++) {
+            until(() -> drives(), 20);
+            cmd("execute at @p run summon zombie ~3 ~ ~4 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+            until(() -> alive0("zombie") > 0, 3);
+            boolean again = run == 3;
+            int driving = 0, seen = 0;
+            long near = 0, gone = 0, end = System.currentTimeMillis() + 40000;
+            while (System.currentTimeMillis() < end) {
+                boolean drives = get(() -> drives());
+                boolean enemy = get(() -> alive0("zombie") > 0 && nearest() < 7);
+                long now = System.currentTimeMillis();
+                if (enemy) {
+                    if (near == 0) near = now;
+                    gone = 0;
+                    // Half a second to bring a step to its end.
+                    if (now - near > 500) {
+                        seen++;
+                        if (drives) driving++;
+                    }
+                } else if (near > 0 && alive("zombie") == 0) {
+                    if (gone == 0) gone = now;
+                    if (again && now - gone > 1500) {
+                        again = false;
+                        cmd("execute at @p run summon zombie ~3 ~ ~4 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+                        near = gone = 0;
+                        sleep(5);
+                    }
+                    if (drives) break;
+                }
+                sleep(1);
+            }
+            double wait = gone == 0 ? -1 : (System.currentTimeMillis() - gone) / 1000.0;
+            check("baritone stands still in a fight, run " + run, seen > 0 && driving == 0 && wait >= 2.5 && wait < 6, String.format("%d of %d ticks driven with an enemy near, on again %.1f s after the last one", driving, seen, wait));
+        }
+        turn("autofight", false);
+        on(BaritoneLink::stop);
+        cmd("time set noon");
+    }
+
+    private static double nearest() {
+        double d = 99;
+        for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.monster.Zombie) d = Math.min(d, p().distanceTo(e));
+        return d;
+    }
+
+    /** Baritone presses one of its keys. */
+    private static boolean drives() {
+        var b = baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getInputOverrideHandler();
+        for (var i : baritone.api.utils.input.Input.values()) if (b.isInputForcedDown(i)) return true;
+        return false;
+    }
+
+    private static int broken(String block, String tool) {
+        return BROKEN.entrySet().stream().filter(e -> e.getKey().startsWith(block + " ") && (tool == null || e.getKey().equals(block + " " + tool))).mapToInt(java.util.Map.Entry::getValue).sum();
+    }
+
+    /** @return worn uses of the first tool of this kind, -1 without one */
+    private static int worn(String item) {
+        return get(() -> {
+            for (int i = 0; i < 36; i++) {
+                var s = p().getInventory().getItem(i);
+                if (BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().equals(item)) return s.getDamageValue();
+            }
+            return -1;
+        });
+    }
+
+    private void toolSet(String iron) throws Exception {
+        reset();
+        cmd("item replace entity @p hotbar.0 with diamond_sword");
+        cmd("item replace entity @p hotbar.1 with diamond_pickaxe");
+        cmd("item replace entity @p hotbar.2 with iron_axe");
+        cmd("item replace entity @p hotbar.3 with diamond_axe");
+        cmd("item replace entity @p hotbar.4 with iron_shovel");
+        cmd("item replace entity @p hotbar.5 with diamond_shovel");
+        if (iron != null) cmd("item replace entity @p inventory.4 with " + iron);
+        cmd("item replace entity @p weapon.offhand with shield");
+        cmd("item replace entity @p inventory.20 with bread 32");
+        BROKEN.clear();
+        sleep(10);
+    }
+
+    private static final String[] MINED = {"stone", "deepslate", "iron_ore", "deepslate_diamond_ore", "oak_log", "gravel"};
+
+    /** @param each number of every kind */
+    private void field(int each) {
+        for (int i = 0; i < MINED.length * each; i++) cmd("setblock " + (i % 10 - 5) + " " + (-60 + i / 10 % 2) + " " + (4 + i / 20 * 2) + " " + MINED[i % MINED.length]);
+        List<String> ids = new java.util.ArrayList<>();
+        for (String m : MINED) ids.add("minecraft:" + m);
+        set("abbauen", "bloecke", ids);
+    }
+
+    private boolean mined(int each, int seconds) throws Exception {
+        return until(() -> java.util.Arrays.stream(MINED).allMatch(m -> broken(m, null) >= each), seconds);
+    }
+
+    private void assign(String stone, String ore, String wood, String earth) {
+        String[][] all = {{"stein", stone}, {"erze", ore}, {"holz", wood}, {"erde", earth}};
+        for (String[] a : all) set("autotool", a[0], a[1]);
+    }
+
+    private void tools() throws Exception {
+        String iron = "minecraft:iron_pickaxe", diamond = "minecraft:diamond_pickaxe";
+        toolSet("iron_pickaxe");
+        assign(iron, diamond, "minecraft:iron_axe", "minecraft:iron_shovel");
+        MenuScreen[] screen = new MenuScreen[1];
+        on(() -> {
+            MC().setScreen(screen[0] = new MenuScreen());
+            screen[0].show(Module.Category.ALLTAG, m("autotool"));
+        });
+        shot("panel-autotool");
+        on(() -> screen[0].showTools("stein"));
+        shot("tools");
+        on(() -> MC().setScreen(null));
+
+        // 102 blocks, with a fight in between.
+        field(17);
+        turn("autofight", true);
+        on(() -> m("abbauen").run(p()));
+        until(() -> broken("stone", null) + broken("iron_ore", null) >= 6, 40);
+        cmd("execute at @p run summon zombie ~3 ~ ~3 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+        boolean done = mined(17, 240);
+        sleep(5);
+        int soft = broken("stone", "iron_pickaxe") + broken("deepslate", "iron_pickaxe"), ores = broken("iron_ore", "diamond_pickaxe") + broken("deepslate_diamond_ore", "diamond_pickaxe");
+        check("every block with its tool", done && soft == 34 && ores == 34 && broken("oak_log", "iron_axe") == 17 && broken("gravel", "iron_shovel") == broken("gravel", null), new java.util.TreeMap<>(BROKEN).toString());
+        check("wear of the pickaxes", worn("iron_pickaxe") == soft && worn("diamond_pickaxe") == ores, "iron " + worn("iron_pickaxe") + ", diamond " + worn("diamond_pickaxe") + ", sword " + worn("diamond_sword"));
+        check("the zombie died", alive("zombie") == 0, "");
+        boolean own = get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value);
+        on(BaritoneLink::stop);
+        sleep(5);
+        check("baritone's setting is back", own && !get(() -> baritone.api.BaritoneAPI.getSettings().assumeExternalAutoTool.value), "");
+        turn("autofight", false);
+
+        for (String[] c : new String[][] {{"missing", null}, {"nearly broken", "iron_pickaxe[damage=243]"}}) {
+            toolSet(c[1]);
+            field(3);
+            on(() -> m("abbauen").run(p()));
+            done = mined(3, 60);
+            check("chosen tool is " + c[0], done && broken("stone", "diamond_pickaxe") == 3 && broken("oak_log", "iron_axe") == 3, new java.util.TreeMap<>(BROKEN).toString());
+            on(BaritoneLink::stop);
+        }
+
+        toolSet("iron_pickaxe");
+        assign("", iron, "", "");
+        cmd("setblock 0 -60 4 obsidian");
+        cmd("setblock 2 -60 4 iron_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:obsidian", "minecraft:iron_ore")));
+        on(() -> m("abbauen").run(p()));
+        until(() -> broken("obsidian", null) == 1 && broken("iron_ore", null) == 1, 60);
+        check("too weak for obsidian", broken("obsidian", "diamond_pickaxe") == 1 && broken("iron_ore", "iron_pickaxe") == 1, new java.util.TreeMap<>(BROKEN).toString());
+        on(BaritoneLink::stop);
+
+        // Two of the same kind, only the enchantment differs; by hand with AutoTool.
+        toolSet(null);
+        cmd("item replace entity @p hotbar.6 with diamond_pickaxe[enchantments={levels:{\"minecraft:fortune\":3}}]");
+        sleep(5);
+        String fortune = get(() -> com.sxwxbxr.kyrox.modules.Items.AutoTool.describe(p(), p().getInventory().getItem(6)));
+        assign("", fortune, "", "");
+        cmd("setblock 0 -59 2 iron_ore");
+        cmd("tp @p 0.5 -60 0.5 0 20");
+        turn("autotool", true);
+        sleep(5);
+        dig(true);
+        until(() -> broken("iron_ore", null) == 1, 10);
+        dig(false);
+        check("tells enchantments apart", broken("iron_ore", null) == 1 && get(() -> p().getInventory().getItem(6).getDamageValue()) == 1, fortune);
+        assign("", "", "", "");
+    }
+
+    private void axe() throws Exception {
+        List<List<String>> kits = List.of(List.of("minecraft:iron_pickaxe", "minecraft:stone_axe"),
+                List.of("minecraft:stone_axe", "minecraft:iron_pickaxe", "minecraft:iron_shovel"),
+                List.of("minecraft:iron_pickaxe", "minecraft:iron_axe", "minecraft:iron_sword"),
+                List.of("allthemodium:alloy_paxel", "minecraft:iron_pickaxe"),
+                List.of("justdirethings:celestigem_paxel", "justdirethings:celestigem_pickaxe", "minecraft:iron_axe"),
+                List.of("silentgear:paxel", "minecraft:iron_pickaxe", "minecraft:stone_axe"));
+        for (List<String> kit : kits) {
+            if (kit.stream().anyMatch(i -> !BuiltInRegistries.ITEM.containsKey(net.minecraft.resources.ResourceLocation.parse(i)))) continue;
+            for (String mode : List.of("killaura", "killaura autotool", "multiaura", "tpaura", "autofight")) {
+                reset();
+                for (int i = 0; i < kit.size(); i++) cmd("item replace entity @p hotbar." + i + " with " + kit.get(i));
+                for (int i = 0; i < 3; i++) cmd("summon zombie " + (i - 1) * 1.5 + " -60 " + (mode.equals("tpaura") ? 7 : 2.5) + " {NoAI:1b,ArmorItems:[{},{},{},{id:\"minecraft:stone_button\"}]}");
+                on(() -> p().getInventory().selected = 0);
+                boolean digs = mode.endsWith("autotool");
+                if (digs) {
+                    cmd("fill -3 -61 -3 3 -61 3 obsidian");
+                    cmd("tp @p 0.5 -60 0.5 0 90");
+                }
+                sleep(30);
+                // Without armour three zombies are a reason to run, which is not the question here.
+                set("autofight", "mutauto", false);
+                set("autofight", "mut", 1.0);
+                for (String m : mode.split(" ")) turn(m, true);
+                long start = System.currentTimeMillis();
+                int switches = 0, slot = get(() -> p().getInventory().selected);
+                double left = 60;
+                Map<String, Integer> hits = new java.util.TreeMap<>();
+                while (left > 0 && System.currentTimeMillis() - start < 20000) {
+                    if (digs) dig(true);
+                    int now = get(() -> p().getInventory().selected);
+                    double health = get(() -> {
+                        double sum = 0;
+                        for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.monster.Zombie z && z.isAlive()) sum += z.getHealth();
+                        return sum;
+                    });
+                    if (now != slot) switches++;
+                    if (health < left) hits.merge(slot < kit.size() ? kit.get(slot).replaceAll(".*:", "") : "hand", 1, Integer::sum);
+                    slot = now;
+                    left = health;
+                    sleep(1);
+                }
+                dig(false);
+                check("axe " + mode + " " + kit, left <= 0 && hits.keySet().stream().noneMatch(h -> h.contains("pickaxe") || h.contains("shovel")) && switches <= 1,
+                        String.format("%.1f s, %d switches, hits %s", (System.currentTimeMillis() - start) / 1000.0, switches, hits));
+                for (String m : mode.split(" ")) turn(m, false);
+                set("autofight", "mutauto", true);
+            }
+        }
+    }
+
+    /** The hidden game never holds the mouse, and without that it does not dig. */
+    private static void dig(boolean down) {
+        on(() -> {
+            MC().options.keyAttack.setDown(down);
+            try {
+                var grabbed = net.minecraft.client.MouseHandler.class.getDeclaredField("mouseGrabbed");
+                grabbed.setAccessible(true);
+                grabbed.setBoolean(MC().mouseHandler, down);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    private static long alive0(String type) {
+        long n = 0;
+        for (Entity e : MC().level.entitiesForRendering())
+            if (e instanceof LivingEntity l && l.isAlive() && BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals(type)) n++;
+        return n;
+    }
+
+    private static final java.util.concurrent.atomic.AtomicInteger RESETS = new java.util.concurrent.atomic.AtomicInteger();
+
+    /** Counts every position correction of the server. */
+    private static void countResets() throws Exception {
+        var field = Arrays.stream(net.minecraft.network.Connection.class.getDeclaredFields()).filter(f -> f.getType() == io.netty.channel.Channel.class).findFirst().orElseThrow();
+        field.setAccessible(true);
+        var channel = (io.netty.channel.Channel) field.get(get(() -> p().connection.getConnection()));
+        if (channel.pipeline().get("resets") != null) return;
+        channel.pipeline().addBefore("packet_handler", "resets", new io.netty.channel.ChannelInboundHandlerAdapter() {
+            @Override public void channelRead(io.netty.channel.ChannelHandlerContext context, Object message) {
+                if (message instanceof net.minecraft.network.protocol.game.ClientboundPlayerPositionPacket) RESETS.incrementAndGet();
+                context.fireChannelRead(message);
+            }
+        });
+    }
+
+    private static LivingEntity dummy() {
+        for (Entity e : MC().level.entitiesForRendering()) if (e instanceof LivingEntity l && BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().equals("husk")) return l;
+        return null;
+    }
+
+    private void criticals() throws Exception {
+        on(() -> p().getInventory().selected = 0);
+        countResets();
+        int before = RESETS.get();
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        sleep(10);
+        check("the reset counter sees a teleport", RESETS.get() > before, RESETS.get() - before);
+        dummyAt("0.5 -60 2.5");
+        series("without", false, false, false, 50);
+        series("with", true, false, false, 50);
+        series("with, attack key", true, true, false, 20);
+        for (String id : List.of("nofall", "speed", "antihunger")) turn(id, true);
+        series("with, sprinting, NoFall, Speed, AntiHunger", true, false, true, 20);
+        for (String id : List.of("nofall", "speed", "antihunger")) turn(id, false);
+        autoFight();
+        reset();
+        cmd("item replace entity @p hotbar.0 with iron_sword");
+        cmd("fill -3 -54 -3 3 -54 3 stone");
+        cmd("tp @p 0.5 -53 3.5 0 0");
+        dummyAt("0.5 -53 1.5");
+        series("with, beside a cliff", true, false, false, 10);
+    }
+
+    /** Holds the attack key inside the game and counts what the target really loses; an iron sword takes 6 fully charged. */
+    private double held(String name, boolean crit, int hits) throws Exception {
+        turn("criticals", crit);
+        turn("timing", true);
+        cmd("data merge entity @e[type=husk,limit=1] {Health:1024f}");
+        sleep(30);
+        // A press that comes too early must not become a weak hit.
+        on(() -> { p().resetAttackStrengthTicker(); net.minecraft.client.KeyMapping.click(MC().options.keyAttack.getKey()); });
+        int resets = RESETS.get(), landed = 0, full = 0, crits = 0, ticks = 0;
+        double damage = 0;
+        float was = get(() -> dummy().getHealth());
+        for (; landed < hits && ticks < 60 * hits; ticks++) {
+            on(() -> { Control.look(p(), dummy().getBoundingBox().getCenter()); MC().options.keyAttack.setDown(true); });
+            sleep(1);
+            float now = get(() -> dummy().getHealth());
+            if (was - now > 0.1) {
+                landed++;
+                damage += was - now;
+                if (was - now > 5.99) full++;
+                if (was - now > 7.5) crits++;
+            }
+            was = now;
+        }
+        on(() -> MC().options.keyAttack.setDown(false));
+        LOG.info("SELFTEST timing series {}: {} hits, {} full, {} critical, average damage {}, resets {}, {} checks", name, landed, full, crits, String.format("%.2f", damage / Math.max(1, landed)), RESETS.get() - resets, ticks);
+        check("timing " + name, landed >= hits && full == landed && crits == (crit ? landed : 0) && RESETS.get() == resets, full + " of " + landed);
+        return damage;
+    }
+
+    private void timing() throws Exception {
+        on(() -> p().getInventory().selected = 0);
+        countResets();
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        dummyAt("0.5 -60 2.5");
+        held("alone", false, 50);
+        held("with Criticals", true, 50);
+        turn("killaura", true);
+        held("with Criticals and Killaura", true, 20);
+        turn("killaura", false);
+        cmd("attribute @p generic.attack_speed base set 1024");
+        sleep(10);
+        held("with attack speed 1024", true, 20);
+        turn("timing", false);
+        cmd("data merge entity @e[type=husk,limit=1] {Health:1024f}");
+        sleep(20);
+        turn("killaura", true);
+        sleep(100);
+        turn("killaura", false);
+        LOG.info("SELFTEST attack speed 1024, Killaura with Criticals: {} damage in 5 s", 1024 - get(() -> dummy().getHealth()));
+        turn("criticals", false);
+        cmd("kill @p");
+        sleep(60);
+        if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+        LOG.info("SELFTEST attack speed after death: {}", get(() -> p().getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED)));
+        if (SERVER != null) {
+            cmd("attribute @p generic.attack_speed base set 1024");
+            sleep(20);
+            on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("reconnect test")));
+            until(() -> MC().player == null, 20);
+            sleep(40);
+            join();
+            until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
+            sleep(40);
+            LOG.info("SELFTEST attack speed after reconnect: {}", get(() -> p().getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED)));
+        }
+        cmd("attribute @p generic.attack_speed base set 4");
+        countResets();
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        dummyAt("0.5 -60 2.5");
+        turn("timing", true);
+        float before = get(() -> dummy().getHealth());
+        on(() -> MC().setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(p())));
+        for (int i = 0; i < 40; i++) { on(() -> MC().options.keyAttack.setDown(true)); sleep(1); }
+        on(() -> { MC().options.keyAttack.setDown(false); MC().setScreen(null); });
+        check("timing does nothing in a menu", get(() -> dummy().getHealth()) >= before, "");
+        cmd("kill @e[type=husk]");
+        sleep(25);
+        cmd("summon villager 0.5 -60 2.5 {NoAI:1b,Silent:1b}");
+        sleep(20);
+        for (int i = 0; i < 60; i++) { on(() -> { villager().ifPresent(v -> Control.look(p(), v.getBoundingBox().getCenter())); MC().options.keyAttack.setDown(true); }); sleep(1); }
+        on(() -> MC().options.keyAttack.setDown(false));
+        check("timing spares villagers", get(() -> villager().map(v -> v.getHealth() == v.getMaxHealth()).orElse(false)), "");
+        cmd("kill @e[type=villager]");
+        turn("timing", false);
+        turn("criticals", false);
+    }
+
+    private static java.util.Optional<LivingEntity> villager() {
+        for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.npc.Villager v) return java.util.Optional.of(v);
+        return java.util.Optional.empty();
+    }
+
+    private void dummyAt(String at) throws InterruptedException {
+        cmd("kill @e[type=husk]");
+        sleep(25);
+        cmd("summon husk " + at + " {NoAI:1b,Silent:1b,PersistenceRequired:1b}");
+        cmd("attribute @e[type=husk,limit=1] generic.max_health base set 1024");
+        cmd("attribute @e[type=husk,limit=1] generic.armor base set 0");
+        cmd("attribute @e[type=husk,limit=1] generic.knockback_resistance base set 1");
+        cmd("item replace entity @p hotbar.0 with iron_sword");
+        sleep(20);
+    }
+
+    private void series(String name, boolean module, boolean key, boolean sprint, int hits) throws Exception {
+        turn("criticals", module);
+        cmd("data merge entity @e[type=husk,limit=1] {Health:1024f}");
+        sleep(30);
+        LOG.info("SELFTEST crit entities before {}: {}", name, get(() -> {
+            var out = new java.util.ArrayList<String>();
+            for (Entity e : MC().level.entitiesForRendering()) if (e instanceof LivingEntity l) out.add(e.getType().toShortString() + " " + l.getHealth() + "/" + l.getMaxHealth() + " " + e.position());
+            return out;
+        }));
+        int resets = RESETS.get(), crits = 0, landed = 0;
+        double damage = 0;
+        float health = get(() -> p().getHealth()), hurt = 0;
+        for (int i = 0; i < hits; i++) {
+            until(() -> p().getAttackStrengthScale(0) >= 1, 5);
+            on(() -> Control.look(p(), dummy().getBoundingBox().getCenter()));
+            sleep(3);
+            float was = get(() -> dummy().getHealth());
+            on(() -> {
+                if (sprint) {
+                    p().setSprinting(true);
+                    p().connection.send(new net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket(p(), net.minecraft.network.protocol.game.ServerboundPlayerCommandPacket.Action.START_SPRINTING));
+                }
+                if (key) net.minecraft.client.KeyMapping.click(MC().options.keyAttack.getKey());
+                else Hands.attack(p(), dummy());
+            });
+            sleep(10);
+            double lost = was - get(() -> dummy().getHealth());
+            if (lost > 0.1) landed++;
+            // Iron sword: 6, a critical hit 9.
+            if (lost > 7.5) crits++;
+            damage += lost;
+            float now = get(() -> p().getHealth());
+            if (now < health) LOG.info("SELFTEST crit hurt in {} at hit {}: {} by {}, y {}", name, i, health - now, get(() -> String.valueOf(p().getLastDamageSource() == null ? null : p().getLastDamageSource().getMsgId())), get(() -> p().getY()));
+            hurt += Math.max(0, health - now);
+            health = now;
+        }
+        LOG.info("SELFTEST crit series {}: {} hits, {} landed, {} critical, average damage {}, resets {}, own damage {}, seen share {}, on ground {}, y {}", name, hits, landed, crits,
+                String.format("%.2f", damage / hits), RESETS.get() - resets, hurt, String.format("%.2f", get(() -> Modules.CRITICALS.share())), get(() -> p().onGround()), get(() -> p().getY()));
+        boolean wanted = module && !name.contains("cliff");
+        check("crits " + name, landed >= hits - 1 && RESETS.get() == resets && hurt == 0 && (wanted ? crits >= hits * 0.9 : crits == 0), crits + " of " + hits);
+    }
+
+    /** AutoFight on its own: how many of its hits are critical ones, and whether it still jumps. */
+    private void autoFight() throws Exception {
+        // Against 1024 health AutoFight would rightly run away.
+        cmd("attribute @e[type=husk,limit=1] generic.max_health base set 100");
+        sleep(30);
+        equip(false);
+        set("autofight", "mutauto", false);
+        set("autofight", "mut", 1.0);
+        turn("criticals", true);
+        int resets = RESETS.get();
+        float health = get(() -> p().getHealth()), was = get(() -> dummy().getHealth());
+        turn("autofight", true);
+        int hits = 0, crits = 0, air = 0;
+        for (int i = 0; i < 600; i++) {
+            sleep(1);
+            float now = get(() -> dummy().getHealth());
+            if (now < 40) {
+                cmd("data merge entity @e[type=husk,limit=1] {Health:100f}");
+                sleep(20);
+                was = get(() -> dummy().getHealth());
+                continue;
+            }
+            if (i % 100 == 0) LOG.info("SELFTEST crit autofight status: {}", get(() -> Modules.AUTO_FIGHT.status()));
+            if (!get(() -> p().onGround())) air++;
+            if (was - now > 0.1) {
+                hits++;
+                if (was - now > 7.5) crits++;
+            }
+            was = now;
+        }
+        LOG.info("SELFTEST crit autofight: {} hits, {} critical, {} of 600 samples in the air, resets {}, own damage {}, seen share {}, {}", hits, crits, air, RESETS.get() - resets,
+                health - get(() -> p().getHealth()), String.format("%.2f", get(() -> Modules.CRITICALS.share())), get(() -> Modules.AUTO_FIGHT.status()));
+        check("crits autofight", hits > 10 && crits >= hits * 0.8 && RESETS.get() == resets, crits + " of " + hits);
+        turn("autofight", false);
+    }
+
+    private void bunker() throws Exception {
+        for (boolean hill : new boolean[] {false, true}) {
+            reset();
+            equip(false);
+            if (hill) cmd("fill -3 -60 1 3 -58 3 stone");
+            cmd("damage @p 14 minecraft:magic");
+            cmd("effect give @p hunger 1 1 true");
+            sleep(10);
+            int before = count("cobblestone");
+            long start = System.currentTimeMillis();
+            on(() -> m("bunker").run(p()));
+            boolean closed = until(() -> closed0(), 5);
+            double took = (System.currentTimeMillis() - start) / 1000.0;
+            check("bunker closes" + (hill ? " at a wall" : ""), closed, String.format("%.2f s, %d blocks", took, before - count("cobblestone")));
+            shot("bunker-inside");
+            boolean open = until(() -> !Modules.SHELTER.running(), 60);
+            sleep(20);
+            check("bunker heals and is taken back", open && get(() -> p().getHealth()) > 15 && count("cobblestone") >= before - 1,
+                    "health " + get(() -> p().getHealth()) + ", cobblestone " + count("cobblestone") + " of " + before);
+        }
+    }
+
+    private static boolean closed0() {
+        BlockPos f = p().blockPosition();
+        for (int[] o : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {1, 1, 0}, {-1, 1, 0}, {0, 1, 1}, {0, 1, -1}, {0, 2, 0}, {0, -1, 0}})
+            if (MC().level.getBlockState(f.offset(o[0], o[1], o[2])).getCollisionShape(MC().level, f).isEmpty()) return false;
+        return true;
+    }
+
+    private void fight() throws Exception {
+        for (var scene : new java.util.TreeMap<>(Map.of("1 zombie", List.of("zombie"), "2 skeleton", List.of("skeleton"), "3 zombie and skeleton", List.of("zombie", "skeleton"),
+                "4 three zombies", List.of("zombie", "zombie", "zombie"), "5 creeper", List.of("creeper"), "6 spider and witch", List.of("spider", "witch"),
+                "7 two skeletons", List.of("skeleton", "skeleton"), "8 creeper with a name", List.of("creeper"))).entrySet()) {
+            reset();
+            equip(true);
+            int i = 0;
+            for (String mob : scene.getValue()) cmd("summon " + mob + " " + (i++ * 3 - 2) + " -60 11 {PersistenceRequired:1b" + (mob.equals("witch") || mob.equals("creeper") || mob.equals("spider") ? "" : ",ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]" + (mob.equals("skeleton") ? ",HandItems:[{id:\"minecraft:bow\"},{}]" : "")) + "}");
+            cmd("time set midnight");
+            sleep(5);
+            long start = System.currentTimeMillis();
+            if (scene.getKey().contains("name")) cmd("data merge entity @e[type=creeper,limit=1] {CustomName:'\"John\"'}");
+            turn("autofight", true);
+            boolean[] taken = new boolean[1];
+            boolean won = until(() -> {
+                if (!taken[0] && Modules.AUTO_FIGHT.shownTarget() != null && MC().player.distanceTo(Modules.AUTO_FIGHT.shownTarget()) < 6) {
+                    taken[0] = true;
+                    Screenshot.grab(MC().gameDirectory, "hc-fight-" + scene.getKey().charAt(0) + ".png", MC().getMainRenderTarget(), c -> {});
+                }
+                return scene.getValue().stream().allMatch(t -> alive0(t) == 0) || !p().isAlive();
+            }, 60);
+            check("fight " + scene.getKey(), won && get(() -> p().isAlive()), String.format("%.1f s, health %.1f, golden apples left %d, status %s",
+                    (System.currentTimeMillis() - start) / 1000.0, get(() -> p().getHealth()), count("golden_apple"), get(() -> Modules.AUTO_FIGHT.status())));
+            if (!won) LOG.info("SELFTEST left over: {}", get(() -> {
+                var left = new java.util.ArrayList<String>();
+                for (Entity e : MC().level.entitiesForRendering())
+                    if (e instanceof LivingEntity l && e != p()) left.add(e.getType().toShortString() + " at " + e.blockPosition().toShortString() + " health " + l.getHealth()
+                            + " sees " + p().hasLineOfSight(e) + " invulnerable " + e.isInvulnerable() + " invisible " + e.isInvisible() + " name " + e.getName().getString());
+                return p().blockPosition().toShortString() + ": " + left;
+            }));
+            if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+            turn("autofight", false);
+            cmd("time set noon");
+        }
+    }
+
+    // ---- AntiFall ----
+
+    /** A platform that ends at x = 1 with the feet at -30, and beyond it: stone or lava the given depth below, or the void. */
+    private void ledge(String below, int depth) throws Exception {
+        on(() -> m("antifall").enabled.value = false);
+        cmd("tp @p -1.5 -20 0.5");
+        cmd("fill -6 -60 -6 14 -18 10 air");
+        cmd("fill -6 -64 -6 14 -61 10 stone");
+        cmd("fill -5 -31 -4 0 -31 8 stone");
+        if (below.equals("stone")) cmd("fill 1 " + (-31 - depth) + " -4 12 " + (-31 - depth) + " 8 stone");
+        if (below.equals("lava")) {
+            cmd("fill 0 -35 -5 13 -34 9 stone");
+            cmd("fill 1 -34 -4 12 -34 8 lava");
+        }
+        if (below.equals("void")) cmd("fill 1 -64 -4 12 -61 8 air");
+        cmd("effect give @p resistance 600 4 true");
+        cmd("effect give @p fire_resistance 600 0 true");
+        cmd("item replace entity @p hotbar.3 with cobblestone 64");
+        on(() -> p().getInventory().selected = 0);
+    }
+
+    /** Puts the player on the platform and returns the corrections so far. */
+    private int stand(boolean antifall, String at) throws Exception {
+        cmd("tp @p " + at);
+        sleep(15);
+        turn("antifall", antifall);
+        return RESETS.get();
+    }
+
+    /** How far below the platform the player gets within these ticks. */
+    private double fall(int ticks) throws Exception {
+        double low = -30;
+        for (int i = 0; i < ticks && low > -60; i++) {
+            sleep(1);
+            low = Math.min(low, get(() -> p().getY()));
+        }
+        return -30 - low;
+    }
+
+    private void keys(boolean forward, boolean jump) {
+        on(() -> {
+            MC().options.keyUp.setDown(forward);
+            MC().options.keyJump.setDown(jump);
+        });
+    }
+
+    private String where() {
+        return get(() -> String.format("%.2f %.2f %.2f", p().getX(), p().getY(), p().getZ()));
+    }
+
+    private int cobble() {
+        return get(() -> p().getInventory().countItem(net.minecraft.world.item.Items.COBBLESTONE));
+    }
+
+    private void antifall() throws Exception {
+        countResets();
+        equip(false);
+        for (boolean on : new boolean[] {false, true}) {
+            String mode = on ? "on" : "off";
+            for (String[] edge : new String[][] {{"stone", "3"}, {"stone", "5"}, {"stone", "20"}, {"lava", "3"}, {"void", "0"}}) {
+                ledge(edge[0], Integer.parseInt(edge[1]));
+                int before = stand(on, "-1.5 -30 0.5 -90 0");
+                keys(true, false);
+                double drop = fall(40);
+                keys(false, false);
+                int resets = RESETS.get() - before;
+                boolean over = !on || edge[0].equals("stone") && edge[1].equals("3");
+                check("antifall " + mode + ", walk to " + edge[0] + " " + edge[1] + (over ? ": goes over" : ": stops"),
+                        (over ? drop > 2 : drop < 0.1) && (!on || resets == 0), String.format("drop %.2f, at %s, corrections %d", drop, where(), resets));
+            }
+
+            ledge("stone", 20);
+            int before = stand(on, "0.5 -30 -2.5 -45 0");
+            keys(true, false);
+            double drop = fall(25);
+            keys(false, false);
+            double z = get(() -> p().getZ());
+            check("antifall " + mode + ", sideways along the edge" + (on ? " stays free" : ": falls"), on ? drop < 0.1 && z > 0 && RESETS.get() == before : drop > 2,
+                    String.format("drop %.2f, at %s, corrections %d", drop, where(), RESETS.get() - before));
+
+            ledge("stone", 5);
+            before = stand(on, "-1.5 -30 0.5 -90 0");
+            keys(true, true);
+            drop = fall(40);
+            keys(false, false);
+            check("antifall " + mode + ", deliberate jump off works", drop > 4 && cobble() == 64 && RESETS.get() == before,
+                    String.format("drop %.2f, blocks used %d, corrections %d", drop, 64 - cobble(), RESETS.get() - before));
+
+            for (String[] below : new String[][] {{"stone", "20"}, {"lava", "3"}, {"void", "0"}})
+                for (double push : new double[] {0.3, 0.5, 0.8})
+                    for (boolean blocks : new boolean[] {true, false}) {
+                        // Without the function the blocks make no difference.
+                        if (!on && !blocks || !blocks && push != 0.5) continue;
+                        ledge(below[0], Integer.parseInt(below[1]));
+                        if (!blocks) cmd("clear @p cobblestone");
+                        before = stand(on, "0.5 -30 0.5 -90 0");
+                        on(() -> p().setDeltaMovement(new net.minecraft.world.phys.Vec3(push, 0.42, 0)));
+                        drop = fall(50);
+                        int resets = RESETS.get() - before;
+                        boolean caught = drop < 2.6 && get(() -> p().onGround());
+                        check("antifall " + mode + ", knocked " + push + " over " + below[0] + (blocks ? " with blocks" : " without blocks") + (on && blocks ? ": caught" : ": falls"),
+                                (on && blocks ? caught : !caught) && (!on || resets == 0),
+                                String.format("drop %.2f, at %s, blocks used %d, corrections %d", drop, where(), blocks ? 64 - cobble() : 0, resets));
+                    }
+        }
+
+        if (!BaritoneLink.loaded()) { check("baritone is installed", false, ""); return; }
+        set("antifall", "tiefe", 2.0);
+        ledge("stone", 3);
+        stand(true, "-1.5 -30 0.5 -90 0");
+        keys(true, false);
+        double drop = fall(30);
+        keys(false, false);
+        check("antifall at depth 2 stops the player at the 3 deep edge Baritone has to take", drop < 0.1, drop);
+        for (boolean guard : new boolean[] {false, true}) {
+            ledge("stone", 3);
+            // Without blocks it cannot bridge and has to take the drop.
+            cmd("clear @p cobblestone");
+            int before = stand(guard, "-1.5 -30 0.5 -90 0");
+            on(() -> BaritoneLink.go(5, -33, 0));
+            boolean there = until(() -> p().position().distanceTo(new net.minecraft.world.phys.Vec3(5.5, -33, 0.5)) < 1.5, 20);
+            check("antifall " + (guard ? "on" : "off") + ", baritone descends 3 blocks to its goal", there && (!guard || RESETS.get() == before),
+                    where() + ", corrections " + (RESETS.get() - before));
+            on(BaritoneLink::stop);
+            sleep(10);
+        }
+        set("antifall", "tiefe", 4.0);
+
+        ledge("stone", 20);
+        cmd("fill 6 -31 -4 10 -31 8 stone");
+        for (int side : new int[] {-2, 2}) cmd("fill -5 -51 " + side + " 10 -28 " + side + " barrier");
+        int before = stand(true, "-1.5 -30 0.5 -90 0");
+        on(() -> BaritoneLink.go(8, -30, 0));
+        check("antifall on, baritone bridges to its goal", until(() -> p().getX() > 7.5 && p().getY() > -30.5, 30) && RESETS.get() == before,
+                where() + ", blocks used " + (64 - cobble()) + ", corrections " + (RESETS.get() - before));
+        on(BaritoneLink::stop);
+        sleep(10);
+        cmd("fill -6 -60 -6 14 -18 10 air");
+    }
+
+    private void baritone() throws Exception {
+        if (!BaritoneLink.loaded()) { check("baritone is installed", false, ""); return; }
+        equip(true);
+        for (int i = 0; i < 12; i++) cmd("setblock " + (i % 4 * 5 - 8) + " -60 " + (8 + i / 4 * 5) + " diamond_ore");
+        on(() -> ((Setting.Ids) m("abbauen").settings.stream().filter(s -> s instanceof Setting.Ids).findFirst().orElseThrow()).value = new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+        turn("autofight", true);
+        on(() -> m("abbauen").run(p()));
+        check("baritone starts mining", until(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 2, 40), count("diamond") + " diamonds");
+        cmd("time set midnight");
+        cmd("execute at @p run summon zombie ~4 ~ ~5 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+        cmd("execute at @p run summon skeleton ~-5 ~ ~8 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}],HandItems:[{id:\"minecraft:bow\"},{}]}");
+        boolean[] paused = new boolean[1];
+        boolean won = until(() -> {
+            paused[0] |= Modules.AUTO_FIGHT.defending();
+            return alive0("zombie") + alive0("skeleton") == 0;
+        }, 60);
+        int during = count("diamond");
+        check("baritone pauses and the attackers die", won && paused[0], "health " + get(() -> p().getHealth()) + ", " + during + " diamonds so far");
+        check("baritone goes on afterwards", until(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= during + 2, 40), count("diamond") + " diamonds");
+        turn("autofight", false);
+        on(BaritoneLink::stop);
+        sleep(10);
+        check("baritone stops", !get(BaritoneLink::working), "");
+        cmd("time set noon");
+    }
+
+    /** Whoever cannot get here is ignored while the job goes on; once the wall is open the fight begins. */
+    private void walls() throws Exception {
+        equip(true);
+        cmd("time set midnight");
+        cmd("fill 3 -61 -2 7 -57 2 stone hollow");
+        cmd("summon zombie 5 -60 0 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+        for (int i = 0; i < 8; i++) cmd("setblock 0 -60 " + (5 + 2 * i) + " diamond_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+        turn("autofight", true);
+        boolean[] fought = new boolean[1];
+        sleep(40);
+        fought[0] = get(() -> Modules.AUTO_FIGHT.defending());
+        on(() -> m("abbauen").run(p()));
+        boolean mined = until(() -> {
+            fought[0] |= Modules.AUTO_FIGHT.defending();
+            return p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 3;
+        }, 40);
+        check("zombie behind a wall is ignored and mining goes on", mined && !fought[0] && alive("zombie") == 1, "defending " + fought[0] + ", diamonds " + count("diamond"));
+        on(BaritoneLink::stop);
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        cmd("fill 3 -60 0 3 -59 0 air");
+        check("zombie is fought once the wall is open", until(() -> alive0("zombie") == 0, 20), get(() -> Modules.AUTO_FIGHT.status() + ", me " + p().position() + ", wall " + MC().level.getBlockState(new BlockPos(3, -60, 0))
+                + ", near " + Targets.near(p(), 32, false, false, false).stream().map(e -> e.getType().toShortString() + " " + e.position() + " sees " + p().hasLineOfSight(e) + " way " + Targets.hasWay(Targets.ways(p(), 8), e)).toList()));
+        shot("walls");
+        turn("autofight", false);
+        cmd("time set noon");
+    }
+
+    /** Out of sight still counts whoever harms through the wall: a lit creeper close by, a witch whose potion has just hit. */
+    private void through() throws Exception {
+        equip(true);
+        cmd("time set midnight");
+        cmd("gamerule mobGriefing false");
+        for (String mob : List.of("creeper", "witch")) {
+            cmd("fill 3 -61 -2 7 -57 2 stone hollow");
+            cmd("summon " + mob + " 4.5 -60 0.5 {PersistenceRequired:1b,NoAI:1b" + (mob.equals("creeper") ? ",Fuse:80s" : "") + "}");
+            turn("autofight", true);
+            sleep(30);
+            boolean before = get(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner"));
+            if (mob.equals("creeper")) cmd("data merge entity @e[type=creeper,limit=1] {ignited:1b}");
+            else cmd("damage @p 2 minecraft:indirect_magic by @e[type=witch,limit=1]");
+            boolean seen = until(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner") || Modules.SHELTER.running(), 3);
+            check(mob + " behind a wall counts once it can harm", !before && seen, "before " + before + ", then " + seen + ", " + get(() -> Modules.AUTO_FIGHT.status()));
+            turn("autofight", false);
+            on(() -> Modules.SHELTER.reset());
+            cmd("kill @e[type=" + mob + "]");
+            sleep(20);
+        }
+        cmd("time set noon");
+    }
+
+    /** Over a deep gap and over lava, with the cheap blocks only in the inventory. */
+    private void bridge() throws Exception {
+        for (String below : List.of("air", "lava")) for (int blocks : new int[] {64, 21}) {
+            reset();
+            equip(false);
+            cmd("fill -3 -40 -2 10 -30 2 air");
+            cmd("fill -3 -44 -2 10 -41 2 stone");
+            cmd("fill 1 -44 -2 6 -41 2 air");
+            // No way around it.
+            for (int side : new int[] {-3, 3}) cmd("fill -3 -44 " + side + " 10 -30 " + side + " barrier");
+            if (below.equals("lava")) {
+                cmd("fill 0 -44 -2 7 -43 2 stone");
+                cmd("fill 1 -43 -2 6 -43 2 lava");
+            }
+            cmd("setblock 9 -40 0 diamond_ore");
+            cmd("tp @p -1.5 -40 0.5 -90 0");
+            cmd("clear @p cobblestone");
+            cmd("item replace entity @p hotbar.1 with iron_pickaxe");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 32");
+            cmd("item replace entity @p inventory.3 with cobbled_deepslate " + blocks);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            sleep(20);
+            int before = deaths;
+            turn("afkmining", true);
+            boolean there = until(() -> p() == null || p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 1, blocks > 30 ? 40 : 15);
+            int left = count("cobbled_deepslate");
+            check("bridge over " + below + " with " + blocks + " blocks", deaths == before && left >= 16 && there == blocks > 30, "diamond " + there + ", blocks left " + left);
+            turn("afkmining", false);
+            check("baritone settings are back", get(() -> baritone.api.BaritoneAPI.getSettings().allowPlace.value && baritone.api.BaritoneAPI.getSettings().acceptableThrowawayItems.value.size() < 6), "");
+            cmd("fill -3 -44 -3 10 -30 3 air");
+        }
+    }
+
+    /** What lies in the chests around, asked at the server. */
+    private static int inChests(net.minecraft.world.item.Item item) throws Exception {
+        var server = MC().getSingleplayerServer();
+        return server.submit(() -> {
+            int n = 0;
+            for (BlockPos at : BlockPos.betweenClosed(new BlockPos(-24, -61, -24), new BlockPos(24, -56, 24)))
+                if (server.overworld().getBlockEntity(at) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity) {
+                    var c = (net.minecraft.world.level.block.entity.ChestBlockEntity) server.overworld().getBlockEntity(at);
+                    for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).getItem() == item) n += c.getItem(i).getCount();
+                }
+            return n;
+        }).join();
+    }
+
+    /** The inventory fills up twice while mining, the second time with a zombie coming during the storing. */
+    private void chests() throws Exception {
+        equip(true);
+        cmd("setblock 3 -60 3 chest");
+        for (int i = 0; i < 28; i++) cmd("setblock " + (i % 7 * 3 - 9) + " -60 " + (8 + i / 7 * 3) + " diamond_ore");
+        cmd("item replace entity @p hotbar.5 with chest 8");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(java.util.Arrays.asList("minecraft:diamond_ore")));
+        set("afkmining", "kistenorte", new java.util.ArrayList<String>());
+        sleep(20);
+        int before = deaths;
+        turn("afkmining", true);
+        check("afk mining starts with chests", get(() -> m("afkmining").enabled.value), "");
+        for (int run = 1; run <= 2; run++) {
+            for (int i = 0; i < 28; i++) cmd("give @p raw_iron 64");
+            boolean[] seen = new boolean[1];
+            boolean opened = until(() -> p().containerMenu instanceof net.minecraft.world.inventory.ChestMenu, 30);
+            shot("kiste-" + run);
+            if (run == 2) cmd("summon zombie 4 -60 4 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+            int all = run * 28 * 64;
+            until(() -> { seen[0] |= Modules.AUTO_FIGHT.defending(); return count0or(net.minecraft.world.item.Items.RAW_IRON) <= 256 && !Modules.AFK_MINING.storing(); }, 60);
+            if (run == 2) until(() -> alive0("zombie") == 0, 30);
+            sleep(20);
+            check("ores are in own chests, run " + run, opened && inChests(net.minecraft.world.item.Items.RAW_IRON) + get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) == all && get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) <= 256 && (run == 1 || seen[0]), "opened " + opened + ", fought " + seen[0] + ", stored " + inChests(net.minecraft.world.item.Items.RAW_IRON) + " of " + all
+                    + ", carried " + get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) + ", places " + get(() -> ((Setting.Places) m("afkmining").settings.stream().filter(s -> s.key.equals("kistenorte")).findFirst().orElseThrow(IllegalStateException::new)).value));
+        }
+        for (int i = 0; i < 7; i++) cmd("setblock " + (i * 3 - 9) + " -60 -8 diamond_ore");
+        int diamonds = get(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND));
+        check("mining goes on afterwards", until(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) > diamonds, 40) && get(() -> m("afkmining").enabled.value), get(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND)) + " diamonds");
+        check("own things are still there", count("diamond_sword") == 1 && count("diamond_pickaxe") == 1 && count("golden_apple") >= 1 && count("cooked_beef") >= 8 && count("cobblestone") >= 32, "blocks " + count("cobblestone") + ", food " + count("cooked_beef"));
+        int stored = inChests(net.minecraft.world.item.Items.RAW_IRON);
+        cmd("setblock 3 -60 3 air");
+        sleep(10);
+        check("the foreign chest was not used", inChests(net.minecraft.world.item.Items.RAW_IRON) == stored, "");
+        check("nobody died", deaths == before && get(() -> p().isAlive()), "");
+        turn("afkmining", false);
+        check("chests may be broken again", get(() -> baritone.api.BaritoneAPI.getSettings().blocksToDisallowBreaking.value.isEmpty()), "");
+    }
+
+    /** Raw iron in the numbered backpack, read in its own window. */
+    private int inBackpack(int number) throws InterruptedException {
+        on(() -> Stores.openBackpack(p(), number));
+        until(() -> Stores.BACKPACK.isOpen(p()), 5);
+        sleep(15);
+        int n = get(() -> Stores.BACKPACK.isOpen(p()) ? Stores.BACKPACK.read(p()).getOrDefault("minecraft:raw_iron", 0) : -1);
+        on(() -> p().closeContainer());
+        sleep(5);
+        return n;
+    }
+
+    /** Two small backpacks, then a chest; a zombie comes while the second one is filled. */
+    private void backpack() throws Exception {
+        reset();
+        equip(true);
+        cmd("item replace entity @p hotbar.5 with chest 4");
+        cmd("item replace entity @p hotbar.6 with sophisticatedbackpacks:backpack");
+        cmd("item replace entity @p inventory.0 with sophisticatedbackpacks:backpack");
+        for (int i = 0; i < 28; i++) cmd("setblock " + (i % 7 * 3 - 9) + " -60 " + (8 + i / 7 * 3) + " diamond_ore");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(java.util.Arrays.asList("minecraft:diamond_ore")));
+        sleep(20);
+        check("two backpacks are seen", get(() -> Stores.backpacks(p())) == 2, get(() -> Stores.backpacks(p())));
+        int before = deaths, all = 0;
+        turn("afkmining", true);
+        for (int run = 1; run <= 3; run++) {
+            int was = get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON));
+            for (int i = 0; i < 26; i++) cmd("give @p raw_iron 64");
+            until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) >= was + 64 * 20, 10);
+            sleep(5);
+            boolean opened = until(() -> Modules.AFK_MINING.storing(), 30);
+            if (run == 2) cmd("summon zombie 4 -60 4 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+            boolean done = until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) <= 256 && !Modules.AFK_MINING.storing(), 60);
+            if (run == 2) until(() -> alive0("zombie") == 0, 30);
+            check("inventory is emptied, run " + run, opened && done, get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON)) + " raw iron carried");
+        }
+        turn("afkmining", false);
+        sleep(10);
+        int first = inBackpack(0), second = inBackpack(1), chest = inChests(net.minecraft.world.item.Items.RAW_IRON), carried = get(() -> count0or(net.minecraft.world.item.Items.RAW_IRON));
+        int ground = get(() -> {
+            int n = 0;
+            for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.item.ItemEntity i && i.getItem().is(net.minecraft.world.item.Items.RAW_IRON)) n += i.getItem().getCount();
+            return n;
+        });
+        check("nothing is lost", first + second + chest + carried + ground == 3 * 26 * 64 && first > 0 && second > 0 && chest > 0,
+                "backpacks " + first + " and " + second + ", chests " + chest + ", carried " + carried + ", on the ground " + ground + " of " + 3 * 26 * 64);
+        check("both backpacks and own things are still there", get(() -> Stores.backpacks(p())) == 2 && count("diamond_sword") == 1 && count("diamond_pickaxe") == 1, "");
+        check("nobody died", deaths == before && get(() -> p().isAlive()), "");
+    }
+
+    private static boolean good() {
+        for (int i = 0; i < 36; i++) {
+            var s = p().getInventory().getItem(i);
+            if (s.is(net.minecraft.world.item.Items.IRON_PICKAXE) && s.getDamageValue() < 10) return true;
+        }
+        return false;
+    }
+
+    private static int blocksAround(String... ids) {
+        int n = 0;
+        for (BlockPos at : BlockPos.betweenClosed(-8, -61, -8, 8, -56, 8)) for (String id : ids)
+            if (BuiltInRegistries.BLOCK.getKey(MC().level.getBlockState(at).getBlock()).toString().equals("minecraft:" + id)) n++;
+        return n;
+    }
+
+    /** A nearly broken iron pickaxe and this material. @param kept what must still be there afterwards, as "item count" */
+    private void restock(String name, boolean possible, Runnable meanwhile, List<String> items, String... kept) throws Exception {
+        reset();
+        cmd("item replace entity @p hotbar.0 with diamond_sword");
+        cmd("item replace entity @p hotbar.1 with iron_pickaxe[damage=225]");
+        for (String i : items) cmd("give @p " + i);
+        sleep(10);
+        set("nachschub", "werkzeuge", new java.util.ArrayList<>(List.of("minecraft:iron_pickaxe")));
+        int before = deaths;
+        long start = System.currentTimeMillis();
+        turn("nachschub", true);
+        if (meanwhile != null) {
+            until(() -> Modules.RESTOCK.running(), 10);
+            sleep(15);
+            meanwhile.run();
+        }
+        boolean made = until(() -> good() && !Modules.RESTOCK.running(), possible ? 90 : 12);
+        double took = (System.currentTimeMillis() - start) / 1000.0;
+        sleep(10);
+        StringBuilder wrong = new StringBuilder();
+        for (String k : kept) {
+            String[] w = k.split(" ");
+            if (count(w[0]) != Integer.parseInt(w[1])) wrong.append(w[0]).append(' ').append(count(w[0])).append(" instead of ").append(w[1]).append("; ");
+        }
+        int left = get(() -> blocksAround("crafting_table", "furnace", "blast_furnace"));
+        check("restock " + name, made == possible && wrong.isEmpty() && left == 0 && deaths == before && get(() -> MC().screen == null),
+                String.format("made %b in %.1f s, blocks left %d, %s", made, took, left, wrong));
+        turn("nachschub", false);
+        turn("autofight", false);
+    }
+
+    private void restock() throws Exception {
+        // Whoever owns an iron pickaxe has unlocked planks and sticks long ago.
+        cmd("recipe give @p *");
+        List<String> plain = List.of("iron_ingot 3", "stick 2", "crafting_table");
+        restock("from ingots, sticks and a table", true, null, plain, "crafting_table 1", "iron_ingot 0", "stick 0", "iron_pickaxe 2");
+        if (BuiltInRegistries.ITEM.containsKey(net.minecraft.resources.ResourceLocation.parse("crafting_on_a_stick:crafting_table")))
+            restock("with crafting on a stick", true, null, List.of("iron_ingot 3", "stick 2", "crafting_on_a_stick:crafting_table"), "iron_ingot 0");
+        restock("table and sticks from a log", true, null, List.of("iron_ingot 3", "oak_log 2"), "iron_ingot 0");
+        restock("raw iron and a furnace", true, null, List.of("raw_iron 3", "stick 2", "crafting_table", "furnace", "coal 2"), "furnace 1", "crafting_table 1", "raw_iron 0", "coal 1");
+        restock("raw iron without a furnace", true, null, List.of("raw_iron 3", "stick 2", "crafting_table", "cobblestone 20", "coal 2"), "furnace 1", "crafting_table 1", "cobblestone 12");
+        restock("one ingot short", false, null, List.of("iron_ingot 2", "stick 2", "crafting_table"), "iron_ingot 2", "stick 2", "crafting_table 1");
+        List<String> full = new java.util.ArrayList<>(plain);
+        for (int i = 0; i < 31; i++) full.add("dirt 64");
+        restock("full inventory", false, null, full, "iron_ingot 3", "stick 2", "crafting_table 1", "dirt " + 31 * 64);
+        restock("zombie in between", true, () -> {
+            m("autofight").enabled.value = true;
+            cmd("summon zombie 5 -60 5 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+        }, List.of("raw_iron 3", "stick 2", "crafting_table", "furnace", "coal 2"), "furnace 1", "crafting_table 1");
+        restock("twice in a row", true, null, List.of("iron_ingot 6", "stick 4", "crafting_table"), "iron_ingot 3", "stick 2");
+        cmd("clear @p iron_pickaxe");
+        cmd("item replace entity @p hotbar.0 with iron_pickaxe[damage=225]");
+        sleep(5);
+        turn("nachschub", true);
+        check("second one", until(() -> good() && !Modules.RESTOCK.running(), 60), "ingots left " + count("iron_ingot"));
+        turn("nachschub", false);
+    }
+
+    private static int count0or(net.minecraft.world.item.Item item) {
+        return p().getInventory().countItem(item);
+    }
+
+    /** A witch, a creeper and a skeleton around somebody who is hurt already. */
+    private void siege() throws Exception {
+        cmd("time set midnight");
+        for (int run = 1; run <= 5; run++) {
+            reset();
+            equip(true);
+            cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+            cmd("fill -5 -60 -5 5 -57 5 stone outline");
+            cmd("fill -4 -60 -4 4 -57 4 air");
+            cmd("damage @p 13 minecraft:magic");
+            for (String e : List.of("witch 3 -60 3 {PersistenceRequired:1b}", "creeper -4 -60 3 {PersistenceRequired:1b}",
+                    "skeleton 3 -60 -4 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}],HandItems:[{id:\"minecraft:bow\"},{}]}")) cmd("summon " + e);
+            float[] low = {20};
+            int before = deaths;
+            long start = System.currentTimeMillis();
+            turn("autofight", true);
+            boolean won = until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0("witch") + alive0("creeper") + alive0("skeleton") == 0; }, 90);
+            check("siege, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
+                    deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
+            turn("autofight", false);
+        }
+        cmd("time set noon");
+    }
+
+    /** Both deaths of the first long run again: a creeper waits outside while the shelter opens, and a siege with the blocks in the backpack. */
+    private void replay(int runs, String... scenes) throws Exception {
+        cmd("time set midnight");
+        for (String scene : scenes) for (int run = 1; run <= runs; run++) {
+            reset();
+            equip(true);
+            cmd("item replace entity @p hotbar.3 with air");
+            cmd("item replace entity @p inventory.0 with cobblestone 64");
+            cmd("fill -5 -60 -5 5 -57 5 stone outline");
+            cmd("fill -4 -60 -4 4 -57 4 air");
+            on(() -> p().getInventory().selected = 0);
+            float[] low = {20};
+            int before = deaths;
+            if (scene.equals("creeper")) {
+                cmd("damage @p 6 minecraft:magic");
+                on(() -> m("bunker").run(p()));
+                until(() -> Modules.SHELTER.closed(), 5);
+                cmd("summon creeper 4 -60 4 {PersistenceRequired:1b}");
+            } else {
+                cmd("damage @p 4 minecraft:magic");
+                cmd("summon witch 3 -60 3 {PersistenceRequired:1b}");
+                cmd("summon zombie -3 -60 3 {PersistenceRequired:1b}");
+                cmd("summon skeleton 3 -60 -4 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:bow\"},{}]}");
+            }
+            turn("autofight", true);
+            long start = System.currentTimeMillis();
+            until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0(scene) == 0; }, 80);
+            boolean sword = deaths > before || get(() -> {
+                for (int i = 0; i < 9; i++) if (p().getInventory().getItem(i).is(net.minecraft.world.item.Items.DIAMOND_SWORD)) return true;
+                return false;
+            });
+            check("replay " + scene + ", run " + run, deaths == before && sword, String.format("%.0f s, lowest health %.1f, deaths %d, sword in the hotbar %b, enemy left %d", (System.currentTimeMillis() - start) / 1000.0,
+                    low[0], deaths - before, sword, alive(scene)));
+            turn("autofight", false);
+            on(() -> Modules.SHELTER.reset());
+        }
+        cmd("time set noon");
+    }
+
+    /** The first death of the first long run, from 20:34:50 on: twelve blocks of deepslate around, being taken down beside a witch and a skeleton, without a sword. */
+    private void witchdeath() throws Exception {
+        cmd("time set midnight");
+        for (int run = 1; run <= 5; run++) {
+            reset();
+            equip(true);
+            cmd("item replace entity @p hotbar.0 with cobbled_deepslate 64");
+            for (int i = 1; i < 5; i++) cmd("item replace entity @p hotbar." + i + " with iron_pickaxe");
+            cmd("item replace entity @p hotbar.5 with cooked_beef 16");
+            cmd("fill -5 -60 -5 5 -57 5 stone outline");
+            cmd("fill -4 -60 -4 4 -57 4 air");
+            sleep(10);
+            on(() -> m("bunker").run(p()));
+            until(() -> Modules.SHELTER.closed(), 5);
+            cmd("effect clear @p");
+            cmd("damage @p 7 minecraft:magic");
+            cmd("effect give @p poison 12 0");
+            cmd("summon witch 0.5 -60 3.0 {PersistenceRequired:1b}");
+            cmd("summon skeleton 3.2 -60 0.5 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:bow\"},{}]}");
+            on(() -> p().getInventory().selected = 3);
+            float[] low = {20};
+            int before = deaths;
+            long start = System.currentTimeMillis();
+            // The key opens a closed shelter.
+            on(() -> { if (Modules.SHELTER.closed()) m("bunker").run(p()); });
+            turn("autofight", true);
+            until(() -> { low[0] = Math.min(low[0], p().getHealth()); return low[0] <= 0 || deaths > before || alive0("witch") + alive0("skeleton") == 0; }, 60);
+            sleep(5);
+            check("witch at the open shelter, run " + run, deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d skeleton %d", (System.currentTimeMillis() - start) / 1000.0, low[0],
+                    deaths - before, alive("witch"), alive("skeleton")));
+            turn("autofight", false);
+            on(() -> Modules.SHELTER.reset());
+        }
+        cmd("time set noon");
+    }
+
+    private static final String ORES = "raw_iron,raw_gold,raw_copper,coal,diamond,emerald,redstone,lapis_lazuli";
+
+    private static int ores() {
+        int n = 0;
+        for (String o : ORES.split(",")) n += p().getInventory().countItem(BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(o)));
+        return n;
+    }
+
+    /** Unattended mining in a normal world. Every end is written down and followed by a fresh start elsewhere. */
+    /** The watchdog in tools/selftest.ps1 ends the game when this file stands still. */
+    private static void note(String line) throws java.io.IOException {
+        java.nio.file.Files.writeString(java.nio.file.Path.of("afk-status.txt"), java.time.LocalTime.now().withNano(0) + " " + line + "\n",
+                java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND);
+    }
+
+    private void afk(int segments, int minutes, int attack) throws Exception {
+        for (String c : List.of("gamerule doMobSpawning true", "gamerule doDaylightCycle true", "gamerule keepInventory false")) cmd(c);
+        cmd("clear @p");
+        sleep(10);
+        turn("afkmining", true);
+        check("afk refuses without equipment", !get(() -> m("afkmining").enabled.value), "");
+        List<String> wanted = new java.util.ArrayList<>();
+        for (String o : List.of("iron", "gold", "copper", "coal", "diamond", "emerald", "redstone", "lapis")) wanted.addAll(List.of("minecraft:" + o + "_ore", "minecraft:deepslate_" + o + "_ore"));
+        set("abbauen", "bloecke", wanted);
+        set("bunker", "tempo", 4.0);
+        turn("criticals", true);
+        // Always fresh ground: what an earlier run has dug out would spoil the yield.
+        int place = (int) (System.currentTimeMillis() / 60000 % 5000);
+        for (int i = 0; i < segments; i++) {
+            boolean hard = i % 2 == 1, deep = i == 1 || i == 2, diamond = i >= 2;
+            String name = (hard ? "hard" : "normal") + (deep ? " deep" : " cave") + (diamond ? " diamond" : " iron");
+            int died = deaths, left = 0, total = 0;
+            float low = 20;
+            long end = System.currentTimeMillis() + minutes * 60000L, spent = 0;
+            while (System.currentTimeMillis() < end) try {
+                note(name + ": new place, deaths " + (deaths - died) + ", disconnects " + left);
+                supply(place++, hard, deep, diamond);
+                int before = deaths, had = get(SelfTest::ores), have = had;
+                float runLow = 20;
+                long wave = System.currentTimeMillis() + 5000;
+                long start = System.currentTimeMillis(), noted = start;
+                String why = "time is up";
+                on(() -> m("afkmining").enabled.value = true);
+                sleep(10);
+                while (System.currentTimeMillis() < end) {
+                    float[] now = get(() -> p() == null || MC().level == null ? null : new float[] {p().getHealth(), ores(), m("afkmining").enabled.value ? 1 : 0});
+                    if (deaths > before) { why = "DIED"; runLow = 0; break; }
+                    if (now == null) {
+                        why = "left: " + get(() -> MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen d ? d.getNarrationMessage().getString() : String.valueOf(MC().screen));
+                        left++;
+                        break;
+                    }
+                    if (attack > 0 && System.currentTimeMillis() > wave) {
+                        wave = System.currentTimeMillis() + attack * 1000L;
+                        wave();
+                    }
+                    runLow = Math.min(runLow, now[0]);
+                    have = Math.max(have, (int) now[1]);
+                    if (now[2] == 0) { why = "switched itself off"; break; }
+                    if (System.currentTimeMillis() - noted > 120000) {
+                        noted = System.currentTimeMillis();
+                        shot("afk-" + name.replace(' ', '-'));
+                        note(String.format("%s: %d min left, health %.1f, lowest %.1f, ores %d, deaths %d, disconnects %d", name, (end - noted) / 60000, now[0], Math.min(low, runLow), total + have - had, deaths - died, left));
+                    }
+                    Thread.sleep(200);
+                }
+                spent += System.currentTimeMillis() - start;
+                total += have - had;
+                low = Math.min(low, runLow);
+                LOG.info("SELFTEST afk run {}: {} s, lowest health {}, ores {}, {}", name, (System.currentTimeMillis() - start) / 1000, runLow, have - had, why.replaceAll("\\s+", " "));
+                LOG.info("SELFTEST afk ticks {}", TIME);
+                TIME.clear();
+                on(() -> m("afkmining").enabled.value = false);
+                sleep(20);
+                if (get(() -> MC().player == null)) rejoin();
+            } catch (RuntimeException e) {
+                // Mostly a disconnect at an awkward moment; the run has to go on.
+                LOG.error("SELFTEST afk trouble, going on", e);
+                note(name + ": trouble " + e);
+                if (get(() -> MC().player == null)) rejoin();
+                else sleep(100);
+            }
+            LOG.info("SELFTEST afk sum {}: {} min mining, deaths {}, lowest health {}, disconnects {}, ores {} = {} per hour",
+                    name, spent / 60000, deaths - died, low, left, total, spent == 0 ? 0 : total * 3600000L / spent);
+        }
+    }
+
+    private static final java.util.Random DICE = new java.util.Random(1);
+
+    /** One to three monsters on free floor nearby, as a dark cave would send them. */
+    private static void wave() {
+        List<BlockPos> spots = get(() -> {
+            List<BlockPos> out = new java.util.ArrayList<>();
+            if (p() == null) return out;
+            for (BlockPos pos : BlockPos.betweenClosed(p().blockPosition().offset(-14, -4, -14), p().blockPosition().offset(14, 4, 14))) {
+                double d = Math.sqrt(pos.distSqr(p().blockPosition()));
+                var l = MC().level;
+                if (d > 5 && l.getBlockState(pos).isAir() && l.getBlockState(pos.above()).isAir() && l.getBlockState(pos.below()).isSolidRender(MC().level, pos.below())) out.add(pos.immutable());
+            }
+            return out;
+        });
+        if (spots.isEmpty()) return;
+        List<String> sent = new java.util.ArrayList<>();
+        for (int i = 0, n = 1 + DICE.nextInt(3); i < n; i++) {
+            BlockPos at = spots.get(DICE.nextInt(spots.size()));
+            String type = List.of("zombie", "zombie", "skeleton", "skeleton", "spider", "creeper", "witch").get(DICE.nextInt(7));
+            sent.add(type);
+            cmd("summon " + type + " " + at.getX() + " " + at.getY() + " " + at.getZ() + (type.equals("skeleton") ? " {HandItems:[{id:\"minecraft:bow\"},{}]}" : ""));
+        }
+        LOG.info("SELFTEST wave {}", sent);
+    }
+
+    private static void rejoin() throws InterruptedException {
+        do {
+            sleep(40);
+            join();
+        } while (!until(() -> MC().player != null && MC().level != null && MC().screen == null, 60));
+        sleep(40);
+    }
+
+    /** Most slots are taken from the start and there are chests, so that storing happens often. */
+    private static boolean crowded;
+
+    private void supply(int place, boolean hard, boolean deep, boolean diamond) throws InterruptedException {
+        cmd("difficulty " + (hard ? "hard" : "normal"));
+        cmd("clear @p");
+        cmd("effect give @p resistance 30 4 true");
+        cmd("effect give @p fire_resistance 30 0 true");
+        cmd("effect give @p instant_health 1 5 true");
+        cmd("effect give @p saturation 1 10 true");
+        int x = 400 + place * 300, y = deep ? -50 : 30;
+        cmd("tp @p " + x + " " + y + " 0");
+        // The area has to be loaded before it can be filled.
+        sleep(100);
+        cmd("fill " + (x - 2) + " " + (y - 1) + " -2 " + (x + 2) + " " + (y + 3) + " 2 stone");
+        cmd("fill " + (x - 1) + " " + y + " -1 " + (x + 1) + " " + (y + 1) + " 1 air");
+        cmd("tp @p " + x + " " + y + " 0");
+        sleep(160);
+        if (!deep) {
+            BlockPos cave = get(SelfTest::cave);
+            LOG.info("SELFTEST afk cave: {}", cave);
+            if (cave != null) cmd("tp @p " + cave.getX() + " " + cave.getY() + " " + cave.getZ());
+        }
+        String m = diamond ? "diamond" : "iron";
+        for (String[] a : new String[][] {{"head", "helmet"}, {"chest", "chestplate"}, {"legs", "leggings"}, {"feet", "boots"}}) cmd("item replace entity @p armor." + a[0] + " with " + m + "_" + a[1]);
+        cmd("item replace entity @p hotbar.0 with " + m + "_sword");
+        for (int i = 1; i < (diamond ? 3 : 5); i++) cmd("item replace entity @p hotbar." + i + " with " + m + "_pickaxe[enchantments={levels:{efficiency:3,unbreaking:3}}]");
+        cmd("item replace entity @p hotbar.5 with cooked_beef 32");
+        cmd("item replace entity @p hotbar.6 with cobblestone 64");
+        cmd("item replace entity @p hotbar.7 with golden_apple 4");
+        if (crowded) {
+            cmd("item replace entity @p hotbar.8 with chest 32");
+            for (int i = 0; i < 17; i++) cmd("item replace entity @p inventory." + i + " with glass 64");
+        }
+        cmd("item replace entity @p weapon.offhand with " + (diamond ? "totem_of_undying" : "shield"));
+        cmd("effect clear @p");
+        sleep(20);
+    }
+
+    /** Dark open floor in a natural cave near the player. */
+    private static BlockPos cave() {
+        var level = MC().level;
+        BlockPos best = null;
+        int most = 60;
+        for (BlockPos pos : BlockPos.betweenClosed(p().blockPosition().offset(-40, -20, -40), p().blockPosition().offset(40, 15, 40))) {
+            if (pos.distManhattan(p().blockPosition()) < 6 || !level.getBlockState(pos).isAir() || !level.getBlockState(pos.above()).isAir() || !level.getBlockState(pos.below()).isSolidRender(MC().level, pos.below()) || level.canSeeSky(pos)) continue;
+            int air = 0;
+            boolean lava = false;
+            for (BlockPos near : BlockPos.betweenClosed(pos.offset(-4, -1, -4), pos.offset(4, 3, 4))) {
+                var b = level.getBlockState(near);
+                if (b.isAir()) air++;
+                lava |= !b.getFluidState().isEmpty();
+            }
+            if (!lava && air > most) {
+                most = air;
+                best = pos.immutable();
+            }
+        }
+        return best;
+    }
+
+    private double drift(String scene, int ticks) throws InterruptedException {
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        sleep(10);
+        Vec3 from = get(() -> p().position());
+        if (scene != null) cmd(scene);
+        sleep(ticks);
+        return get(() -> p().position()).distanceTo(from);
+    }
+
+    private static float exhaustion(net.minecraft.world.food.FoodData f) {
+        try {
+            var field = net.minecraft.world.food.FoodData.class.getDeclaredField("exhaustionLevel");
+            field.setAccessible(true);
+            return field.getFloat(f);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Everything the server has charged so far, read from the server itself: 4 are one food point. */
+    private static double charged() {
+        return get(() -> {
+            var f = MC().getSingleplayerServer().getPlayerList().getPlayers().get(0).getFoodData();
+            float e = exhaustion(f);
+            return e - 4.0 * (f.getSaturationLevel() + f.getFoodLevel());
+        });
+    }
+
+    private void walk(String name, boolean on) throws InterruptedException {
+        on(() -> { MC().options.keyUp.setDown(on); MC().options.keySprint.setDown(on && !name.equals("walk")); MC().options.keyJump.setDown(on && name.equals("sprint and jump")); });
+    }
+
+    private void hunger() throws Exception {
+        for (String name : List.of("sprint", "sprint and jump", "walk", "dig", "hit", "heal")) {
+            double[] cost = new double[2], did = new double[2];
+            for (int i = 0; i < 2; i++) {
+                reset();
+                equip(false);
+                turn("antihunger", i == 1);
+                if (name.equals("hit")) cmd("summon husk 0.5 -60 2.5 {NoAI:1b,Health:1000f,attributes:[{id:\"minecraft:generic.max_health\",base:1000}]}");
+                cmd("effect give @p saturation 1 20 true");
+                sleep(30);
+                if (name.equals("heal")) cmd("effect give @p instant_damage 1 1 true");
+                double before = charged(), z = get(() -> p().getZ());
+                if (name.equals("dig")) {
+                    on(() -> p().getInventory().selected = 1);
+                    for (int n = 0; n < 10; n++) did[i] += dig(new BlockPos(2, -59, 1));
+                } else if (name.equals("hit") || name.equals("heal")) {
+                    if (name.equals("hit")) turn("killaura", true);
+                    sleep(160);
+                    turn("killaura", false);
+                } else {
+                    walk(name, true);
+                    sleep(160);
+                    walk(name, false);
+                    sleep(10);
+                    did[i] = get(() -> p().getZ()) - z;
+                }
+                cost[i] = charged() - before;
+            }
+            turn("antihunger", false);
+            boolean moves = !name.equals("dig") && !name.equals("hit") && !name.equals("heal");
+            check("hunger " + name, (!name.startsWith("sprint") || cost[1] < cost[0] * 0.4) && (moves ? did[1] > did[0] * 0.95 : did[1] <= did[0] * 1.05 + 2),
+                    String.format("exhaustion %.2f without, %.2f with; %s %.0f and %.0f", cost[0], cost[1], moves ? "blocks" : "ticks", did[0], did[1]));
+        }
+    }
+
+    private double run(int ticks) throws InterruptedException {
+        cmd("tp @p 0.5 -60 0.5 0 0");
+        // The server reports saturation only when it runs out, so use that up first and count food points.
+        cmd("effect give @p saturation 1 20 true");
+        sleep(30);
+        cmd("effect give @p hunger 20 255 true");
+        until(() -> p().getFoodData().getFoodLevel() <= 16, 20);
+        cmd("effect clear @p");
+        sleep(10);
+        int before = get(() -> p().getFoodData().getFoodLevel());
+        on(() -> { MC().options.keyUp.setDown(true); MC().options.keySprint.setDown(true); });
+        sleep(ticks);
+        on(() -> { MC().options.keyUp.setDown(false); MC().options.keySprint.setDown(false); });
+        sleep(10);
+        return before - get(() -> p().getFoodData().getFoodLevel());
+    }
+
+    private int dig(BlockPos pos) throws InterruptedException {
+        cmd("setblock " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + " iron_block");
+        sleep(10);
+        int[] ticks = new int[1];
+        on(() -> MC().gameMode.startDestroyBlock(pos, Direction.NORTH));
+        while (ticks[0]++ < 200 && !get(() -> MC().level.getBlockState(pos).isAir())) {
+            on(() -> MC().gameMode.continueDestroyBlock(pos, Direction.NORTH));
+            Thread.sleep(50);
+        }
+        sleep(20);
+        return get(() -> MC().level.getBlockState(pos).isAir()) ? ticks[0] : -1;
+    }
+
+    private int place(boolean fast) throws InterruptedException {
+        reset();
+        turn("fastplace", fast);
+        set("speed", "mehr", 3.0);
+        turn("speed", true);
+        cmd("item replace entity @p hotbar.0 with cobblestone 64");
+        cmd("tp @p 0.5 -60 0.5 0 50");
+        sleep(10);
+        on(() -> { p().getInventory().selected = 0; MC().options.keyUse.setDown(true); MC().options.keyDown.setDown(true); });
+        sleep(30);
+        on(() -> { MC().options.keyUse.setDown(false); MC().options.keyDown.setDown(false); });
+        sleep(20);
+        turn("speed", false);
+        set("speed", "mehr", 0.5);
+        return 64 - count("cobblestone");
+    }
+
+    /** Average brightness of the picture, 0 to 255. */
+    private static double light() throws Exception {
+        sleep(30);
+        var out = new java.util.concurrent.CompletableFuture<Double>();
+        on(() -> {
+            var image = Screenshot.takeScreenshot(MC().getMainRenderTarget());
+            double sum = 0;
+            int n = 0;
+            // Without the lower quarter, where hand and hotbar are.
+            for (int x = 0; x < image.getWidth(); x += 16) for (int y = 0; y < image.getHeight() * 3 / 4; y += 16, n++) {
+                int c = image.getPixelRGBA(x, y);
+                sum += ((c >> 16 & 255) + (c >> 8 & 255) + (c & 255)) / 3.0;
+            }
+            image.close();
+            out.complete(sum / n);
+        });
+        return out.get(20, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    private void sight() throws Exception {
+        reset();
+        cmd("fill -6 -60 -6 6 -54 12 stone hollow");
+        double dark = light();
+        turn("fullbright", true);
+        double bright = light();
+        turn("fullbright", false);
+        check("fullbright lights a closed room", bright > dark + 20 && bright > dark * 2, String.format("%.0f without, %.0f with", dark, bright));
+
+        reset();
+        double day = light();
+        for (String e : List.of("blindness", "darkness")) {
+            cmd("effect give @p " + e + " 60 0 true");
+            double blind = light();
+            turn("antiblind", true);
+            double seeing = light();
+            turn("antiblind", false);
+            cmd("effect clear @p");
+            check("antiblind against " + e, blind < day * 0.8 && Math.abs(seeing - day) < day * 0.1, String.format("%.0f normal, %.0f without, %.0f with", day, blind, seeing));
+        }
+        var nausea = net.minecraft.world.effect.MobEffects.CONFUSION;
+        cmd("effect give @p nausea 60 0 true");
+        sleep(10);
+        boolean ill = get(() -> p().hasEffect(nausea));
+        turn("antiwobble", true);
+        sleep(5);
+        check("antiwobble removes nausea", ill && !get(() -> p().hasEffect(nausea)), "had it before " + ill);
+        turn("antiwobble", false);
+        cmd("effect clear @p");
+
+        if (!BaritoneLink.loaded()) return;
+        // No second person here: a player that only this client knows, which is all Baritone looks at.
+        reset();
+        var other = get(() -> {
+            var o = new net.minecraft.client.player.RemotePlayer(MC().level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Zielperson"));
+            o.setPos(12.5, -60, 12.5);
+            MC().level.addEntity(o);
+            return o;
+        });
+        set("folgen", "spieler", "zielperson");
+        on(() -> m("folgen").run(p()));
+        boolean came = until(() -> p().distanceTo(other) < 5, 20);
+        on(() -> other.setPos(-10.5, -60, 12.5));
+        check("baritone follows a player who moves", came && until(() -> p().distanceTo(other) < 5, 20), "first " + came + ", distance " + get(() -> p().distanceTo(other)));
+        on(() -> m("stopp").run(p()));
+        on(() -> other.discard());
+    }
+
+    // ---- Real clicks and keys: handed to Minecraft where GLFW would do it, nothing global ----
+
+    private static Object handler(Object on, String name, Class<?>[] types, Object... values) {
+        try {
+            var method = on.getClass().getDeclaredMethod(name, types);
+            method.setAccessible(true);
+            return method.invoke(on, values);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void mouse(double x, double y) {
+        var w = MC().getWindow();
+        handler(MC().mouseHandler, "onMove", new Class<?>[] {long.class, double.class, double.class}, w.getWindow(),
+                x * w.getScreenWidth() / w.getWidth(), y * w.getScreenHeight() / w.getHeight());
+    }
+
+    private static void button(boolean down) {
+        handler(MC().mouseHandler, "onPress", new Class<?>[] {long.class, int.class, int.class, int.class}, MC().getWindow().getWindow(), 0, down ? 1 : 0, 0);
+    }
+
+    private static void key(int key) throws InterruptedException {
+        for (int action : new int[] {1, 0}) {
+            on(() -> MC().keyboardHandler.keyPress(MC().getWindow().getWindow(), key, 0, action, 0));
+            sleep(3);
+        }
+    }
+
+    /** Middle and size of a control of the open menu, in pixels. */
+    private static int[] zone(String id) {
+        return get(() -> {
+            try {
+                var field = MenuScreen.class.getDeclaredField("zones");
+                field.setAccessible(true);
+                for (Object z : (List<?>) field.get(MC().screen)) {
+                    int[] v = new int[4];
+                    String[] names = {"x", "y", "w", "h"};
+                    for (int i = 0; i < 4; i++) v[i] = (int) handler(z, names[i], new Class<?>[0]);
+                    if (handler(z, "id", new Class<?>[0]).equals(id)) return v;
+                }
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+            throw new IllegalStateException("no control " + id);
+        });
+    }
+
+    private static void click(String id) throws InterruptedException {
+        int[] z = zone(id);
+        on(() -> { mouse(z[0] + z[2] / 2.0, z[1] + z[3] / 2.0); button(true); });
+        sleep(2);
+        on(() -> button(false));
+        sleep(6);
+    }
+
+    private void input() throws Exception {
+        reset();
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_INSERT);
+        check("insert opens the menu", get(() -> MC().screen instanceof MenuScreen), get(() -> String.valueOf(MC().screen)));
+        click("tab.BEWEGEN");
+        click("on.step");
+        check("a click switches a function on", get(() -> m("step").enabled.value), "");
+        click("on.step");
+        check("a second click switches it off", !get(() -> m("step").enabled.value), "");
+
+        click("key.step");
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_F9);
+        check("a key can be chosen", get(() -> m("step").key.getTranslatedKeyMessage().getString()).equals("F9"), get(() -> m("step").key.getTranslatedKeyMessage().getString()));
+
+        click("tab.KAMPF");
+        click("card.autofight");
+        var range = (Setting.Num) m("autofight").settings.stream().filter(v -> v instanceof Setting.Num).findFirst().orElseThrow();
+        double before = range.value;
+        on(() -> {
+            ((Setting.Bool) m("autofight").settings.stream().filter(v -> v.key.equals("mutauto")).findFirst().orElseThrow()).value = false;
+        });
+        int[] z = zone("set." + range.key);
+        on(() -> { mouse(z[0] + z[2] * 0.5, z[1] + z[3] / 2.0); button(true); });
+        sleep(3);
+        // The game only passes drags on while it has the focus, which the hidden window never gets.
+        on(() -> {
+            double scale = MC().getWindow().getGuiScale();
+            MC().screen.mouseDragged((z[0] + z[2] * 0.95) / scale, (z[1] + z[3] / 2.0) / scale, 0, 1, 0);
+        });
+        sleep(20);
+        on(() -> button(false));
+        check("the slider follows the mouse", range.value > before + (range.max - before) * 0.5, range.key + " " + before + " -> " + range.value);
+        range.value = before;
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+        check("escape closes only the panel", get(() -> MC().screen instanceof MenuScreen), "");
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
+        check("escape closes the menu", get(() -> MC().screen == null), get(() -> String.valueOf(MC().screen)));
+
+        key(org.lwjgl.glfw.GLFW.GLFW_KEY_F9);
+        check("the chosen key switches the function in the game", get(() -> m("step").enabled.value), "");
+        turn("step", false);
+        on(() -> { m("step").key.setKey(com.mojang.blaze3d.platform.InputConstants.UNKNOWN); net.minecraft.client.KeyMapping.resetMapping(); });
+    }
+
+    private void again() throws Exception {
+        reset();
+        double normal = run(400);
+        turn("antihunger", true);
+        double saved = run(400);
+        turn("antihunger", false);
+        check("antihunger", saved < normal * 0.7, String.format("%.1f food points without, %.1f with, for 20 s of sprinting", normal, saved));
+
+        reset();
+        turn("antispam", true);
+        var lines = net.minecraft.client.gui.components.ChatComponent.class.getDeclaredField("allMessages");
+        lines.setAccessible(true);
+        for (int i = 0; i < 5; i++) { cmd("tellraw @a \"spam\""); sleep(4); }
+        String top = get(() -> {
+            try { return ((net.minecraft.client.GuiMessage) ((List<?>) lines.get(MC().gui.getChat())).getFirst()).content().getString(); }
+            catch (IllegalAccessException e) { return e.toString(); }
+        });
+        check("antispam folds 5 equal messages", top.equals("spam [x5]"), top);
+        turn("antispam", false);
+
+        int few = place(false), many = place(true);
+        turn("fastplace", false);
+        check("fastplace", many > few, few + " blocks in 1.5 s without, " + many + " with");
+    }
+
+    private void rest() throws Exception {
+        set("antiafk", "sekunden", 10.0);
+        turn("antiafk", true);
+        check("antiafk moves after 10 s", until(() -> p().getYRot() != 0, 14), get(() -> p().getYRot()));
+        turn("antiafk", false);
+
+        String cow = "summon cow 0.7 -60 0.7";
+        double pushed = drift(cow, 40);
+        cmd("kill @e[type=cow]");
+        turn("antientitypush", true);
+        double held = drift(cow, 40);
+        turn("antientitypush", false);
+        check("antientitypush", pushed > 0.1 && held < 0.02, String.format("%.2f without, %.2f with", pushed, held));
+
+        reset();
+        cmd("fill -1 -60 -4 1 -59 20 stone");
+        cmd("fill 0 -60 -3 0 -59 19 air");
+        cmd("setblock 0 -60 -3 water");
+        sleep(80);
+        pushed = drift(null, 40);
+        turn("antiwaterpush", true);
+        held = drift(null, 40);
+        turn("antiwaterpush", false);
+        check("antiwaterpush", pushed > 0.3 && held < 0.05, String.format("%.2f without, %.2f with", pushed, held));
+
+        reset();
+        cmd("item replace entity @p hotbar.0 with dirt");
+        cmd("item replace entity @p hotbar.1 with diamond_pickaxe");
+        cmd("item replace entity @p hotbar.2 with diamond_shovel");
+        cmd("setblock 0 -59 2 stone");
+        cmd("tp @p 0.5 -60 0.5 0 20");
+        on(() -> p().getInventory().selected = 0);
+        turn("autotool", true);
+        sleep(6);
+        on(() -> MC().options.keyAttack.setDown(true));
+        sleep(6);
+        int slot = get(() -> p().getInventory().selected);
+        on(() -> MC().options.keyAttack.setDown(false));
+        check("autotool takes the pickaxe for stone", slot == 1, "slot " + slot + ", looking at " + get(() -> String.valueOf(MC().hitResult.getType())));
+        turn("autotool", false);
+
+        reset();
+        cmd("item replace entity @p hotbar.0 with iron_pickaxe");
+        sleep(6);
+        on(() -> p().getInventory().selected = 0);
+        int slow = dig(new BlockPos(0, -59, 2));
+        turn("fastbreak", true);
+        int fast = dig(new BlockPos(0, -59, 2));
+        turn("fastbreak", false);
+        check("fastbreak, accepted by the server", slow > 0 && fast > 0 && fast < slow * 0.85, slow + " ticks without, " + fast + " with (-1 = put back)");
+
+
+        reset();
+        set("muell", "liste", new java.util.ArrayList<>(List.of("minecraft:dirt")));
+        // The largest stack of blocks stays for the shelter.
+        cmd("give @p cobblestone 40");
+        cmd("give @p dirt 20");
+        cmd("give @p stone 20");
+        cmd("give @p dirt[custom_name='\"Andenken\"'] 1");
+        sleep(10);
+        on(() -> m("muell").run(p()));
+        sleep(20);
+        check("trash throws only plain dirt away", count("dirt") == 1 && count("stone") == 20, count("dirt") + " dirt, " + count("stone") + " stone");
+
+        reset();
+        cmd("item replace entity @p inventory.5 with cobblestone 64");
+        cmd("item replace entity @p hotbar.0 with cobblestone 6");
+        sleep(6);
+        turn("nachfuellen", true);
+        sleep(20);
+        int bar = get(() -> p().getInventory().getItem(0).getCount());
+        check("refill", bar == 64, bar + " in the hotbar slot");
+        turn("nachfuellen", false);
+
+        if (!BaritoneLink.loaded()) return;
+        reset();
+        cmd("fill -6 -60 5 6 -58 5 stone");
+        set("ziel", "ziel", "8 -60 14");
+        on(() -> m("ziel").run(p()));
+        check("baritone reaches a goal behind a wall", until(() -> p().position().distanceTo(new Vec3(8.5, -60, 14.5)) < 1.5, 30), get(() -> p().position().toString()));
+        on(BaritoneLink::stop);
+    }
+
+    /** Bow, potions, and five times the lost fight without blocks. */
+    private void tactics() throws Exception {
+        set("autofight", "umkreis", 16.0);
+        equip(false);
+        cmd("item replace entity @p hotbar.5 with bow");
+        cmd("item replace entity @p inventory.0 with arrow 32");
+        cmd("summon zombie 0 -60 15 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+        cmd("time set midnight");
+        turn("autofight", true);
+        boolean dead = until(() -> alive0("zombie") == 0, 40);
+        check("autofight uses the bow at a distance", dead && count("arrow") < 32, (32 - count("arrow")) + " arrows, health " + get(() -> p().getHealth()));
+        turn("autofight", false);
+
+        reset();
+        cmd("item replace entity @p hotbar.0 with iron_sword");
+        cmd("item replace entity @p armor.chest with iron_chestplate");
+        cmd("item replace entity @p hotbar.5 with potion[potion_contents={potion:\"minecraft:strength\"}]");
+        cmd("item replace entity @p hotbar.6 with potion[potion_contents={potion:\"minecraft:strong_healing\"}]");
+        cmd("item replace entity @p hotbar.7 with splash_potion[potion_contents={potion:\"minecraft:strong_healing\"}]");
+        for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 15 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+        cmd("damage @p 9 minecraft:magic");
+        turn("autofight", true);
+        boolean[] strong = new boolean[1];
+        until(() -> {
+            strong[0] |= p().hasEffect(net.minecraft.world.effect.MobEffects.DAMAGE_BOOST);
+            return alive0("zombie") == 0 || !p().isAlive();
+        }, 60);
+        check("autofight with potions", get(() -> p().isAlive()) && (strong[0] || count("potion") + count("splash_potion") < 3),
+                "strength " + strong[0] + ", potions left " + (count("potion") + count("splash_potion")) + ", zombies left " + alive("zombie") + ", health " + get(() -> p().getHealth()));
+        turn("autofight", false);
+        set("autofight", "umkreis", 8.0);
+        cmd("time set noon");
+    }
+
+    /** Three zombies: a sword and a chest plate have to win, nearly dead without blocks only shows how it ends. */
+    private void group() throws Exception {
+        cmd("time set midnight");
+        for (int run = 1; run <= 4; run++) {
+            reset();
+            cmd("item replace entity @p hotbar.0 with iron_sword");
+            cmd("item replace entity @p armor.chest with iron_chestplate");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 7 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+            float[] low = {20};
+            int before = deaths;
+            long start = System.currentTimeMillis();
+            turn("autofight", true);
+            boolean won = until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0("zombie") == 0; }, 60);
+            check("group with iron sword, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, zombies left %d", (System.currentTimeMillis() - start) / 1000.0, low[0], alive("zombie")));
+            turn("autofight", false);
+        }
+        for (int run = 1; run <= 3; run++) {
+            reset();
+            cmd("item replace entity @p hotbar.0 with wooden_sword");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 16");
+            for (int i = 0; i < 3; i++) cmd("summon zombie " + (i * 2 - 2) + " -60 7 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+            cmd("damage @p 14 minecraft:magic");
+            sleep(5);
+            float[] low = {20};
+            int before = deaths;
+            turn("autofight", true);
+            until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0("zombie") == 0; }, 25);
+            check("no blocks, run " + run, deaths == before, String.format("lowest health %.1f, last %.1f, zombies left %d", low[0], get(() -> p().getHealth()), alive("zombie")));
+            if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+            turn("autofight", false);
+        }
+        cmd("time set noon");
+    }
+
+    /** Longer than the 4 seconds a server tolerates without allow-flight. */
+    private void flight() throws Exception {
+        cmd("tp @p 0.5 -50 0.5");
+        turn("flight", true);
+        boolean kicked = until(() -> p() == null, 10);
+        check("flight for 10 s", !kicked, kicked ? "kicked" : get(() -> p().getY()));
+        if (!kicked) turn("flight", false);
+    }
+}
