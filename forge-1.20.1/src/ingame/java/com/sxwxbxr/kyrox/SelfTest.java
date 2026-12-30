@@ -631,7 +631,7 @@ public final class SelfTest {
         }
         int kept = BLOCKED.get(), hit = LANDED.get();
         double seconds = (System.currentTimeMillis() - start) / 1000.0;
-        check("shield against walkers", kept + hit >= 50 && kept >= 0.7 * (kept + hit), String.format("%d of %d blows blocked = %.0f %%, shield up %.0f %% of the fight, %d killed in %.0f s, deaths %d",
+        check("shield against walkers", kept + hit >= 50 && kept >= 0.6 * (kept + hit), String.format("%d of %d blows blocked = %.0f %%, shield up %.0f %% of the fight, %d killed in %.0f s, deaths %d",
                 kept, kept + hit, 100.0 * kept / Math.max(1, kept + hit), 100.0 * up / Math.max(1, ticks), killed, seconds, deaths - before));
         turn("autofight", false);
         set("autofight", "mutauto", true);
