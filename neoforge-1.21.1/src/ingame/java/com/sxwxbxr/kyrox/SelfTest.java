@@ -82,9 +82,10 @@ public final class SelfTest {
                 MC().options.pauseOnLostFocus = false;
                 MC().options.hideGui = false;
                 size(1600, 900);
+                // AFK mining needs caves and ores, everything else the flat floor.
                 if (SERVER == null) MC().createWorldOpenFlows().createFreshLevel("kyrox-test-" + System.currentTimeMillis(),
                         new LevelSettings("Kyrox Client-Test", GameType.SURVIVAL, false, Difficulty.NORMAL, true, new net.minecraft.world.level.GameRules(), WorldDataConfiguration.DEFAULT),
-                        new WorldOptions(1, false, false), r -> r.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), MC().screen);
+                        new WorldOptions(1, false, false), r -> r.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET).getHolderOrThrow(parts.stream().anyMatch(x -> x.startsWith("afk")) ? WorldPresets.NORMAL : WorldPresets.FLAT).value().createWorldDimensions(), MC().screen);
             });
             LOG.info("SELFTEST window visible: {}, focused: {}, master volume: {}", get(() -> org.lwjgl.glfw.GLFW.glfwGetWindowAttrib(MC().getWindow().getWindow(), org.lwjgl.glfw.GLFW.GLFW_VISIBLE)),
                     get(() -> MC().isWindowActive()), get(() -> MC().options.getSoundSourceVolume(net.minecraft.sounds.SoundSource.MASTER)));
@@ -1211,7 +1212,14 @@ public final class SelfTest {
             boolean open = until(() -> !Modules.SHELTER.running(), 60);
             sleep(20);
             check("bunker heals and is taken back", open && get(() -> p().getHealth()) > 15 && count("cobblestone") >= before - 1,
-                    "health " + get(() -> p().getHealth()) + ", cobblestone " + count("cobblestone") + " of " + before);
+                    "health " + get(() -> p().getHealth()) + ", cobblestone " + count("cobblestone") + " of " + before + get(() -> {
+                        int standing = 0, lying = 0;
+                        for (BlockPos q : BlockPos.betweenClosed(p().blockPosition().offset(-4, -1, -4), p().blockPosition().offset(4, 3, 4)))
+                            if (MC().level.getBlockState(q).is(net.minecraft.world.level.block.Blocks.COBBLESTONE)) standing++;
+                        for (Entity e : MC().level.entitiesForRendering())
+                            if (e instanceof net.minecraft.world.entity.item.ItemEntity i && i.getItem().is(net.minecraft.world.item.Items.COBBLESTONE)) lying += i.getItem().getCount();
+                        return ", standing " + standing + ", lying " + lying;
+                    }));
         }
     }
 
