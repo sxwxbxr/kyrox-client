@@ -902,7 +902,7 @@ public final class SelfTest {
         on(BaritoneLink::stop);
         cmd("tp @p 0.5 4 0.5 0 0");
         cmd("fill 3 4 0 3 5 0 air");
-        check("zombie is fought once the wall is open", until(() -> alive0("zombie") == 0, 20), get(() -> Modules.AUTO_FIGHT.status() + ", me " + p().getPositionVector()));
+        check("zombie is fought once the wall is open", until(() -> alive0("zombie") == 0, 20), get(() -> Modules.AUTO_FIGHT.status() + ", me " + p().getPositionVector() + ", defending " + Modules.AUTO_FIGHT.defending() + ", zombie " + Targets.near(p(), 16, false, false, false).stream().map(e -> e.getPositionVector() + " sees " + p().canEntityBeSeen(e)).collect(java.util.stream.Collectors.toList())));
         turn("autofight", false);
         cmd("time set 6000");
     }
@@ -1528,7 +1528,7 @@ public final class SelfTest {
         slot("hotbar.6", "potion 1 0 {Potion:\"minecraft:strong_healing\"}");
         slot("hotbar.7", "splash_potion 1 0 {Potion:\"minecraft:strong_healing\"}");
         for (int i = 0; i < 3; i++) summon("zombie", (i * 2 - 2) + " 4 15", "iron_helmet", "");
-        hurt(player -> DamageSource.MAGIC, 4);
+        hurt(player -> DamageSource.MAGIC, 12);
         turn("autofight", true);
         boolean[] strong = new boolean[1];
         int before = deaths;

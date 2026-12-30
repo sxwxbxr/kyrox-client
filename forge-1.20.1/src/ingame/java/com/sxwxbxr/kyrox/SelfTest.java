@@ -191,9 +191,11 @@ public final class SelfTest {
         float now = p.getHealth();
         if (now < seen) {
             var by = p.getLastDamageSource();
-            LOG.info("SELFTEST hurt {} -> {} by {}{}, bunker {} closed {}, fight: {}, near {}, at {}", seen, now, by == null ? "?" : by.getMsgId(), by == null || by.getEntity() == null ? "" : " of " + by.getEntity().getType().toShortString(),
+            LOG.info("SELFTEST hurt {} -> {} by {}{}, bunker {} closed {}, fight: {}, near {}, at {}, {}", seen, now, by == null ? "?" : by.getMsgId(), by == null || by.getEntity() == null ? "" : " of " + by.getEntity().getType().toShortString(),
                     Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status(),
-                    Targets.near(p, 10, false, false, false).stream().map(e -> e.getType().toShortString() + String.format(" %.1f", Targets.distance(p, e))).toList(), p.blockPosition().toShortString());
+                    Targets.near(p, 10, false, false, false).stream().map(e -> e.getType().toShortString() + String.format(" %.1f", Targets.distance(p, e))).toList(), p.blockPosition().toShortString(),
+                    "exact " + p.position() + " motion " + p.getDeltaMovement() + " speed " + p.getSpeed() + " input " + p.input.forwardImpulse + " " + p.input.leftImpulse + " jump " + p.input.jumping + " sneak " + p.input.shiftKeyDown
+                            + " ground " + p.onGround() + " using " + p.isUsingItem() + " vehicle " + p.getVehicle() + " effects " + p.getActiveEffects() + " feet " + p.level().getBlockState(p.blockPosition()).getBlock());
         }
         seen = now;
     }
@@ -1400,7 +1402,7 @@ public final class SelfTest {
             cmd("item replace entity @p hotbar.2 with cooked_beef 16");
             sleep(10);
             turn("autofight", true);
-            if (!get(BaritoneLink::working)) on(() -> m("abbauen").run(p()));
+            if (!get(() -> m("afkmining").enabled.value)) turn("afkmining", true);
             boolean began = until(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 2, 30);
             cmd("time set midnight");
             cmd("execute at @p run summon zombie ~4 ~ ~5 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",Count:1b}]}");
@@ -1417,6 +1419,7 @@ public final class SelfTest {
             if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); reset(); equip(true); }
         }
         on(BaritoneLink::stop);
+        turn("afkmining", false);
         turn("autofight", false);
         cmd("time set noon");
         check("mining goes on after every fight", stalls == 0 && deaths == before, round + " rounds, " + stalls + " stood still, " + lost + " fights not won in 45 s, " + mined + " diamonds, deaths " + (deaths - before));
