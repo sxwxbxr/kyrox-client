@@ -354,11 +354,14 @@ public final class Restock extends Module {
     private void place(EntityPlayerSP p) {
         BlockPos at = smelting() ? oven : table;
         if (at != null) {
-            if (!there(p, at, smelting() ? Craft.FURNACE : Craft.TABLE)) {
+            // Judged only after the server's answer: in RLCraft a furnace is gone for a moment after placing.
+            if (age <= CONFIRMED) return;
+            if (there(p, at, smelting() ? Craft.FURNACE : Craft.TABLE)) go(Phase.OPEN);
+            else {
                 if (smelting()) oven = null;
                 else table = null;
                 fail(p, "the block was refused");
-            } else if (age > CONFIRMED) go(Phase.OPEN);
+            }
             return;
         }
         if (age > ANSWER) {
@@ -603,9 +606,9 @@ public final class Restock extends Module {
             if (packed.contains(Recipes.id(e.getItem())) && (next == null || p.getDistanceSq(e) < p.getDistanceSq(next))) next = e;
         if (next == null && age > 20 || age > 100) go(Phase.IDLE);
         else if (next != null) {
-            Control.move(next.posX - p.posX, next.posZ - p.posZ, p.collidedHorizontally, false);
             // RLCraft's ItemPhysic only lets sneaking players pick up.
-            if (Loader.isModLoaded("itemphysic")) Control.sneak();
+            if (Loader.isModLoaded("itemphysic") && Math.hypot(next.posX - p.posX, next.posZ - p.posZ) < 0.7) Control.stand(false);
+            else Control.move(next.posX - p.posX, next.posZ - p.posZ, p.collidedHorizontally, false);
         }
     }
 }

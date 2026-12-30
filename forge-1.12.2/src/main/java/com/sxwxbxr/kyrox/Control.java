@@ -30,11 +30,6 @@ public final class Control {
         sprint = sprinting;
     }
 
-    /** Sneaks while doing what {@link #move} asked for. */
-    public static void sneak() {
-        sneak = true;
-    }
-
     /** Stands still and sneaks. @param overKeys even while movement keys are pressed */
     public static void stand(boolean overKeys) {
         move(0, 0, false, false);
