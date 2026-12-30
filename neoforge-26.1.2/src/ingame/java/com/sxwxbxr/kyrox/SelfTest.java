@@ -1729,21 +1729,23 @@ public final class SelfTest {
 
     /** Material out of a wireless storage. */
     private void storages() throws Exception {
+        // In the ground, which the reset leaves alone below the grass.
         cmd("recipe give @p *");
-        BlockPos at = new BlockPos(12, -60, 12);
-        String place = "{dimension:\"minecraft:overworld\",pos:[I;12,-60,12]}";
+        BlockPos at = new BlockPos(12, -63, 12);
+        String place = "{dimension:\"minecraft:overworld\",pos:[I;12,-63,12]}";
         if (net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) {
-            cmd("setblock 12 -60 12 refinedstorage:creative_controller");
-            cmd("setblock 13 -60 12 refinedstorage:creative_storage_block");
-            cmd("setblock 12 -59 12 refinedstorage:wireless_transmitter[direction=up]");
+            cmd("setblock 12 -63 12 refinedstorage:creative_controller");
+            cmd("setblock 13 -63 12 refinedstorage:creative_storage_block");
+            cmd("setblock 12 -62 12 refinedstorage:wireless_transmitter[direction=up]");
             storage("Refined Storage", "refinedstorage:creative_wireless_grid[refinedstorage:network_location=" + place + "]",
                     (l, id, n) -> n > 0 ? StorageSetup.Refined.put(l, at, id, n) : StorageSetup.Refined.amount(l, at, id));
         }
         if (net.neoforged.fml.ModList.get().isLoaded("ae2")) {
-            cmd("setblock 12 -60 12 ae2:wireless_access_point[facing=up]");
-            cmd("setblock 12 -61 12 ae2:creative_energy_cell");
-            cmd("setblock 12 -62 12 ae2:drive");
-            BlockPos drive = at.below(2);
+            cmd("fill 12 -62 12 13 -63 13 dirt");
+            cmd("setblock 12 -63 12 ae2:wireless_access_point[facing=west]");
+            cmd("setblock 13 -63 12 ae2:creative_energy_cell");
+            cmd("setblock 13 -63 13 ae2:drive");
+            BlockPos drive = at.south().east();
             sleep(10);
             server(l -> { StorageSetup.Applied.cell(l, drive); return 0L; });
             storage("AE2", "ae2:wireless_terminal[ae2:wireless_link_target=" + place + ",ae2:stored_energy=1000000.0d]",
