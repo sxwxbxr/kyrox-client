@@ -83,7 +83,7 @@ final class Depot {
         phase = Phase.OFF;
     }
 
-    private static boolean enemies(LocalPlayer p) {
+    static boolean enemies(LocalPlayer p) {
         return Targets.near(p, 8, true, false, false).stream().anyMatch(e -> Targets.distance(p, e) < 4 || p.hasLineOfSight(e));
     }
 
@@ -143,7 +143,7 @@ final class Depot {
     }
 
     /** Nearest free place in sight where a chest opens and does not join another one. */
-    private static BlockPos spot(LocalPlayer p) {
+    static BlockPos spot(LocalPlayer p) {
         BlockPos best = null;
         for (BlockPos at : BlockPos.betweenClosed(p.blockPosition().offset(-2, -1, -2), p.blockPosition().offset(2, 1, 2))) {
             var s = p.level().getBlockState(at);
@@ -197,6 +197,7 @@ final class Depot {
 
     private boolean spare(LocalPlayer p, ItemStack s) {
         if (s.isEmpty() || s.is(Items.CHEST) || com.sxwxbxr.kyrox.modules.Items.AutoTotem.totem(s)) return false;
+        if (p.getInventory().countItem(s.getItem()) - s.getCount() < Modules.RESTOCK.needed(s)) return false;
         if (s.getItem() instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())) return Modules.SHELTER.stock(p) - s.getCount() >= BLOCKS_KEPT;
         return p.getInventory().countItem(s.getItem()) - s.getCount() >= own.getOrDefault(s.getItem(), 0);
     }

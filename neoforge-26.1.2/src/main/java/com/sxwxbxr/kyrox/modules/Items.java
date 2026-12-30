@@ -188,7 +188,8 @@ public final class Items {
             for (int i = 0; i < 36; i++) {
                 ItemStack s = p.getInventory().getItem(i);
                 // Named, enchanted or filled items are never trash.
-                if (i == keep || s.isEmpty() || !s.getComponentsPatch().isEmpty() || !list.value.contains(id(s))) continue;
+                if (i == keep || s.isEmpty() || !s.getComponentsPatch().isEmpty() || !list.value.contains(id(s))
+                        || p.getInventory().countItem(s.getItem()) - s.getCount() < Modules.RESTOCK.needed(s)) continue;
                 Hands.click(p, i, 1, ContainerInput.THROW);
                 thrown++;
             }

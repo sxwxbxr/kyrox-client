@@ -10,6 +10,7 @@ import com.sxwxbxr.kyrox.modules.Items;
 import com.sxwxbxr.kyrox.modules.Jobs;
 import com.sxwxbxr.kyrox.modules.Movement;
 import com.sxwxbxr.kyrox.modules.Render;
+import com.sxwxbxr.kyrox.modules.Restock;
 import com.sxwxbxr.kyrox.modules.Shelter;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -46,20 +47,21 @@ public final class Modules {
     public static final Criticals CRITICALS = new Criticals();
     public static final Combat.Timing TIMING = new Combat.Timing();
     public static final Jobs.Mine MINE = new Jobs.Mine();
+    public static final Restock RESTOCK = new Restock();
     public static final AfkMining AFK_MINING = new AfkMining();
 
     public static final List<Module> ALL = List.of(
             XRAY, ESP, FULLBRIGHT,
             new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, new Combat.Killaura(), new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
-            new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
+            new Items.AutoEat(), new Items.AutoTool(), new Items.Sort(), new Items.Trash(), new Items.Refill(), RESTOCK, new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
             AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop()
     );
 
     private static final Map<String, List<Module>> NEEDS = Map.of("CactusMixin", List.of(ANTI_CACTUS), "ChatMixin", List.of(ANTI_SPAM), "EntityMixin", List.of(ANTI_ENTITY_PUSH),
             "LightmapMixin", List.of(FULLBRIGHT), "LivingEntityMixin", List.of(JESUS), "LocalPlayerMixin", List.of(ANTI_HUNGER, NO_FALL),
-            "MinecraftMixin", List.of(SHELTER), "PacketListenerMixin", List.of(ANTI_KNOCKBACK), "PlayerMixin", List.of(ANTI_WATER_PUSH));
+            "MinecraftMixin", List.of(SHELTER, RESTOCK), "PacketListenerMixin", List.of(ANTI_KNOCKBACK), "PlayerMixin", List.of(ANTI_WATER_PUSH));
     private static boolean checked;
 
     private Modules() {}
@@ -109,7 +111,7 @@ public final class Modules {
                 failed(m, e);
             }
         }
-        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running() || AFK_MINING.storing());
+        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running() || AFK_MINING.storing() || RESTOCK.running());
         if (ok) BaritoneLink.resume(p.getX(), p.getY(), p.getZ());
         AFK_MINING.leaveIfWanted(p);
     }
