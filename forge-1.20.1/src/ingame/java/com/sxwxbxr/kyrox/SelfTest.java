@@ -602,13 +602,16 @@ public final class SelfTest {
                     cmd("tp @p 0.5 -60 0.5 0 90");
                 }
                 sleep(30);
+                // Without armour three zombies are a reason to run, which is not the question here.
+                set("autofight", "mutauto", false);
+                set("autofight", "mut", 1.0);
                 for (String m : mode.split(" ")) turn(m, true);
                 long start = System.currentTimeMillis();
                 int switches = 0, slot = get(() -> p().getInventory().selected);
                 double left = 60;
                 Map<String, Integer> hits = new java.util.TreeMap<>();
                 while (left > 0 && System.currentTimeMillis() - start < 20000) {
-                    if (digs) on(() -> MC().options.keyAttack.setDown(true));
+                    if (digs) dig(true);
                     int now = get(() -> p().getInventory().selected);
                     double health = get(() -> {
                         double sum = 0;
@@ -621,12 +624,21 @@ public final class SelfTest {
                     left = health;
                     sleep(1);
                 }
-                on(() -> MC().options.keyAttack.setDown(false));
+                dig(false);
                 check("axe " + mode + " " + kit, left <= 0 && hits.keySet().stream().noneMatch(h -> h.contains("pickaxe") || h.contains("shovel")) && switches <= 1,
                         String.format("%.1f s, %d switches, hits %s", (System.currentTimeMillis() - start) / 1000.0, switches, hits));
                 for (String m : mode.split(" ")) turn(m, false);
+                set("autofight", "mutauto", true);
             }
         }
+    }
+
+    /** The hidden game never holds the mouse, and without that it does not dig. */
+    private static void dig(boolean down) {
+        on(() -> {
+            MC().options.keyAttack.setDown(down);
+            net.minecraftforge.fml.util.ObfuscationReflectionHelper.setPrivateValue(net.minecraft.client.MouseHandler.class, MC().mouseHandler, down, "f_91520_");
+        });
     }
 
     private static long alive0(String type) {

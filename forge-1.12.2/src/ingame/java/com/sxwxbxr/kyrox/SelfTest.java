@@ -347,6 +347,9 @@ public final class SelfTest {
                     cmd("tp @p 0.5 4 0.5 0 90");
                 }
                 sleep(30);
+                // Without armour three zombies are a reason to run, which is not the question here.
+                set("autofight", "mutauto", false);
+                set("autofight", "mut", 1.0);
                 for (String m : mode.split(" ")) turn(m, true);
                 long start = System.currentTimeMillis();
                 int switches = 0, slot = get(() -> p().inventory.currentItem);
@@ -371,6 +374,7 @@ public final class SelfTest {
                 check("axe " + mode + " " + kit, left <= 0 && hits.keySet().stream().noneMatch(h -> h.contains("pickaxe") || h.contains("shovel")) && switches <= 1,
                         String.format("%.1f s, %d switches, hits %s", (System.currentTimeMillis() - start) / 1000.0, switches, hits));
                 for (String m : mode.split(" ")) turn(m, false);
+                set("autofight", "mutauto", true);
             }
         }
     }

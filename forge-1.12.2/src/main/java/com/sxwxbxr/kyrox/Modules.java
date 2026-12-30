@@ -91,8 +91,7 @@ public final class Modules {
                 failed(m, e);
             }
         }
-        BaritoneLink.setPause(Hands.using() || AUTO_FIGHT.defending() || SHELTER.running() || AFK_MINING.storing()
-                || ALL.stream().anyMatch(m -> m instanceof Combat.Aura && ((Combat.Aura) m).fighting()));
+        BaritoneLink.setPause(Hands.using() || fighting() || SHELTER.running() || AFK_MINING.storing());
         if (ok) BaritoneLink.resume(p.posX, p.posY, p.posZ);
         AFK_MINING.leaveIfWanted(p);
     }
@@ -161,5 +160,10 @@ public final class Modules {
         } catch (IOException e) {
             Kyrox.LOG.warn("Cannot write {}", file, e);
         }
+    }
+
+    /** Baritone and the own digging have to wait: every swing at a block takes the charge of the next hit away. */
+    public static boolean fighting() {
+        return AUTO_FIGHT.defending() || ALL.stream().anyMatch(m -> m instanceof Combat.Aura && ((Combat.Aura) m).fighting());
     }
 }

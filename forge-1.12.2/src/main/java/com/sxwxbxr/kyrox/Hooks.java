@@ -10,6 +10,8 @@ import java.util.Map;
 import net.minecraft.block.Block;
 import net.minecraft.block.material.Material;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.settings.GameSettings;
+import net.minecraft.client.settings.KeyBinding;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.init.Blocks;
 import net.minecraft.network.play.client.CPacketPlayer;
@@ -40,6 +42,7 @@ public final class Hooks {
     private final Map<String, Integer> lines = new HashMap<>();
     private int times, nextLine = 0x48430000;
     private String last;
+    private boolean held;
 
     /** A full block keeps the player far enough from the spikes; the water surface carries him. */
     @SubscribeEvent
@@ -120,6 +123,17 @@ public final class Hooks {
         p.motionX -= push.x;
         p.motionY -= push.y;
         p.motionZ -= push.z;
+    }
+
+    /** Lets go of the attack key for the length of a tick, so that the game does not dig during a fight. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void dig(TickEvent.ClientTickEvent e) {
+        Minecraft mc = Minecraft.getMinecraft();
+        KeyBinding key = mc.gameSettings.keyBindAttack;
+        if (e.phase == TickEvent.Phase.START) {
+            held = mc.player != null && mc.currentScreen == null && key.isKeyDown() && Modules.fighting();
+            if (held) KeyBinding.setKeyBindState(key.getKeyCode(), false);
+        } else if (held && mc.currentScreen == null && GameSettings.isKeyDown(key)) KeyBinding.setKeyBindState(key.getKeyCode(), true);
     }
 
     @SubscribeEvent
