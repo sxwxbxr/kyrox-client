@@ -42,12 +42,15 @@ neoForge {
     }
 }
 
-// libs/ is not in git: Baritone is the GitHub release 1.18.0, Curios is the jar from ATM11.
+// libs/ is not in git: Baritone is the GitHub release 1.18.0, the others are the jars from ATM11.
 dependencies {
     implementation project(':core')
     compileOnly files('../libs/baritone-api-neoforge-1.18.0.jar')
     ingameCompileOnly files('../libs/baritone-api-neoforge-1.18.0.jar')
     compileOnly files('../libs/curios-neoforge-15.0.0+26.1.2.jar')
+    // Opened for the tool supply, all jars from ATM11.
+    compileOnly files('../libs/refinedstorage-neoforge-3.2.1.jar', '../libs/appliedenergistics2-26.1.12-beta.jar',
+            '../libs/sophisticatedbackpacks-26.1.2-3.26.2.2156.jar', '../libs/sophisticatedcore-26.1.2-1.5.0.2334.jar')
 }
 
 jar { from project(':core').sourceSets.main.output }

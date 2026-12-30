@@ -23,6 +23,7 @@ public final class Kyrox {
 
     public Kyrox(IEventBus modBus) {
         Modules.load();
+        Recipes.listen();
         modBus.addListener(RegisterKeyMappingsEvent.class, e -> {
             e.registerCategory(Modules.KEYS);
             e.register(MENU);

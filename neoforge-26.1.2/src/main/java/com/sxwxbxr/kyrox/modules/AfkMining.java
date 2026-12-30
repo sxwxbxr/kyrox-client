@@ -168,7 +168,7 @@ public final class AfkMining extends Module {
             leaving = "Eine Schutzfunktion ist ausgefallen";
             return;
         }
-        boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
+        boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Modules.RESTOCK.running() || Hands.using();
         depot.tick(p, chests.value && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
         busy |= depot.running();
         if (p.position().distanceTo(place) > 3) {
@@ -185,7 +185,7 @@ public final class AfkMining extends Module {
         // With chests there is more time to find a place for one.
         else if (!depot.running() && (!chests.value || Depot.chests(p) == 0 || p.tickCount % 6 == 0)) full++;
         var d = Afk.decide(new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.losing(), Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
-                p.getAirSupply(), p.getFoodData().getFoodLevel(), Use.meals(p), tools(p), free, full, idle, restarts));
+                p.getAirSupply(), p.getFoodData().getFoodLevel(), Use.meals(p), tools(p) || Modules.RESTOCK.running(), free, full, idle, restarts));
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();
             case RESTART -> {
