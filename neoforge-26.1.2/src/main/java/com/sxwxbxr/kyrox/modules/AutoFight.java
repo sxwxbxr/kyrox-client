@@ -4,6 +4,7 @@ import com.sxwxbxr.kyrox.BaritoneLink;
 import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.CuriosLink;
 import com.sxwxbxr.kyrox.Hands;
+import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
 import com.sxwxbxr.kyrox.Targets;
@@ -91,7 +92,7 @@ public final class AutoFight extends Module {
     private Decision last = Decision.NOTHING;
     private LivingEntity shown;
     private boolean defending, dirty;
-    private long now, attackedUntil, waysUntil;
+    private long now, attackedUntil, waysUntil, struck;
     private int attacker;
     private Set<Reach.Cell> ways = Set.of();
     private Courage estimate = new Courage();
@@ -126,7 +127,7 @@ public final class AutoFight extends Module {
 
     /** What the next three seconds cost while running gets nowhere or the walls are still open, else 0. */
     public double losing() {
-        return active() && (held.held() || Modules.SHELTER.running() && !Modules.SHELTER.closed()) ? held.lostLately() : 0;
+        return active() && (Modules.SHELTER.running() ? Modules.SHELTER.openLong() : held.held()) ? held.lostLately() : 0;
     }
 
     public Fight.Outlook outlook() {
@@ -152,6 +153,7 @@ public final class AutoFight extends Module {
         steady = new Steady();
         fleeing = null;
         waysUntil = attackedUntil = 0;
+        struck = -1000;
         guard.reset();
         parry.reset();
         threat = -1000;
@@ -221,6 +223,20 @@ public final class AutoFight extends Module {
         if (defending) act(p, d, target, hotbar, byId, shooters, arrows, away, blows(p, enemies, byId, arrows));
         else Hands.release(this, p);
         shown = target;
+        hide(p, d);
+    }
+
+    /** Hurt by somebody it neither sees nor reaches, or has given up on: behind walls it is over. */
+    private void hide(LocalPlayer p, Decision d) {
+        var source = p.getLastDamageSource();
+        if (lost > 0 && p.hurtTime > 0 && source != null && (source.getEntity() instanceof LivingEntity by && by != p || source.getMsgId().equals("magic"))) struck = now;
+        if (defending && d.action() != Action.NONE || now - struck > 20 || Weapons.health(p) >= p.getMaxHealth() * 0.9
+                || !bunker.value || Modules.SHELTER.running() || !Modules.SHELTER.canBuild(p)) return;
+        List<LivingEntity> near = Targets.near(p, 16, players.value, false, false);
+        if (near.isEmpty()) return;
+        Kyrox.LOG.info("Hiding from {} out of reach", near.get(0).getType());
+        Vec3 from = threat(p, near);
+        Modules.SHELTER.start(p, from.x, from.z, false);
     }
 
     private static boolean canHit(LocalPlayer p, LivingEntity e) {

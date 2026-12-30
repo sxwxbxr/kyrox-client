@@ -147,6 +147,11 @@ public final class Shelter extends Module {
         return false;
     }
 
+    /** Not closed although there was time for it. */
+    boolean openLong() {
+        return running() && !closed() && (phase != Phase.CLOSE || age > 10);
+    }
+
     /** The walls stand and nothing hits through them. */
     public boolean closed() {
         return phase == Phase.INSIDE && !breached;

@@ -2039,6 +2039,9 @@ public final class SelfTest {
             cmd("fill -2 -60 -2 2 -52 10 stone");
             cmd("fill 0 -60 0 0 -53 7 air");
             cmd("fill 0 -60 4 0 -57 7 stone");
+            // Potions from a place that is never seen.
+            boolean unseen = round == 3;
+            if (unseen) cmd("fill 0 -56 4 0 -54 4 stone");
             cmd("tp @p 0.5 -60 0.5");
             sleep(10);
             turn("autofight", true);
@@ -2048,6 +2051,7 @@ public final class SelfTest {
             boolean closed = false;
             for (int i = 0; i < 100; i++) {
                 sleep(4);
+                if (unseen && i % 12 == 5 && i < 60) cmd("damage @p 5 minecraft:indirect_magic by @e[type=witch,limit=1]");
                 low[0] = Math.min(low[0], get(() -> p() == null ? 0 : p().getHealth()));
                 closed |= get(() -> Modules.SHELTER.closed());
             }
