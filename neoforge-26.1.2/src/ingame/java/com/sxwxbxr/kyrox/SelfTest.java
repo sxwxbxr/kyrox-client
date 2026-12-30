@@ -136,6 +136,8 @@ public final class SelfTest {
             part(parts, "antifall", this::antifall);
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
+            part(parts, "flee", this::flee);
+            part(parts, "witch", this::witch);
             part(parts, "afkshort", () -> afk(1, 2, 0));
             part(parts, "afkchests", () -> { crowded = true; afk(2, 12, 0); });
             part(parts, "afkcheck", () -> afk(4, 3, 0));
@@ -1811,6 +1813,95 @@ public final class SelfTest {
     }
 
     /** A witch, a creeper and a skeleton around somebody who is hurt already. */
+    /** With little health in a tunnel in front of a witch: around the corner when there is a safe way, else walls right here. */
+    private void flee() throws Exception {
+        for (String way : List.of("open", "open", "closed", "lava", "drop")) {
+            reset();
+            equip(true);
+            cmd("difficulty hard");
+            cmd("gamerule spawn_mobs false");
+            cmd("item replace entity @p hotbar.4 with air");
+            cmd("fill -20 -61 -20 22 -56 20 stone");
+            cmd("fill 0 -60 -8 0 -59 8 air");
+            cmd("fill 0 -60 8 20 -59 8 air");
+            if (way.equals("closed")) cmd("fill 0 -60 3 0 -59 3 stone");
+            if (way.equals("lava")) cmd("fill 0 -61 4 0 -61 5 lava");
+            if (way.equals("drop")) cmd("fill 0 -64 4 0 -61 5 air");
+            cmd("tp @p 0.5 -60 0.5");
+            sleep(20);
+            cmd("damage @p 11 minecraft:generic_kill");
+            sleep(3);
+            set("autofight", "weglaufen", true);
+            int before = deaths;
+            float start = get(() -> p().getHealth());
+            cmd("summon witch 0.5 -60 -5.5 {PersistenceRequired:1b}");
+            turn("autofight", true);
+            float low = 20;
+            double far = 0;
+            boolean closed = false;
+            for (int i = 0; i < 75; i++) {
+                sleep(4);
+                float now = get(() -> p() == null ? 0 : p().getHealth());
+                low = Math.min(low, now);
+                if (!closed && get(() -> Modules.SHELTER.closed())) {
+                    closed = true;
+                    far = get(() -> p().position().distanceTo(new Vec3(0.5, -60, 0.5)));
+                }
+            }
+            boolean ran = far > 8;
+            check("flees from the witch, way " + way, deaths == before && closed && ran == way.equals("open"), "health " + start + ", lowest " + low + ", closed " + closed + " " + far + " blocks away, deaths " + (deaths - before));
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+            cmd("kill @e[type=witch]");
+        }
+        reset();
+        cmd("fill -20 -64 -20 22 -61 20 grass_block");
+        cmd("difficulty normal");
+    }
+
+    /** Twelve witches one after the other on open ground, on hard and with iron armour. */
+    private void witch() throws Exception {
+        cmd("gamerule spawn_mobs false");
+        int won = 0, hidden = 0;
+        double time = 0, lost = 0;
+        float worst = 20;
+        for (int round = 0; round < 12; round++) {
+            reset();
+            cmd("difficulty hard");
+            equip(true);
+            cmd("item replace entity @p hotbar.0 with iron_sword");
+            cmd("item replace entity @p hotbar.4 with air");
+            sleep(5);
+            turn("autofight", true);
+            int before = deaths;
+            double angle = round * Math.PI / 6;
+            cmd(String.format(java.util.Locale.ROOT, "summon witch %.1f -60 %.1f {PersistenceRequired:1b}", 0.5 + 8 * Math.cos(angle), 0.5 + 8 * Math.sin(angle)));
+            sleep(3);
+            long start = System.currentTimeMillis();
+            float low = 20, seen = 20, sum = 0;
+            boolean closed = false, dead = false;
+            while (!dead && deaths == before && System.currentTimeMillis() - start < 15000) {
+                Thread.sleep(50);
+                float now = get(() -> p() == null ? 0 : p().getHealth());
+                sum += Math.max(0, seen - now);
+                seen = now;
+                low = Math.min(low, now);
+                closed |= get(() -> Modules.SHELTER.running());
+                dead = alive("witch") == 0;
+            }
+            if (dead && deaths == before) won++;
+            if (closed) hidden++;
+            time += (System.currentTimeMillis() - start) / 1000.0;
+            lost += sum;
+            worst = Math.min(worst, deaths > before ? 0 : low);
+            LOG.info("SELFTEST witch {}: dead {}, {} s, lost {}, lowest {}, shelter {}, died {}", round, dead, (System.currentTimeMillis() - start) / 1000.0, sum, low, closed, deaths - before);
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+        }
+        LOG.info("SELFTEST witch sum: {} of 12 killed within 15 s, {} s each, health lost {} each, lowest {}, sheltered {}", won, time / 12, lost / 12, worst, hidden);
+        cmd("difficulty normal");
+    }
+
     private void siege() throws Exception {
         cmd("time set midnight");
         for (int run = 1; run <= 5; run++) {
