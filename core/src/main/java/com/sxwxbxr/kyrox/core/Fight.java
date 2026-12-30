@@ -194,12 +194,14 @@ public final class Fight {
         if (canBunker && nearest <= MELEE_FROM && self.health <= self.lowHealth())
             return new Decision(Action.BUNKER, -1, -1, o, "Leben sehr niedrig, einmauern");
         Enemy witch = enemies.stream().filter(e -> e.first && e.reachable).min(Comparator.comparingDouble((Enemy e) -> e.id == previous.target ? 0 : e.distance)).orElse(null);
-        if (witch != null && (o.style != Style.BAD || enemies.size() == 1)) {
+        if (witch != null) {
             boolean engaged = previous.action == Action.FIGHT && previous.target == witch.id;
-            if (self.health > self.lowHealth() + (engaged ? 0 : witch.hit / 2))
+            // Weakened by one of her potions it may take longer than the health lasts.
+            boolean worth = o.style != Style.BAD || enemies.size() == 1 && o.margin >= 1;
+            if (worth && self.health > Math.max(self.lowHealth() + (engaged ? 0 : witch.hit / 2), witch.hit * (engaged ? 1.3 : 1.6)))
                 return new Decision(Action.FIGHT, witch.id, bestWeapon(weapons, witch, false, 1), o, "Hexe zuerst");
             // Too little for the way to her, and running from her step by step only brings more potions.
-            if (canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Leben zu tief für die Hexe");
+            if (canBunker && self.health < self.maxHealth * HURT) return new Decision(Action.BUNKER, -1, -1, o, "Leben zu tief für die Hexe");
         }
         if (o.style == Style.BAD) {
             String why = self.health <= self.returnHealth() ? "Leben niedrig" : "Kampf zu teuer";

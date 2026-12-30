@@ -281,7 +281,7 @@ public final class AfkMining extends Module {
     }
 
     private Afk.State state(LocalPlayer p, boolean tools, int free, int full, int idle, int restarts) {
-        return new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.losing(), Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed(), totem(p), hadTotem, p.isInLava(),
+        return new Afk.State(Weapons.health(p), threshold.value, Modules.AUTO_FIGHT.losing(), Modules.AUTO_FIGHT.worstHit(), overTime(p), Modules.SHELTER.closed() || Modules.AUTO_FIGHT.savingItself(), totem(p), hadTotem, p.isInLava(),
                 p.getAirSupply(), p.getFoodData().getFoodLevel(), Use.meals(p), tools, free, full, idle, restarts);
     }
 
@@ -343,7 +343,6 @@ public final class AfkMining extends Module {
         if (running && leave.value) leaving = "Fehler im AFK-Mining";
     }
 
-    /** Called after all functions have run, because nothing may touch the player afterwards. */
     /** Whoever was there when the world was left is still there: cover first. */
     private void comeBack(LocalPlayer p) {
         if (++since > 100 || Modules.SHELTER.running() || Control.playerSteers()) {
@@ -358,6 +357,7 @@ public final class AfkMining extends Module {
         }
     }
 
+    /** Called after all functions have run, because nothing may touch the player afterwards. */
     public void leaveIfWanted(LocalPlayer p) {
         if (p == null) {
             if (fled) {

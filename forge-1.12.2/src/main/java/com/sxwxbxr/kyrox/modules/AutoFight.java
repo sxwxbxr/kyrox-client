@@ -170,6 +170,11 @@ public final class AutoFight extends Module {
         last = Decision.NOTHING;
     }
 
+    /** On the way to a safe place or just about to close the walls: leaving would not be faster. */
+    public boolean savingItself() {
+        return active() && (escape.running() || Modules.SHELTER.running() && !Modules.SHELTER.openLong());
+    }
+
     /** Asked by mixin.MinecraftMixin, like Shelter.digging. */
     public boolean digging() {
         return hunt.digging();
@@ -258,7 +263,7 @@ public final class AutoFight extends Module {
     }
 
     /** Away from those who throw and shoot first, walls right here only when that is not possible. */
-    private void shelter(EntityPlayerSP p, java.util.Collection<EntityLivingBase> enemies) {
+    void shelter(EntityPlayerSP p, java.util.Collection<EntityLivingBase> enemies) {
         List<EntityLivingBase> shooters = new ArrayList<>();
         for (EntityLivingBase e : enemies) if (e instanceof EntityWitch || aims(p, e)) shooters.add(e);
         // Somebody who strikes would come along.
@@ -376,7 +381,7 @@ public final class AutoFight extends Module {
     }
 
     /** Projectiles that will pass within a block and a half. */
-    private static List<Dodge.Arrow> arrows(EntityPlayerSP p, boolean potions) {
+    static List<Dodge.Arrow> arrows(EntityPlayerSP p, boolean potions) {
         List<Dodge.Arrow> out = new ArrayList<>();
         for (Entity a : p.world.getEntitiesWithinAABB(Entity.class, p.getEntityBoundingBox().grow(30))) {
             // A shield does not hold off what splashes.

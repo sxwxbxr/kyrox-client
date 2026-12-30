@@ -252,4 +252,10 @@ class FightTest {
         Decision near = new Decision(Fight.Action.FIGHT, 9, 0, Fight.Outlook.CALM, "");
         assertEquals("Hexe zuerst", Fight.decide(healthy(8), List.of(witch(2, true)), sword, near).reason());
     }
+
+    @Test void weakenedItLeavesTheWitchAlone() {
+        Decision near = new Decision(Fight.Action.FIGHT, 9, 0, Fight.Outlook.CALM, "");
+        Decision d = Fight.decide(healthy(12), List.of(witch(2, true)), List.of(new Weapon(2, 12.5, true, false)), near);
+        assertEquals(Fight.Action.BUNKER, d.action());
+    }
 }

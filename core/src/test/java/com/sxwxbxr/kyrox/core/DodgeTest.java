@@ -88,4 +88,18 @@ class DodgeTest {
         assertTrue(dodged < straight / 3);
         assertTrue(dodgedLead < straightLead / 2);
     }
+
+    @Test void getsOnTowardsTheCoverAcrossTheLineOfFire() {
+        Dodge d = new Dodge(new Random(1));
+        // The archer in the north, the cover in the south: with turns it comes south and never runs straight in the line.
+        double x = 0, z = 0;
+        for (int i = 0; i < 60; i++) {
+            if (i % 10 == 0) d.turn();
+            var s = d.next(x, z, 0.28, List.of(new Dodge.Shooter(0, -10)), List.of(), (a, b) -> true, (a, b) -> false, 0, 1);
+            assertTrue(Math.abs(s.dx()) > 0.3);
+            x += s.dx() * 0.28;
+            z += s.dz() * 0.28;
+        }
+        assertTrue(z > 8, "z " + z);
+    }
 }

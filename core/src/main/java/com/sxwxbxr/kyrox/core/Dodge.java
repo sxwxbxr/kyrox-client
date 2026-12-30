@@ -34,6 +34,17 @@ public final class Dodge {
      */
     public Step next(double x, double z, double speed, List<Shooter> shooters, List<Arrow> arrows,
                      BiPredicate<Double, Double> walkable, BiPredicate<Double, Double> covered) {
+        return next(x, z, speed, shooters, arrows, walkable, covered, 0, 0);
+    }
+
+    /** The other side of the line of fire from now on. */
+    public void turn() {
+        side = -side;
+    }
+
+    /** @param gx,gz direction it should get on in, of length one, or zero */
+    public Step next(double x, double z, double speed, List<Shooter> shooters, List<Arrow> arrows,
+                     BiPredicate<Double, Double> walkable, BiPredicate<Double, Double> covered, double gx, double gz) {
         // Turning right after a shot also beats shooters that lead their target; not always, so that it stays unpredictable.
         if (arrows.size() > knownArrows && random.nextDouble() < 0.7) side = -side;
         knownArrows = arrows.size();
@@ -47,7 +58,7 @@ public final class Dodge {
             if (!walkable.test(tx, tz)) continue;
             if (hit(x, z, dx * speed, dz * speed, arrows)) continue;
             boolean cover = !shooters.isEmpty() && covered.test(tx, tz);
-            double score = cover ? 10 : 0;
+            double score = (cover ? 10 : 0) + 1.2 * (dx * gx + dz * gz);
             for (Shooter s : shooters) {
                 double ax = x - s.x, az = z - s.z, d = Math.max(0.1, Math.hypot(ax, az));
                 double away = (dx * ax + dz * az) / d;

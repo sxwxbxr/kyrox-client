@@ -4,12 +4,15 @@ import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.Weapons;
+import com.sxwxbxr.kyrox.core.Dodge;
 import com.sxwxbxr.kyrox.core.Way;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.entity.EntityPlayerSP;
 import net.minecraft.entity.EntityLivingBase;
+import net.minecraft.entity.monster.EntityWitch;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
@@ -17,13 +20,19 @@ import net.minecraft.util.math.Vec3d;
 final class Escape {
     /** Blocks between the shelter and them; a witch throws ten. */
     private static final double FAR = 16, THROW = 10;
+    /** Out of sight an archer needs no such distance. Not every arrow hits somebody who runs. */
+    private static final double ASIDE = 5, HITS = 0.4;
+    /** 0 straight, 1 across, 2 across with short turns. */
+    static int style = 2;
     /** Ticks per block at a run, ticks a run may take, and the pause before the next one. */
     private static final int PACE = 4, LIMIT = 160, PAUSE = 200;
 
+    private final Random random = new Random();
+    private final Dodge dodge = new Dodge(random);
     private List<EntityLivingBase> from = new ArrayList<>();
     private List<Way.Step> way;
     private BlockPos start;
-    private int at, age, still;
+    private int at, age, still, turn;
     private long now, next;
     private double lastX, lastZ;
 
@@ -58,10 +67,10 @@ final class Escape {
         int exposed = 0;
         for (Way.Step s : found) if (seen(p, start.add(s.x(), s.y(), s.z()), THROW + 2)) exposed++;
         // Each of them throws or shoots every two to three seconds.
-        double expected = hit * from.size() * Math.ceil(exposed * PACE / 50.0);
+        double expected = (witches() ? hit : hit * HITS) * from.size() * Math.ceil(exposed * PACE / 50.0);
         if (Weapons.health(p) - expected < 2) return false;
         way = found;
-        at = age = still = 0;
+        at = age = still = turn = 0;
         Kyrox.LOG.info("Running {} blocks from {}, {} of them in reach", way.size(), from.get(0).getName(), exposed);
         return true;
     }
@@ -91,10 +100,44 @@ final class Escape {
             to = c;
             break;
         }
+        if (style > 0 && !witches() && zigzag(p, to)) return false;
         double x = to.getX() + 0.5 - p.posX, z = to.getZ() + 0.5 - p.posZ;
         Control.look(p, new Vec3d(to.getX() + 0.5, p.posY + p.getEyeHeight(), to.getZ() + 0.5));
         Control.move(x, z, p.onGround && (to.getY() > feet.getY() && Math.hypot(x, z) < 1.6 || Control.climbs(p, x, z)), true);
         return false;
+    }
+
+    private boolean witches() {
+        return from.stream().anyMatch(e -> e instanceof EntityWitch);
+    }
+
+    /** Across the line of fire on the way to the cover, so that archers have to turn. @return false where there is no room for it */
+    private boolean zigzag(EntityPlayerSP p, BlockPos to) {
+        List<Dodge.Shooter> shooters = new ArrayList<>();
+        for (EntityLivingBase e : from) if (e.isEntityAlive() && p.canEntityBeSeen(e)) shooters.add(new Dodge.Shooter(e.posX, e.posZ));
+        double x = to.getX() + 0.5 - p.posX, z = to.getZ() + 0.5 - p.posZ, l = Math.hypot(x, z);
+        // The last blocks into the cover are better straight.
+        if (shooters.isEmpty() || l < 1e-3 || way.size() - at < 3) return false;
+        if (style == 2 && --turn <= 0) {
+            dodge.turn();
+            turn = 6 + random.nextInt(9);
+        }
+        Dodge.Step s = dodge.next(p.posX, p.posZ, 0.28, shooters, AutoFight.arrows(p, true), (a, b) -> Control.walkable(p, a, b), (a, b) -> false, x / l, z / l);
+        if (s == null) return false;
+        Control.look(p, p.getPositionEyes(1).add(s.dx() * 5, 0, s.dz() * 5));
+        Control.move(s.dx(), s.dz(), Control.climbs(p, s.dx(), s.dz()), true);
+        // Beside the way: a new one from here.
+        if (age % 10 == 0) {
+            BlockPos old = start;
+            start = new BlockPos(p.posX, p.posY + 0.01, p.posZ);
+            List<Way.Step> found = p.onGround ? Way.away(new Cells(p)) : null;
+            if (found == null) start = old;
+            else {
+                way = found;
+                at = 0;
+            }
+        }
+        return true;
     }
 
     private BlockPos cell(int i) {
@@ -138,7 +181,7 @@ final class Escape {
         @Override public boolean goal(int x, int y, int z) {
             BlockPos at = start.add(x, y, z);
             Vec3d on = new Vec3d(at).add(0.5, 0, 0.5);
-            for (EntityLivingBase e : from) if (e.getPositionVector().distanceTo(on) < FAR) return false;
+            for (EntityLivingBase e : from) if (e.getPositionVector().distanceTo(on) < (e instanceof EntityWitch ? FAR : ASIDE)) return false;
             return !seen(p, at, 48);
         }
     }

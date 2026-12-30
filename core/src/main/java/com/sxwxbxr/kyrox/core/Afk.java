@@ -15,7 +15,7 @@ public final class Afk {
      * @param losing what the next three seconds cost while the player cannot get away, else 0
      * @param worstHit the two largest hits that can land right now, 0 without an enemy in reach
      * @param overTime loss by poison, wither and fire until the world is left for sure
-     * @param sheltered the walls of the bunker are closed and nothing came through them
+     * @param sheltered the walls of the bunker are closed and nothing came through them, or it is just on the way there
      * @param totem worn, held or in the inventory @param hadTotem there was one at the start
      * @param air ticks of breath left @param idle ticks without any progress @param restarts attempts since the last progress
      * @param full ticks without a free slot

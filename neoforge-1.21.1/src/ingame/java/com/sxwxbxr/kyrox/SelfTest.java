@@ -141,6 +141,7 @@ public final class SelfTest {
             part(parts, "weak", () -> snipe(true));
             part(parts, "witch", this::witch);
             part(parts, "flee", this::flee);
+            part(parts, "arrows", this::arrows);
             part(parts, "back", this::back);
             part(parts, "fetch", this::fetch);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
@@ -2069,6 +2070,62 @@ public final class SelfTest {
         cmd("fill -2 -60 -2 2 -52 10 air");
     }
 
+    /** Arrows that hit on the way to a wall on open ground: straight, across, and across with turns, from one and from three skeletons. */
+    private void arrows() throws Exception {
+        cmd("gamerule doMobSpawning false");
+        String[] styles = {"straight", "across", "zigzag"};
+        for (int count : new int[] {1, 3}) for (int style = 0; style < 3; style++) {
+            int hits = 0, arrived = 0, runs = 0, rounds = Integer.getInteger("kyrox.selftest.rounds", 16);
+            double lost = 0, ticks = 0;
+            for (int round = 0; round < rounds; round++) {
+                reset();
+                equip(false);
+                cmd("time set midnight");
+                cmd("difficulty hard");
+                // Behind the player as seen from the archers, and to the side.
+                cmd(round % 2 == 0 ? "fill -2 -60 13 2 -57 13 stone" : "fill 13 -60 -2 13 -57 2 stone");
+                cmd("effect give @p resistance 60 4 true");
+                for (int i = 0; i < count; i++) cmd("summon skeleton " + (count == 1 ? 0 : 4 * i - 4) + ".5 -60 -9.5 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:bow\"},{}]}");
+                sleep(30);
+                cmd("effect clear @p");
+                cmd("effect give @p instant_health 1 10 true");
+                sleep(8);
+                int before = deaths, s = style;
+                on(() -> {
+                    m("autofight").enabled.value = true;
+                });
+                // Switching it on resets the run, so one tick later.
+                sleep(2);
+                on(() -> com.sxwxbxr.kyrox.modules.EscapeProbe.start(p(), s));
+                float seen = get(() -> p().getHealth());
+                int t = 0;
+                long began = System.currentTimeMillis();
+                boolean ran = get(com.sxwxbxr.kyrox.modules.EscapeProbe::running);
+                for (; ran && t < 200 && deaths == before; t++) {
+                    sleep(1);
+                    float now = get(() -> p() == null ? 0 : p().getHealth());
+                    if (now < seen - 0.4) {
+                        hits++;
+                        lost += seen - now;
+                    }
+                    seen = now;
+                    boolean running = get(com.sxwxbxr.kyrox.modules.EscapeProbe::running);
+                    ran |= running;
+                    if (!running) break;
+                }
+                if (ran) ticks += (System.currentTimeMillis() - began) / 50.0;
+                if (ran) runs++;
+                if (ran && t < 200 && deaths == before && get(() -> Targets.near(p(), 32, false, false, true).isEmpty())) arrived++;
+                turn("autofight", false);
+                on(Modules.SHELTER::reset);
+            }
+            LOG.info("SELFTEST arrows from {} {}: {} hits, {} health lost, {} ticks on average, out of sight {} of {}", count, styles[style], hits, lost, ticks / Math.max(1, runs), arrived, runs);
+        }
+        reset();
+        cmd("time set noon");
+        cmd("difficulty normal");
+    }
+
     /** With little health in a tunnel in front of a witch: around the corner when there is a safe way, else walls right here. */
     private void flee() throws Exception {
         for (String way : List.of("open", "open", "closed", "lava", "drop")) {
@@ -2268,9 +2325,13 @@ public final class SelfTest {
             set("afkmining", "trennen", 4.0);
             check("leaves in danger " + round, left, "");
             if (left) rejoin();
-            boolean closed = until(() -> Modules.SHELTER.closed(), 15);
+            // With a big pack the world takes a minute to load, and all that time the player stands there on the server.
+            int loading = deaths - before;
+            float met = get(() -> p().getHealth());
+            // A potion already in the air still splashes through the wall, then it no longer counts as closed.
+            boolean closed = until(() -> Modules.SHELTER.running() || Modules.SHELTER.closed(), 15);
             sleep(200);
-            check("covers itself when back " + round, closed && deaths == before, "closed " + closed + ", deaths " + (deaths - before) + ", health " + get(() -> p().getHealth()));
+            check("covers itself when back " + round, closed && deaths == before, "closed " + closed + ", deaths " + (deaths - before) + " (" + loading + " while loading), health " + met + " -> " + get(() -> p().getHealth()));
             cmd("kill @e[type=witch]");
             turn("afkmining", false);
             on(Modules.SHELTER::reset);
