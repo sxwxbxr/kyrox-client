@@ -488,10 +488,10 @@ public final class AutoFight extends Module {
         return b.ticks() < within && (b.by() < 0 || b.ticks() > 0 || b.explosion() || parry.waits(b.by(), now));
     }
 
-    /** An own hit now would leave the player open. The last blow at an enemy also stops his. */
+    /** An own hit now would leave the player open. A hit pushes its target out of reach, or kills it. */
     private boolean opens(EntityPlayerSP p, EntityLivingBase t, List<Blow> blows) {
-        boolean finishes = Damage.taken(Weapons.melee(p, p.getHeldItemMainhand()).damage(), Weapons.defence(t)) >= Weapons.health(t);
-        return blows.stream().anyMatch(b -> !(finishes && b.by() == t.getEntityId()) && lands(b, lead(p)));
+        boolean stopped = t.getEntityAttribute(SharedMonsterAttributes.KNOCKBACK_RESISTANCE).getAttributeValue() < 0.5 || Damage.taken(Weapons.melee(p, p.getHeldItemMainhand()).damage(), Weapons.defence(t)) >= Weapons.health(t);
+        return blows.stream().anyMatch(b -> !(stopped && b.by() == t.getEntityId()) && lands(b, lead(p)));
     }
 
     /** Ticks from raising the shield until the server lets it protect. */

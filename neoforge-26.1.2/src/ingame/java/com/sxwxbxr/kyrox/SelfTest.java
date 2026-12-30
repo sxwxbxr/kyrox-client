@@ -599,7 +599,11 @@ public final class SelfTest {
         bus.addListener(net.neoforged.neoforge.event.entity.living.LivingDamageEvent.Post.class, e -> {
             if (!(e.getEntity() instanceof net.minecraft.server.level.ServerPlayer) || e.getHealthDamage() <= 0) return;
             damage += e.getHealthDamage();
-            if (e.getSource().getDirectEntity() instanceof LivingEntity) LANDED.incrementAndGet();
+            if (!(e.getSource().getDirectEntity() instanceof LivingEntity by)) return;
+            LANDED.incrementAndGet();
+            var to = by.position().subtract(e.getEntity().position());
+            double angle = Math.abs(net.minecraft.util.Mth.wrapDegrees(Math.toDegrees(Math.atan2(-to.x, to.z)) - e.getEntity().getYHeadRot()));
+            LOG.info("SELFTEST blow landed: {} ticks of blocking, {} degrees off, {} blocks away", e.getEntity().getTicksUsingItem(), Math.round(angle), String.format("%.2f", to.horizontalDistance()));
         });
     }
 
