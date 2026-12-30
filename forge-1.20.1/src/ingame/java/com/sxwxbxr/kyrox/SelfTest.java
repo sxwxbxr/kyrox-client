@@ -385,6 +385,15 @@ public final class SelfTest {
         }
         on(() -> screen[0].show(Module.Category.KAMPF, m("autofight")));
         shot("panel-autofight");
+        sleep(6);
+        check("rare settings are folded away", !shown("set.schildvorlauf") && shown("set.schild"), "");
+        click("panel.advanced");
+        sleep(6);
+        check("a click unfolds them", shown("set.schildvorlauf"), "");
+        shot("panel-advanced");
+        click("panel.advanced");
+        sleep(6);
+        check("another click folds them", !shown("set.schildvorlauf"), "");
         on(() -> screen[0].show(Module.Category.SEHEN, m("xray")));
         shot("panel-xray");
         on(() -> screen[0].show(Module.Category.BARITONE, m("abbauen")));
@@ -2149,6 +2158,14 @@ public final class SelfTest {
     }
 
     /** x, y, w, h of a control of the open menu, in pixels. */
+    private static boolean shown(String id) {
+        try {
+            return zone(id) != null;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private static int[] zone(String id) {
         return get(() -> {
             try {

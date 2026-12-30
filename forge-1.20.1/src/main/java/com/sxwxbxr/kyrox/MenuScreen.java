@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import com.sxwxbxr.kyrox.Ui.Area;
 import com.sxwxbxr.kyrox.Ui.Type;
 import com.sxwxbxr.kyrox.core.Setting;
+import com.sxwxbxr.kyrox.core.Advanced;
 import com.sxwxbxr.kyrox.core.Notes;
 import com.sxwxbxr.kyrox.core.ToolChoice;
 import com.sxwxbxr.kyrox.modules.Items;
@@ -45,6 +46,8 @@ final class MenuScreen extends Screen {
     private Module open;
     private Setting.Ids picking;
     private Setting.Tool choosing;
+    /** Whether «Erweitert» is unfolded in the open panel. */
+    private boolean advanced;
     private Module waitingForKey;
     private Field editing;
     private String focus;
@@ -171,6 +174,7 @@ final class MenuScreen extends Screen {
     private Runnable openAction(Module m) {
         return () -> {
             open = m;
+            advanced = false;
             picking = null;
             panelScroll = 0;
             focus = null;
@@ -438,8 +442,14 @@ final class MenuScreen extends Screen {
         String key = m == waitingForKey ? "DRÜCKEN" : m.key.isUnbound() ? "KEINE" : m.key.getTranslatedKeyMessage().getString().toUpperCase(Locale.GERMAN);
         int kw = Math.max(ui.px(120), ui.width(Type.BUTTON, key) + ui.px(24));
         button(ui, "panel.key", key, x + w - kw, y + ui.px(4), kw, ui.px(34), true, () -> waitingForKey = m);
-        for (Setting<?> s : m.settings) {
+        for (Setting<?> s : shown(m)) {
             y += row;
+            if (s == null) {
+                int bw = ui.px(150);
+                ui.text(Type.BODY, "Erweitert", x, y, 0, row, 0, Ui.TEXT);
+                button(ui, "panel.advanced", advanced ? "AUSBLENDEN" : "ANZEIGEN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> advanced = !advanced);
+                continue;
+            }
             String id = "set." + s.key;
             if (!(s instanceof Setting.Text)) ui.text(Type.BODY, s.label, x, y, 0, row, 0, Ui.TEXT);
             if (s instanceof Setting.Bool b) {
@@ -475,10 +485,20 @@ final class MenuScreen extends Screen {
     }
 
     /** The key, one row for every setting, and the entries of a list. */
-    private static int rows(Module m) {
-        int n = 1 + m.settings.size();
-        for (Setting<?> s : m.settings) if (s instanceof Setting.Places) n += Math.max(1, ((Setting.Places) s).value.size());
+    private int rows(Module m) {
+        int n = 1;
+        for (Setting<?> s : shown(m)) n += s instanceof Setting.Places ? 1 + Math.max(1, ((Setting.Places) s).value.size()) : 1;
         return n;
+    }
+
+    /** The settings in their order; null stands for the row that unfolds the advanced ones behind it. */
+    private List<Setting<?>> shown(Module m) {
+        List<Setting<?>> out = new ArrayList<>(), rare = new ArrayList<>();
+        for (Setting<?> s : m.settings) (Advanced.is(m.id, s.key) ? rare : out).add(s);
+        if (rare.isEmpty()) return out;
+        out.add(null);
+        if (advanced) out.addAll(rare);
+        return out;
     }
 
     private void places(Ui ui, String id, Setting.Places l, int x, int y, int w, int row) {

@@ -4,6 +4,11 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.2.0-prerelease5 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
+> Die Einstellungen sind übersichtlicher: Selten gebrauchte Regler liegen jetzt unter «Erweitert».
+~ Menü: Bei AutoFight, AFK-Mining, Werkzeug-Nachschub, ESP und Xray sind selten gebrauchte Regler unter «Erweitert» zugeklappt.
+@ Deine gespeicherten Werte bleiben erhalten, auch bei den Reglern unter «Erweitert».
+
 = 0.2.0-prerelease4 | 30.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
 > AFK-Mining überlebt mehr: Hexen werden sofort angegriffen, vor Schützen rennt die Figur weg und mauert sich erst in sicherer Entfernung ein.
 > Bevor sie die Welt verlässt, sucht sie neu zuerst Deckung.
