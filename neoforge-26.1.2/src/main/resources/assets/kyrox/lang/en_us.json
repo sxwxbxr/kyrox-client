@@ -47,6 +47,7 @@
   "kyrox.info.autoeat": "Isst rechtzeitig, Essen mit Wirkung bleibt für Kämpfe.",
   "key.kyrox.autotool": "Kyrox Client: AutoTool",
   "key.kyrox.nachschub": "Kyrox Client: Werkzeug-Nachschub",
+  "kyrox.info.nachschub": "Craftet gewählte Werkzeuge neu, bevor sie kaputtgehen.",
   "kyrox.info.autotool": "Wählt beim Abbauen das Werkzeug, je Blockart einstellbar, auch für Baritone.",
   "key.kyrox.sortieren": "Kyrox Client: Inventar sortieren",
   "kyrox.info.sortieren": "Sortiert die 27 Fächer, Hotbar, Rüstung und Curios bleiben unberührt.",
