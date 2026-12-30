@@ -58,6 +58,7 @@ public final class AfkMining extends Module {
     private String parked;
     private String cause;
     private int tries;
+    private List<String> mined = java.util.Collections.emptyList();
     private boolean built;
     private LocalPlayer self;
 
@@ -66,7 +67,7 @@ public final class AfkMining extends Module {
     }
 
     private static List<String> blocks() {
-        return Modules.MINE.plain();
+        return Modules.RESTOCK.fetching() ? Modules.RESTOCK.ores() : Modules.MINE.plain();
     }
 
     private static boolean usable(ItemStack s) {
@@ -117,6 +118,7 @@ public final class AfkMining extends Module {
             m.failed = false;
         }
         running = true;
+        mined = blocks();
         self = p;
         idle = full = restarts = trashWait = 0;
         depot.begin(p);
@@ -125,6 +127,11 @@ public final class AfkMining extends Module {
         BaritoneLink.mine(blocks());
         int brought = chests.value ? Depot.chests(p) : 0, bags = chests.value ? Stores.backpacks(p) : 0;
         Modules.message((hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft ohne Totem") + (bags > 0 ? ", Rucksäcke: " + bags : "") + (brought > 0 ? ", Kisten dabei: " + brought : ", ohne Kisten"));
+    }
+
+    /** At work, not waiting in the shelter. */
+    boolean mining() {
+        return running && parked == null;
     }
 
     public boolean storing() {
@@ -193,6 +200,13 @@ public final class AfkMining extends Module {
         } else if (!busy) {
             // Finished or without a path counts faster than standing at a hard block.
             idle += BaritoneLink.working() ? 1 : 10;
+        }
+        if (Modules.RESTOCK.fetching() && (restarts > 1 || !tools(p))) Modules.RESTOCK.giveUp();
+        if (!busy && !blocks().equals(mined)) {
+            mined = blocks();
+            idle = restarts = 0;
+            BaritoneLink.stop();
+            BaritoneLink.mine(mined);
         }
         // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
         BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);

@@ -63,6 +63,7 @@ public final class AfkMining extends Module {
     private String parked;
     private String cause;
     private int tries;
+    private List<String> mined = java.util.Collections.emptyList();
     private boolean built;
     private EntityPlayerSP self;
 
@@ -71,7 +72,11 @@ public final class AfkMining extends Module {
     }
 
     private static List<IBlockState> blocks() {
-        return Modules.MINE.plain().stream().map(Block::getBlockFromName).filter(Objects::nonNull).map(Block::getDefaultState).collect(Collectors.toList());
+        return wanted().stream().map(Block::getBlockFromName).filter(Objects::nonNull).map(Block::getDefaultState).collect(Collectors.toList());
+    }
+
+    private static List<String> wanted() {
+        return Modules.RESTOCK.fetching() ? Modules.RESTOCK.ores() : Modules.MINE.plain();
     }
 
     private static boolean usable(ItemStack s) {
@@ -129,15 +134,21 @@ public final class AfkMining extends Module {
         // Another chance after an error.
         Modules.SHELTER.failed = false;
         running = true;
+        mined = wanted();
         self = p;
         idle = full = restarts = trashWait = 0;
         depot.begin(p);
         place = p.getPositionVector();
         BaritoneLink.careful(TOOL_RESERVE, java.util.stream.StreamSupport.stream(Item.REGISTRY.spliterator(), false)
                 .filter(i -> i instanceof ItemBlock && Modules.SHELTER.allowed(((ItemBlock) i).getBlock())).collect(Collectors.toList()));
-        BaritoneLink.mine(Modules.MINE.plain());
+        BaritoneLink.mine(wanted());
         int brought = chests.value ? Depot.chests(p) : 0;
         Modules.message((hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft ohne Totem") + (brought > 0 ? ", Kisten dabei: " + brought : ", ohne Kisten"));
+    }
+
+    /** At work, not waiting in the shelter. */
+    boolean mining() {
+        return running && parked == null;
     }
 
     public boolean storing() {
@@ -212,6 +223,13 @@ public final class AfkMining extends Module {
         if (free > 0) full = 0;
         // With chests there is more time to find a place for one.
         else if (!depot.running() && (!chests.value || Depot.chests(p) == 0 || p.ticksExisted % 6 == 0)) full++;
+        if (Modules.RESTOCK.fetching() && (restarts > 1 || !tools(p))) Modules.RESTOCK.giveUp();
+        if (!busy && !wanted().equals(mined)) {
+            mined = wanted();
+            idle = restarts = 0;
+            BaritoneLink.stop();
+            BaritoneLink.mine(mined);
+        }
         // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
         BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
         String body = leave.value ? body(p) : null;
@@ -230,7 +248,7 @@ public final class AfkMining extends Module {
                 well = 0;
                 idle = 0;
                 BaritoneLink.stop();
-                BaritoneLink.mine(Modules.MINE.plain());
+                BaritoneLink.mine(wanted());
             }
             case TRASH -> {
                 if (trashWait-- <= 0 && !busy) {

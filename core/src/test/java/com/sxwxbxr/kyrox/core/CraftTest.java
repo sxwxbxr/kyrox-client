@@ -32,7 +32,7 @@ class CraftTest {
 
     private static Craft.Plan plan(int steps, boolean smelt, boolean makeOven, Map<String, Integer> have) {
         return new Craft(i -> ALL.stream().filter(r -> r.result().equals(i)).toList(), new Rules(steps, smelt, makeOven, List.of(STICK_TABLE, Craft.TABLE),
-                Map.of(Craft.FURNACE, Kind.SMELT, "blast", Kind.BLAST), Map.of("coal", 1600, "oak_planks", 300))).plan(PICK, have);
+                Map.of(Craft.FURNACE, Kind.SMELT, "blast", Kind.BLAST), Map.of("coal", 1600, "oak_planks", 300), 0)).plan(PICK, have);
     }
 
     private static List<String> made(Craft.Plan p) {
@@ -95,5 +95,26 @@ class CraftTest {
 
     @Test void aFinishedOneIsOnlyFetched() {
         assertEquals(Map.of(PICK, 1), plan(0, false, false, Map.of(PICK, 1)).required(PICK));
+    }
+
+    @Test void coalBeforeWoodAndWoodIsKept() {
+        Map<String, Integer> have = new java.util.HashMap<>(Map.of("raw_iron", 3, "stick", 2, STICK_TABLE, 1, Craft.FURNACE, 1, "coal", 1, "oak_planks", 5));
+        assertEquals("coal", craft(4).plan(PICK, have).fuel());
+        have.remove("coal");
+        assertNull(craft(4).plan(PICK, have));
+        have.put("oak_planks", 6);
+        assertEquals("oak_planks 2", craft(4).plan(PICK, have).fuel() + " " + craft(4).plan(PICK, have).fuelCount());
+    }
+
+    @Test void namesWhatToLookFor() {
+        List<String> raw = List.of("coal", "raw_iron");
+        assertEquals(Map.of("coal", 1), craft(4).missing(PICK, Map.of("raw_iron", 3, "stick", 2, STICK_TABLE, 1, Craft.FURNACE, 1), raw));
+        assertEquals(Map.of("coal", 1, "raw_iron", 3), craft(4).missing(PICK, Map.of("raw_iron", 1, "stick", 2, STICK_TABLE, 1, Craft.FURNACE, 1), raw));
+        assertNull(craft(4).missing(PICK, Map.of(), raw), "no wood for the handle");
+    }
+
+    private static Craft craft(int wood) {
+        return new Craft(i -> ALL.stream().filter(r -> r.result().equals(i)).toList(), new Rules(1, true, true, List.of(STICK_TABLE, Craft.TABLE),
+                Map.of(Craft.FURNACE, Kind.SMELT, "blast", Kind.BLAST), Map.of("coal", 1600, "oak_planks", 300), wood));
     }
 }

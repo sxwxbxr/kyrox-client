@@ -59,6 +59,30 @@ public final class Restock extends Module {
     private final Setting.Bool makeOven = bool("ofen", "Fehlenden Ofen craften", true);
     private final Setting.Num reserve = num("reserve", "So viel von jedem Material übrig lassen", 0, 0, 64, 1);
 
+    private final Setting.Bool search = bool("suchen", "Im AFK-Mining fehlende Kohle und Erze suchen", true);
+    private final Setting.Num early = num("suchstart", "Suche beginnen ab so vielen Nutzungen übrig", 100, 40, 500, 10);
+
+    /** What can be looked for, and the blocks it comes from. */
+    private static final Map<String, List<String>> ORES = new LinkedHashMap<>();
+    static {
+        ORES.put("minecraft:coal", java.util.Collections.singletonList("minecraft:coal_ore"));
+        ORES.put("minecraft:iron_ore", java.util.Collections.singletonList("minecraft:iron_ore"));
+        ORES.put("minecraft:diamond", java.util.Collections.singletonList("minecraft:diamond_ore"));
+        ORES.put("minecraft:gold_ore", java.util.Collections.singletonList("minecraft:gold_ore"));
+    }
+    /** Uses that stay for the way back into a shelter, and for the way to an ore. */
+    private static final int LAST_USES = 15, WAY = 10;
+    /** Ticks and blocks for one search, and ticks until the next after one without success. */
+    private static final int SEARCH = 4800, FAR = 96, REST = 6000;
+    /** Wood that is kept for handles as long as coal can be looked for. */
+    private static final int WOOD = 4;
+    /** Items in the inventory at which the search ends, or null. */
+    private Map<String, Integer> goal;
+    private int searched, rest, wait;
+    /** Only a look whether the material will do, the tool is still good. */
+    private boolean ahead;
+    private net.minecraft.util.math.Vec3d from;
+
     private Phase phase = Phase.IDLE;
     private int age, calm, halted, walked;
     private String target;
@@ -83,11 +107,76 @@ public final class Restock extends Module {
         return phase != Phase.IDLE;
     }
 
+    boolean fetching() {
+        return goal != null && active();
+    }
+
+    List<String> ores() {
+        return goal.keySet().stream().flatMap(i -> ORES.get(i).stream()).collect(java.util.stream.Collectors.toList());
+    }
+
+    /** Back to the usual work; what is there has to do. */
+    void giveUp() {
+        Kyrox.LOG.info("Search for {} without success", goal);
+        Modules.message("Suche erfolglos: " + names());
+        goal = null;
+        rest = REST;
+        retry.clear();
+    }
+
+    private String names() {
+        return goal.keySet().stream().map(Restock::label).collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    private boolean searchable() {
+        return search.value && rest <= 0 && Modules.AFK_MINING.active() && Modules.AFK_MINING.mining();
+    }
+
+    /** Uses left on the best tool of this kind. */
+    private int best(EntityPlayerSP p, String id) {
+        int out = 0;
+        for (int i = 0; i < 36; i++) if (Recipes.id(p.inventory.getStackInSlot(i)).equals(id)) out = Math.max(out, p.inventory.getStackInSlot(i).getMaxDamage() - p.inventory.getStackInSlot(i).getItemDamage());
+        return out;
+    }
+
+    /** @param have all material there is, also in backpacks */
+    private boolean seek(EntityPlayerSP p, Map<String, Integer> have) {
+        if (!searchable()) return false;
+        Map<String, Integer> all = planner().missing(target, have, new java.util.ArrayList<>(ORES.keySet())), own = count(p);
+        if (all == null || all.isEmpty()) return false;
+        int blocks = 0;
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Integer> e : all.entrySet()) {
+            int more = e.getValue() - have.getOrDefault(e.getKey(), 0);
+            blocks += more;
+            out.put(e.getKey(), own.getOrDefault(e.getKey(), 0) + more);
+        }
+        if (best(p, target) < LAST_USES + WAY + blocks) return false;
+        goal = out;
+        searched = 0;
+        from = p.getPositionVector();
+        Kyrox.LOG.info("Searching for {} with {} uses left", goal, best(p, target));
+        Modules.message("Suche für " + label(target) + ": " + names());
+        finish();
+        return true;
+    }
+
+    private void fetch(EntityPlayerSP p) {
+        Map<String, Integer> have = count(p);
+        if (!Modules.AFK_MINING.active() || !Modules.AFK_MINING.mining()) goal = null;
+        else if (goal.entrySet().stream().allMatch(e -> have.getOrDefault(e.getKey(), 0) >= e.getValue())) {
+            Kyrox.LOG.info("Found {}", goal);
+            goal = null;
+            retry.clear();
+            look(p);
+        } else if (++searched > SEARCH || p.getPositionVector().distanceTo(from) > FAR || best(p, target) <= LAST_USES) giveUp();
+    }
+
     /** How many of this item one replacement of every chosen tool takes; neither stored nor thrown away. */
     int needed(ItemStack s) {
         if (!active() || s.isEmpty()) return 0;
         String id = Recipes.id(s);
-        return tools.value.contains(id) ? 64 * 36 : needed.getOrDefault(id, 0);
+        return tools.value.contains(id) ? 64 * 36 : Math.max(needed.getOrDefault(id, 0), goal == null ? 0 : goal.getOrDefault(id, 0));
     }
 
     @Override protected void onEnable(EntityPlayerSP p) {
@@ -105,6 +194,8 @@ public final class Restock extends Module {
     }
 
     private void forget() {
+        goal = null;
+        rest = wait = 0;
         phase = Phase.IDLE;
         table = oven = null;
         loaded = false;
@@ -167,7 +258,13 @@ public final class Restock extends Module {
         worn.retainAll(tools.value);
         retry.replaceAll((k, v) -> v - 1);
         retry.values().removeIf(v -> v <= 0);
+        if (rest > 0) rest--;
+        if (wait > 0) wait--;
         if (!running()) {
+            if (goal != null) {
+                fetch(p);
+                return;
+            }
             if (p.ticksExisted % 200 == 0) look(p);
             if (p.ticksExisted % 20 == 0) start(p);
             return;
@@ -215,6 +312,8 @@ public final class Restock extends Module {
 
     private void start(EntityPlayerSP p) {
         String id = tools.value.stream().filter(t -> worn.contains(t) && !retry.containsKey(t)).findFirst().orElse(null);
+        boolean look = id == null && wait <= 0 && searchable();
+        if (look) id = tools.value.stream().filter(t -> !retry.containsKey(t) && best(p, t) > 0 && best(p, t) <= early.value).findFirst().orElse(null);
         if (id == null || MC.currentScreen != null || !Hands.inventoryFree(p) || !p.onGround || p.isInWater() || p.isInLava() || Modules.AFK_MINING.storing() || !quiet(p)) return;
         if (free(p) < 2) {
             retry.put(id, RETRY / 4);
@@ -222,20 +321,28 @@ public final class Restock extends Module {
             return;
         }
         target = id;
+        ahead = look;
+        if (ahead) wait = RETRY;
         walked = 0;
         floor.clear();
         packed.clear();
         Recipes.refresh();
         count(p).forEach((item, n) -> floor.put(item, n - spendable(p, item, n)));
         if (planner().plan(id, stock(p)) == null) {
-            missing();
+            missing(p, stock(p));
             return;
         }
+        if (ahead) return;
         Kyrox.LOG.info("Making a new {} from the inventory", id);
         go(Phase.PLAN);
     }
 
-    private void missing() {
+    private void missing(EntityPlayerSP p, Map<String, Integer> have) {
+        if (seek(p, have)) return;
+        if (ahead) {
+            finish();
+            return;
+        }
         Kyrox.LOG.info("No material for {}", target);
         Modules.message("Material für " + label(target) + " reicht nicht");
         retry.put(target, RETRY);
@@ -303,7 +410,7 @@ public final class Restock extends Module {
         for (String ore : new String[] {"logWood", "plankWood"})
             for (ItemStack any : OreDictionary.getOres(ore)) for (ItemStack s : Recipes.expand(any)) fuel(fuels, s);
         return new Craft(id -> Recipes.of(id).stream().filter(r -> !refused.contains(r.id())).collect(Collectors.toList()),
-                new Craft.Rules(steps.asInt(), smelt.value, makeOven.value, java.util.Collections.singletonList(Craft.TABLE), ovens, fuels));
+                new Craft.Rules(steps.asInt(), smelt.value, makeOven.value, java.util.Collections.singletonList(Craft.TABLE), ovens, fuels, searchable() ? WOOD : 0));
     }
 
     private static void fuel(Map<String, Integer> fuels, ItemStack s) {

@@ -134,6 +134,7 @@ public final class SelfTest {
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
             part(parts, "park", this::park);
+            part(parts, "fetch", this::fetch);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
             part(parts, "afkshort", () -> afk(1, 2, 0));
             part(parts, "afkchests", () -> { crowded = true; afk(2, 12, 0); });
@@ -1937,6 +1938,74 @@ public final class SelfTest {
         check("switching off opens it", until(() -> !Modules.SHELTER.running(), 25), "");
         set("afkmining", "verlassen", true);
         set("afkmining", "kisten", true);
+    }
+
+    /** The pickaxe wears out during unattended mining and something for the next one is missing. */
+    private void fetch() throws Exception {
+        fetching("raw iron and coal", 40, true, false, List.of("raw_iron 3", "coal 2", "stick 2"), List.of(), true, false);
+        fetching("coal has to be found, a zombie comes", 95, true, true, List.of("raw_iron 3", "stick 2"), List.of("coal_ore"), true, true);
+        fetching("iron and coal have to be found", 95, true, false, List.of("stick 2"), List.of("coal_ore", "iron_ore"), true, true);
+        fetching("only logs", 95, true, false, List.of("raw_iron 3", "oak_log 12"), List.of(), true, false);
+        fetching("no coal in reach", 60, true, false, List.of("raw_iron 3", "stick 2"), List.of(), false, true);
+        fetching("too few uses left", 22, true, false, List.of("raw_iron 3", "stick 2"), List.of("coal_ore"), false, false);
+        fetching("switched off", 60, false, false, List.of("raw_iron 3", "stick 2"), List.of("coal_ore"), false, false);
+        turn("nachschub", false);
+    }
+
+    private void fetching(String name, int uses, boolean search, boolean zombie, List<String> items, List<String> ores, boolean makes, boolean looks) throws Exception {
+        reset();
+        equip(true);
+        cmd("gamerule doMobSpawning false");
+        cmd("item replace entity @p hotbar.1 with iron_pickaxe[damage=" + (250 - uses) + "]");
+        cmd("give @p crafting_table");
+        cmd("give @p furnace");
+        for (String i : items) cmd("give @p " + i);
+        cmd("fill -10 -61 -10 10 -55 10 bedrock outline");
+        // The way leads through stone, what is wanted lies on the one side and what is missing on the other.
+        cmd("fill -9 -60 3 9 -58 9 stone");
+        cmd("fill -9 -60 -9 9 -58 -4 stone");
+        cmd("fill -8 -60 5 8 -59 7 diamond_ore");
+        for (int i = 0; i < ores.size(); i++) cmd("fill " + (i * 6 - 4) + " -60 -7 " + (i * 6 - 2) + " -59 -7 " + ores.get(i));
+        set("nachschub", "werkzeuge", new java.util.ArrayList<>(List.of("minecraft:iron_pickaxe")));
+        set("nachschub", "schwelle", 30.0);
+        set("nachschub", "suchen", search);
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+        set("afkmining", "kisten", false);
+        set("afkmining", "verlassen", true);
+        turn("nachschub", true);
+        turn("afkmining", true);
+        boolean[] looked = new boolean[1];
+        int before = deaths, diamonds = count("diamond");
+        if (zombie) cmd("summon zombie 0 -60 -2 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+        long start = System.currentTimeMillis();
+        boolean fresh = until(() -> {
+            if (p() == null) return true;
+            looked[0] |= fetchGoal() != null;
+            for (int i = 0; i < 36; i++) {
+                var s = p().getInventory().getItem(i);
+                if (s.is(net.minecraft.world.item.Items.IRON_PICKAXE) && s.getMaxDamage() - s.getDamageValue() > 200) return true;
+            }
+            return !"null".equals(parked()) && Modules.SHELTER.closed();
+        }, 200);
+        boolean here = get(() -> p() != null);
+        boolean rests = here && get(() -> !"null".equals(parked()));
+        boolean good = here && deaths == before && fresh && rests != makes && looked[0] == looks;
+        // With the new one it goes on with what is wanted.
+        int then = here ? count("diamond") : 0;
+        if (good && makes) good = until(() -> p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) > then, 60);
+        check("fetch, " + name, good, String.format("%.0f s, searched %s, parked %s, diamonds %d, deaths %d", (System.currentTimeMillis() - start) / 1000.0, looked[0], here ? get(SelfTest::parked) : leftBecause(), then - diamonds, deaths - before));
+        if (!here) rejoin();
+        turn("afkmining", false);
+    }
+
+    private static Object fetchGoal() {
+        try {
+            var f = com.sxwxbxr.kyrox.modules.Restock.class.getDeclaredField("goal");
+            f.setAccessible(true);
+            return f.get(Modules.RESTOCK);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Parked with a witch, a creeper, a skeleton and a zombie outside, new ones every minute. */

@@ -52,14 +52,16 @@ public final class Craft {
      * @param steps how far back intermediate products are made, 0 takes finished materials only
      * @param smelt may use an oven @param makeOven may make one when there is none
      * @param benches items that open a crafting table, the best first @param ovens items that smelt
-     * @param fuels burning time in ticks
+     * @param fuels burning time in ticks @param wood how much of a kind of wood stays when it is burnt
      */
-    public record Rules(int steps, boolean smelt, boolean makeOven, List<String> benches, Map<String, Kind> ovens, Map<String, Integer> fuels) {}
+    public record Rules(int steps, boolean smelt, boolean makeOven, List<String> benches, Map<String, Kind> ovens, Map<String, Integer> fuels, int wood) {}
 
     public static final String TABLE = "minecraft:crafting_table", FURNACE = "minecraft:furnace";
     /** Enough for every sensible case; stops a search that runs away in a large pack. */
     private static final int BUDGET = 40000;
     private static final int SMELT_TICKS = 200;
+    /** Coal burns at least this long, wood never does. */
+    private static final int COAL_TICKS = 1600;
 
     private final Function<String, List<Recipe>> recipes;
     private final Rules rules;
@@ -97,6 +99,24 @@ public final class Craft {
         return null;
     }
 
+    /**
+     * What would be enough, one or two kinds of raw material.
+     * @return how much of each goes into it, null when nothing of it helps
+     */
+    public Map<String, Integer> missing(String target, Map<String, Integer> have, List<String> raw) {
+        for (int kinds = 1; kinds <= 2; kinds++) for (int i = 0; i < raw.size(); i++) for (int j = kinds == 1 ? i : i + 1; j < (kinds == 1 ? i + 1 : raw.size()); j++) {
+            Map<String, Integer> more = new HashMap<>(have);
+            more.merge(raw.get(i), 64, Integer::sum);
+            if (kinds == 2) more.merge(raw.get(j), 64, Integer::sum);
+            Plan p = plan(target, more);
+            if (p == null) continue;
+            Map<String, Integer> out = new LinkedHashMap<>(), all = p.required(target);
+            for (String s : List.of(raw.get(i), raw.get(j))) if (all.getOrDefault(s, 0) > have.getOrDefault(s, 0)) out.put(s, all.get(s));
+            return out;
+        }
+        return null;
+    }
+
     private Plan attempt(String target, Map<String, Integer> have, String ovenItem, String benchItem, int depth) {
         stock = new HashMap<>(have);
         steps = new ArrayList<>();
@@ -114,8 +134,10 @@ public final class Craft {
         if (smelted > 0) {
             for (Map.Entry<String, Integer> f : rules.fuels.entrySet()) {
                 int n = (smelted * SMELT_TICKS + f.getValue() - 1) / f.getValue();
-                double waste = (double) n * f.getValue() - smelted * SMELT_TICKS;
-                if (n > 64 || stock.getOrDefault(f.getKey(), 0) < n || waste >= best) continue;
+                boolean wood = f.getValue() < COAL_TICKS;
+                // Coal comes first, wood is good for handles too.
+                double waste = (double) n * f.getValue() - smelted * SMELT_TICKS + (wood ? 1e6 : 0);
+                if (n > 64 || stock.getOrDefault(f.getKey(), 0) < n + (wood ? rules.wood : 0) || waste >= best) continue;
                 best = waste;
                 fuel = f.getKey();
                 count = n;
