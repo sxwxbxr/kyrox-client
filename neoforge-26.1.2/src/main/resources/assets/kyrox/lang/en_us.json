@@ -46,7 +46,7 @@
   "key.kyrox.autoeat": "Kyrox Client: AutoEat",
   "kyrox.info.autoeat": "Isst rechtzeitig, Essen mit Wirkung bleibt für Kämpfe.",
   "key.kyrox.autotool": "Kyrox Client: AutoTool",
-  "kyrox.info.autotool": "Nimmt beim Abbauen das schnellste Werkzeug der Hotbar.",
+  "kyrox.info.autotool": "Wählt beim Abbauen das Werkzeug, je Blockart einstellbar, auch für Baritone.",
   "key.kyrox.sortieren": "Kyrox Client: Inventar sortieren",
   "kyrox.info.sortieren": "Sortiert die 27 Fächer, Hotbar, Rüstung und Curios bleiben unberührt.",
   "key.kyrox.muell": "Kyrox Client: Müll wegwerfen",
