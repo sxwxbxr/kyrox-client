@@ -137,6 +137,8 @@ public final class SelfTest {
             part(parts, "dive", this::dive);
             part(parts, "arm", this::arm);
             part(parts, "ledge", this::ledge);
+            part(parts, "snipe", this::snipe);
+            part(parts, "back", this::back);
             part(parts, "fetch", this::fetch);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
             part(parts, "afkshort", () -> afk(1, 2, 0));
@@ -2063,6 +2065,116 @@ public final class SelfTest {
         cmd("fill -2 -60 -2 2 -52 10 air");
     }
 
+    private static final List<String> SCENES = List.of("witch above", "witch 7 blocks", "witch behind a corner", "skeleton above", "witch and zombie");
+
+    /** One of the scenes, cut into the rock at the player in one of four directions. */
+    private static void scene(int which) {
+        BlockPos at = get(() -> p().blockPosition());
+        Direction to = Direction.from2DDataValue(DICE.nextInt(4)), side = to.getClockWise();
+        boolean above = which == 0 || which == 3, corner = which == 2;
+        cut(at, to, side, 0, corner ? 4 : 8, corner ? 0 : -1, corner ? 0 : 1, -1, -1, "stone");
+        cut(at, to, side, 0, corner ? 4 : 8, corner ? 0 : -1, corner ? 0 : 1, 0, above ? 6 : 2, "air");
+        if (above) cut(at, to, side, 5, 8, -1, 1, 0, 3, "stone");
+        if (corner) cut(at, to, side, 4, 4, 0, 5, -1, -1, "stone");
+        if (corner) cut(at, to, side, 4, 4, 0, 5, 0, 2, "air");
+        BlockPos mob = corner ? at.relative(to, 4).relative(side, 4) : at.relative(to, above ? 6 : 7).above(above ? 4 : 0);
+        String pos = " " + mob.getX() + " " + mob.getY() + " " + mob.getZ() + " ";
+        cmd(which == 3 ? "summon skeleton" + pos + "{PersistenceRequired:1b,HandItems:[{id:\"minecraft:bow\"},{}]}" : "summon witch" + pos + "{PersistenceRequired:1b}");
+        if (which == 4) cmd("summon zombie" + pos + "{PersistenceRequired:1b}");
+    }
+
+    private static void cut(BlockPos at, Direction to, Direction side, int f0, int f1, int s0, int s1, int h0, int h1, String block) {
+        BlockPos a = at.relative(to, f0).relative(side, s0).above(h0), b = at.relative(to, f1).relative(side, s1).above(h1);
+        cmd("fill " + a.getX() + " " + a.getY() + " " + a.getZ() + " " + b.getX() + " " + b.getY() + " " + b.getZ() + " " + block);
+    }
+
+    private void minerAt(int place) throws Exception {
+        List<String> wanted = new java.util.ArrayList<>();
+        for (String o : List.of("iron", "gold", "copper", "coal", "diamond", "emerald", "redstone", "lapis")) wanted.addAll(List.of("minecraft:" + o + "_ore", "minecraft:deepslate_" + o + "_ore"));
+        set("abbauen", "bloecke", wanted);
+        set("bunker", "tempo", 4.0);
+        turn("criticals", true);
+        supply(place, true, false, false);
+        on(() -> m("afkmining").enabled.value = true);
+        sleep(200);
+    }
+
+    /** Attackers out of reach in the middle of unattended mining, on hard, every scene at ten places. */
+    private void snipe() throws Exception {
+        cmd("gamerule doMobSpawning false");
+        int[] good = new int[SCENES.size()], hidden = new int[SCENES.size()], tries = new int[SCENES.size()];
+        float[] lowest = new float[SCENES.size()];
+        java.util.Arrays.fill(lowest, 20);
+        int first = Integer.getInteger("kyrox.selftest.place", 100);
+        for (int place = 0; place < Integer.getInteger("kyrox.selftest.places", 10); place++) {
+            minerAt(first + place);
+            for (int i = 0; i < SCENES.size(); i++) {
+                int before = deaths, scene = i;
+                // Parked or switched off it would be no test: elsewhere again.
+                if (get(() -> p() == null || !m("afkmining").enabled.value) || !"null".equals(get(SelfTest::parked))) {
+                    turn("afkmining", false);
+                    on(Modules.SHELTER::reset);
+                    minerAt(first + 1000 + 10 * place + i);
+                }
+                cmd("effect give @p instant_health 1 5 true");
+                cmd("effect give @p saturation 1 10 true");
+                cmd("item replace entity @p hotbar.6 with cobblestone 64");
+                sleep(10);
+                String where = get(() -> p().blockPosition().toShortString());
+                scene(i);
+                float low = 20;
+                boolean closed = false, left = false;
+                for (int t = 0; t < 150 && !left && deaths == before; t++) {
+                    Thread.sleep(200);
+                    float[] now = get(() -> p() == null ? new float[] {-1, 0, 0} : new float[] {p().getHealth(), Modules.SHELTER.closed() ? 1 : 0, m("afkmining").enabled.value ? 1 : 0});
+                    left = now[0] < 0 || now[2] == 0;
+                    if (!left) low = Math.min(low, now[0]);
+                    closed |= now[1] == 1;
+                }
+                boolean died = deaths > before;
+                tries[i]++;
+                if (closed) hidden[i]++;
+                if (!died && !left) good[i]++;
+                lowest[i] = Math.min(lowest[i], died ? 0 : low);
+                check("snipe " + SCENES.get(scene) + " place " + place, !died && !left, "lowest health " + low + ", shelter " + closed + ", left " + left + ", died " + died + ", parked " + get(SelfTest::parked) + ", at " + where);
+                if (get(() -> p() == null)) rejoin();
+                cmd("kill @e[type=witch]");
+                cmd("kill @e[type=skeleton]");
+                cmd("kill @e[type=zombie]");
+                until(() -> !Modules.SHELTER.running(), 15);
+                if (died || left) {
+                    turn("afkmining", false);
+                    on(Modules.SHELTER::reset);
+                }
+            }
+            turn("afkmining", false);
+        }
+        for (int i = 0; i < SCENES.size(); i++) LOG.info("SELFTEST snipe sum {}: {} of {} without death or leaving, hidden {}, lowest health {}", SCENES.get(i), good[i], tries[i], hidden[i], lowest[i]);
+    }
+
+    /** Leaves because of danger and comes back while the witch is still there. */
+    private void back() throws Exception {
+        cmd("gamerule doMobSpawning false");
+        int first = Integer.getInteger("kyrox.selftest.place", 100) + 50;
+        for (int round = 0; round < 3; round++) {
+            minerAt(first + round);
+            scene(1);
+            int before = deaths;
+            set("afkmining", "trennen", 16.0);
+            cmd("damage @p 9 minecraft:indirect_magic");
+            boolean left = until(() -> p() == null, 20);
+            set("afkmining", "trennen", 4.0);
+            check("leaves in danger " + round, left, "");
+            if (left) rejoin();
+            boolean closed = until(() -> Modules.SHELTER.closed(), 15);
+            sleep(200);
+            check("covers itself when back " + round, closed && deaths == before, "closed " + closed + ", deaths " + (deaths - before) + ", health " + get(() -> p().getHealth()));
+            cmd("kill @e[type=witch]");
+            turn("afkmining", false);
+            on(Modules.SHELTER::reset);
+        }
+    }
+
     /** Under water during unattended mining: a deep shaft, a way around a corner and a chamber without a way out. */
     private void dive() throws Exception {
         String[][] places = {
@@ -2352,7 +2464,8 @@ public final class SelfTest {
                 left++;
                 longest = Math.max(longest, System.currentTimeMillis() - since);
                 LOG.info("SELFTEST alone left after {} s in one piece: {}", (System.currentTimeMillis() - since) / 1000, why.replaceAll("\\s+", " "));
-                if (left > 12) break;
+                // Going on would hide the result.
+                if (hard || left > 12) break;
                 if (now == null) rejoin();
                 sleep(100);
                 on(() -> m("afkmining").enabled.value = true);

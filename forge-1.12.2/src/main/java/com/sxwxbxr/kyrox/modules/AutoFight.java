@@ -233,12 +233,13 @@ public final class AutoFight extends Module {
     /** Hurt by somebody it neither sees nor reaches, or has given up on: behind walls it is over. */
     private void hide(EntityPlayerSP p, Decision d) {
         // The source of a hit is not known here.
-        if (lost > 0 && p.hurtTime > 0 && !p.isBurning() && p.fallDistance == 0) struck = now;
+        if (lost > 0 && p.hurtTime > 0 && !p.isBurning() && p.fallDistance == 0 && p.getAir() > 0 && p.getFoodStats().getFoodLevel() > 0 && !p.isEntityInsideOpaqueBlock()) struck = now;
         if (defending && d.action() != Action.NONE || now - struck > 20 || Weapons.health(p) >= p.getMaxHealth() * 0.9
                 || !bunker.value || Modules.SHELTER.running() || !Modules.SHELTER.canBuild(p)) return;
         List<EntityLivingBase> near = Targets.near(p, 16, players.value, false, false);
-        if (near.isEmpty()) return;
-        Kyrox.LOG.info("Hiding from {} out of reach", near.get(0).getName());
+        // Unattended, an attacker that cannot be found is reason enough.
+        if (near.isEmpty() && !Modules.AFK_MINING.active()) return;
+        Kyrox.LOG.info("Hiding from {} out of reach", near.isEmpty() ? "somebody" : near.get(0).getName());
         Vec3d from = threat(p, near);
         Modules.SHELTER.start(p, from.x, from.z, false);
     }
@@ -281,7 +282,7 @@ public final class AutoFight extends Module {
             boolean exploding = e instanceof EntityCreeper && (((EntityCreeper) e).getCreeperState() > 0 || ((EntityCreeper) e).hasIgnited());
             boolean harms = e.getEntityId() == attacker && now < attackedUntil || exploding && distance < 5;
             if (!aims && !harms && (distance > noticed || !sees && distance > BESIDE && !hasWay(p, e))) continue;
-            if (guard.ignored(e.getEntityId(), now, canHit(p, e))) continue;
+            if (!harms && guard.ignored(e.getEntityId(), now, canHit(p, e))) continue;
             if (aims) shooters.add(new Dodge.Shooter(e.posX, e.posZ));
             byId.put(e.getEntityId(), e);
 

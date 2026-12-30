@@ -1,6 +1,7 @@
 package com.sxwxbxr.kyrox.modules;
 
 import com.sxwxbxr.kyrox.BaritoneLink;
+import com.sxwxbxr.kyrox.Targets;
 import net.minecraft.inventory.ClickType;
 import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Hands;
@@ -60,6 +61,9 @@ public final class AfkMining extends Module {
     private int idle, full, restarts, trashWait, well;
     private Vec3d place, trouble;
     private String leaving;
+    /** Left the world, and is in it again. */
+    private boolean fled, back;
+    private int since;
     /** Why the work has ended and since when, while the player waits in the shelter; else null. */
     private String parked;
     private String cause;
@@ -367,8 +371,32 @@ public final class AfkMining extends Module {
     }
 
     /** Called after all functions have run, because nothing may touch the player afterwards. */
+    /** Whoever was there when the world was left is still there: cover first. */
+    private void comeBack(EntityPlayerSP p) {
+        if (++since > 100 || Modules.SHELTER.running() || Control.playerSteers()) {
+            back = false;
+            surface.stop();
+        } else if (!surface.step(p) && Modules.SHELTER.canBuild(p)) {
+            java.util.List<net.minecraft.entity.EntityLivingBase> near = Targets.near(p, 16, false, false, false);
+            if (near.isEmpty() && !(Weapons.health(p) < p.getMaxHealth() * 0.9)) return;
+            Kyrox.LOG.info("Back in the world, taking cover");
+            net.minecraft.util.math.Vec3d to = near.isEmpty() ? p.getLookVec() : near.get(0).getPositionVector().subtract(p.getPositionVector());
+            Modules.SHELTER.start(p, to.x, to.z, false);
+        }
+    }
+
     public void leaveIfWanted(EntityPlayerSP p) {
-        if (leaving == null || p == null) return;
+        if (p == null) {
+            if (fled) {
+                back = true;
+                since = 0;
+            }
+            fled = false;
+            return;
+        }
+        if (back) comeBack(p);
+        if (leaving == null) return;
+        fled = true;
         String why = leaving + " (" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ", Leben " + Math.round(p.getHealth()) + ")";
         leaving = null;
         Kyrox.LOG.info("AFK mining left the world: {}, at {}", why, new net.minecraft.util.math.BlockPos(p));

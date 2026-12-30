@@ -228,12 +228,13 @@ public final class AutoFight extends Module {
     /** Hurt by somebody it neither sees nor reaches, or has given up on: behind walls it is over. */
     private void hide(LocalPlayer p, Decision d) {
         var source = p.getLastDamageSource();
-        if (lost > 0 && p.hurtTime > 0 && source != null && (source.getEntity() instanceof LivingEntity by && by != p || source.getMsgId().equals("magic"))) struck = now;
+        if (lost > 0 && p.hurtTime > 0 && source != null && source.getEntity() != p && !Damage.surroundings(source.getMsgId())) struck = now;
         if (defending && d.action() != Action.NONE || now - struck > 20 || Weapons.health(p) >= p.getMaxHealth() * 0.9
                 || !bunker.value || Modules.SHELTER.running() || !Modules.SHELTER.canBuild(p)) return;
         List<LivingEntity> near = Targets.near(p, 16, players.value, false, false);
-        if (near.isEmpty()) return;
-        Kyrox.LOG.info("Hiding from {} out of reach", near.get(0).getType());
+        // Unattended, an attacker that cannot be found is reason enough.
+        if (near.isEmpty() && !Modules.AFK_MINING.active()) return;
+        Kyrox.LOG.info("Hiding from {} out of reach", near.isEmpty() ? "somebody" : near.get(0).getType());
         Vec3 from = threat(p, near);
         Modules.SHELTER.start(p, from.x, from.z, false);
     }
@@ -275,7 +276,7 @@ public final class AutoFight extends Module {
             boolean exploding = e instanceof Creeper c && (c.getSwellDir() > 0 || c.isIgnited());
             boolean harms = e.getId() == attacker && now < attackedUntil || exploding && distance < 5;
             if (!aims && !harms && (distance > noticed || !sees && distance > BESIDE && !hasWay(p, e))) continue;
-            if (guard.ignored(e.getId(), now, canHit(p, e))) continue;
+            if (!harms && guard.ignored(e.getId(), now, canHit(p, e))) continue;
             if (aims) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
             byId.put(e.getId(), e);
 

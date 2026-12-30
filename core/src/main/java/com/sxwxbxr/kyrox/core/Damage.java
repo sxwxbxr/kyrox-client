@@ -42,4 +42,12 @@ public final class Damage {
     static double clamp(double v, double min, double max) {
         return Math.max(min, Math.min(max, v));
     }
+
+    private static final java.util.Set<String> SURROUNDINGS = new java.util.HashSet<>(java.util.Arrays.asList("fall", "drown", "lava", "inFire", "onFire", "hotFloor", "campfire",
+            "starve", "inWall", "cramming", "cactus", "flyIntoWall", "freeze", "sweetBerryBush", "stalagmite", "fallingBlock", "fallingStalactite", "outOfWorld", "outsideBorder", "genericKill"));
+
+    /** Damage that nobody throws or strikes, against which walls do not help. @param id as in the death messages */
+    public static boolean surroundings(String id) {
+        return SURROUNDINGS.contains(id);
+    }
 }
