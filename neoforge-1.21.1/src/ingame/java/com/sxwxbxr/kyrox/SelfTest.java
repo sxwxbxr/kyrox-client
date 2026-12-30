@@ -137,7 +137,8 @@ public final class SelfTest {
             part(parts, "dive", this::dive);
             part(parts, "arm", this::arm);
             part(parts, "ledge", this::ledge);
-            part(parts, "snipe", this::snipe);
+            part(parts, "snipe", () -> snipe(false));
+            part(parts, "weak", () -> snipe(true));
             part(parts, "witch", this::witch);
             part(parts, "flee", this::flee);
             part(parts, "back", this::back);
@@ -2086,6 +2087,7 @@ public final class SelfTest {
             sleep(20);
             cmd("damage @p 11 minecraft:generic_kill");
             sleep(3);
+            set("autofight", "weglaufen", true);
             int before = deaths;
             float start = get(() -> p().getHealth());
             cmd("summon witch 0.5 -60 -5.5 {PersistenceRequired:1b}");
@@ -2191,7 +2193,9 @@ public final class SelfTest {
     }
 
     /** Attackers out of reach in the middle of unattended mining, on hard, every scene at ten places. */
-    private void snipe() throws Exception {
+    private void snipe(boolean weak) throws Exception {
+        set("autofight", "weglaufen", !"false".equals(System.getProperty("kyrox.selftest.run")));
+        String name = weak ? "weak " : "snipe ";
         cmd("gamerule doMobSpawning false");
         int[] good = new int[SCENES.size()], hidden = new int[SCENES.size()], killed = new int[SCENES.size()], tries = new int[SCENES.size()];
         float[] lowest = new float[SCENES.size()];
@@ -2208,9 +2212,10 @@ public final class SelfTest {
                     minerAt(first + 1000 + 10 * place + i);
                 }
                 cmd("effect give @p instant_health 1 5 true");
-                cmd("effect give @p saturation 1 10 true");
+                if (!weak) cmd("effect give @p saturation 1 10 true");
                 cmd("item replace entity @p hotbar.6 with cobblestone 64");
                 sleep(10);
+                if (weak) cmd("damage @p 10 minecraft:generic_kill");
                 String where = get(() -> p().blockPosition().toShortString());
                 scene(i);
                 float low = 20;
@@ -2233,7 +2238,7 @@ public final class SelfTest {
                 if (closed) hidden[i]++;
                 if (!died && !left) good[i]++;
                 lowest[i] = Math.min(lowest[i], died ? 0 : low);
-                check("snipe " + SCENES.get(scene) + " place " + place, !died && !left, "lowest health " + low + ", shelter " + closed + ", left " + left + ", died " + died + ", killed after " + dead + " s, parked " + get(SelfTest::parked) + ", at " + where);
+                check(name + SCENES.get(scene) + " place " + place, !died && !left, "lowest health " + low + ", shelter " + closed + ", left " + left + ", died " + died + ", killed after " + dead + " s, parked " + get(SelfTest::parked) + ", at " + where);
                 if (get(() -> p() == null)) rejoin();
                 cmd("kill @e[type=witch]");
                 cmd("kill @e[type=skeleton]");
@@ -2246,7 +2251,7 @@ public final class SelfTest {
             }
             turn("afkmining", false);
         }
-        for (int i = 0; i < SCENES.size(); i++) LOG.info("SELFTEST snipe sum {}: {} of {} without death or leaving, killed {}, hidden {}, lowest health {}", SCENES.get(i), good[i], tries[i], killed[i], hidden[i], lowest[i]);
+        for (int i = 0; i < SCENES.size(); i++) LOG.info("SELFTEST {}sum {}: {} of {} without death or leaving, killed {}, hidden {}, lowest health {}", name, SCENES.get(i), good[i], tries[i], killed[i], hidden[i], lowest[i]);
     }
 
     /** Leaves because of danger and comes back while the witch is still there. */

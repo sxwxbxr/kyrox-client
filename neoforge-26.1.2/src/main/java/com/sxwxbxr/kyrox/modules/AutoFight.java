@@ -74,6 +74,7 @@ public final class AutoFight extends Module {
     private final Setting.Num rest = num("pause", "Baritone wartet nach dem Kampf (Sekunden)", 3, 0, 30, 1);
     private final Setting.Bool potions = bool("traenke", "Tränke vor knappen Kämpfen", true);
     private final Setting.Bool bunker = bool("bunker", "Notbunker bauen", true);
+    private final Setting.Bool run = bool("weglaufen", "Vor dem Einmauern weglaufen (Hexen, Schützen)", true);
     private final Setting.Bool show = bool("anzeige", "S, T und Stil beim Ziel zeigen", true);
 
     private final Parry parry = new Parry();
@@ -258,7 +259,7 @@ public final class AutoFight extends Module {
         for (LivingEntity e : enemies) if (e instanceof Witch || aims(p, e)) shooters.add(e);
         // Somebody who strikes would come along.
         boolean chased = enemies.stream().anyMatch(e -> !shooters.contains(e) && Targets.distance(p, e) < 6);
-        if (!chased && escape.begin(p, shooters, HARMING)) return;
+        if (run.value && !chased && escape.begin(p, shooters, HARMING)) return;
         Vec3 from = threat(p, enemies);
         Modules.SHELTER.start(p, from.x, from.z, false);
     }
