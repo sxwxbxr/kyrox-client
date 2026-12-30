@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -372,7 +373,11 @@ public final class Restock extends Module {
         place = 0;
         before = p.getInventory().countItem(item(step.recipe().result()));
         if (step.recipe().kind() != Craft.Kind.GRID) go(oven == null ? Phase.PLACE : Phase.OPEN);
-        else if (step.recipe().small()) go(Phase.FILL);
+        else if (step.recipe().small()) {
+            // FastWorkbench shows the result of the own grid only while this window is open.
+            MC.setScreen(new InventoryScreen(p));
+            go(Phase.FILL);
+        }
         else go(plan.bench().equals(Craft.TABLE) && table == null ? Phase.PLACE : Phase.OPEN);
     }
 
@@ -676,6 +681,7 @@ public final class Restock extends Module {
             break;
         }
         for (int i = 1; i <= 4; i++) if (m.getSlot(i).hasItem()) click(p, i, 0, ClickType.QUICK_MOVE);
+        if (MC.screen instanceof InventoryScreen) MC.setScreen(null);
     }
 
     /** A fight comes first. */
