@@ -1777,7 +1777,7 @@ public final class SelfTest {
             cmd("fill 6 -62 6 7 -63 7 dirt");
             cmd("setblock 6 -63 6 ae2:wireless_access_point[facing=west]");
             cmd("setblock 7 -63 6 ae2:creative_energy_cell");
-            cmd("setblock 7 -63 7 ae2:drive");
+            cmd("setblock 7 -63 7 ae2:drive[facing=south]");
             BlockPos drive = at.south().east();
             // AE2 starts its network slowly.
             sleep(200);
