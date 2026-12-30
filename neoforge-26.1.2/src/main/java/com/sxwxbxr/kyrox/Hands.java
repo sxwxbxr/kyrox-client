@@ -36,6 +36,13 @@ public final class Hands {
         return true;
     }
 
+    /** An emergency: ends whatever another one does with the hands. */
+    public static void take(Object who, LocalPlayer p) {
+        if (using && owner != who) stopUsing(p);
+        owner = who;
+        until = now + 1;
+    }
+
     public static boolean using(Object who) {
         return using && owner == who;
     }

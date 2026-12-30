@@ -62,6 +62,16 @@ public final class BaritoneLink {
         }
     }
 
+    /** Baritone walks a path it has planned, with its descents and bridges. */
+    public static boolean pathing() {
+        try {
+            return loaded && !pause && Api.main().getPathingBehavior().isPathing();
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
     private static void unusable(LinkageError e) {
         loaded = false;
         Kyrox.LOG.error("This version of Baritone does not fit", e);

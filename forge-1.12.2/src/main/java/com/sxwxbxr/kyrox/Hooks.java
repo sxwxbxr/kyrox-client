@@ -126,6 +126,13 @@ public final class Hooks {
         p.motionZ -= push.z;
     }
 
+    /** AntiFall's edge guard, after every change of the input. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public void edge(InputUpdateEvent e) {
+        var p = Minecraft.getMinecraft().player;
+        if (p != null && e.getEntityPlayer() == p) Modules.ANTI_FALL.guard(p, e.getMovementInput());
+    }
+
     /** Lets go of the attack key for the length of a tick, so that the game does not dig during a fight. */
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public void dig(TickEvent.ClientTickEvent e) {
