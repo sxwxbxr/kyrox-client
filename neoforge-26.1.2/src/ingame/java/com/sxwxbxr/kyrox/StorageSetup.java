@@ -55,6 +55,14 @@ final class StorageSetup {
             throw new IllegalStateException("no grid");
         }
 
+        /** Why nothing can be stored, if so. */
+        static String state(ServerLevel level, BlockPos drive) {
+            var at = (DriveBlockEntity) level.getBlockEntity(drive);
+            var node = at.getMainNode();
+            return "ready " + node.isReady() + ", powered " + node.isPowered() + ", online " + node.isOnline() + ", nodes " + (node.getGrid() == null ? 0 : node.getGrid().size())
+                    + ", cell " + at.getInternalInventory().getStackInSlot(0) + " " + at.getCellStatus(0);
+        }
+
         static long put(ServerLevel level, BlockPos drive, String id, long n) {
             return storage(level, drive).insert(AEItemKey.of(item(id)), n, Actionable.MODULATE, IActionSource.empty());
         }

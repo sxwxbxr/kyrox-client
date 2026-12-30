@@ -1769,7 +1769,7 @@ public final class SelfTest {
         if (net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) {
             cmd("setblock 6 -63 6 refinedstorage:creative_controller");
             cmd("setblock 7 -63 6 refinedstorage:creative_storage_block");
-            cmd("setblock 6 -62 6 refinedstorage:wireless_transmitter[direction=up]");
+            cmd("setblock 6 -62 6 refinedstorage:wireless_transmitter[direction=down]");
             storage("Refined Storage", "refinedstorage:creative_wireless_grid[refinedstorage:network_location=" + place + "]",
                     (l, id, n) -> n > 0 ? StorageSetup.Refined.put(l, at, id, n) : StorageSetup.Refined.amount(l, at, id));
         }
@@ -1782,6 +1782,9 @@ public final class SelfTest {
             // AE2 starts its network slowly.
             sleep(200);
             server(l -> { StorageSetup.Applied.cell(l, drive); return 0L; });
+            sleep(40);
+            String state = MC().getSingleplayerServer().submit(() -> StorageSetup.Applied.state(MC().getSingleplayerServer().overworld(), drive)).get();
+            Kyrox.LOG.info("SELFTEST AE2 {}", state);
             storage("AE2", "ae2:wireless_terminal[ae2:wireless_link_target=" + place + ",ae2:stored_energy=1000000.0d]",
                     (l, id, n) -> n > 0 ? StorageSetup.Applied.put(l, drive, id, n) : StorageSetup.Applied.amount(l, drive, id));
         }
