@@ -47,3 +47,17 @@ Modul-Ids (`autofight`, `afkmining`, `muell` …), gleiche deutschen Texte, glei
 - Volles Inventar (`Depot`): zuerst Müll weg, dann in mitgebrachte `minecraft:chest`, die die Mod selbst setzt. Hinein kommt, was
   seit dem Start dazugekommen ist, nie Totems und nie die letzten 64 Bunkerblöcke. Kommt ein Gegner, geht das Fenster zu und
   es geht danach in derselben Kiste weiter. Orte stehen in der Einstellung `kistenorte`. Rucksäcke werden nicht benutzt.
+
+## NeoForge 1.21.1
+
+`neoforge-1.21.1` ist aus `neoforge-26.1.2` abgeleitet, mit gleichen Klassen- und Methodennamen (gebaut gegen 21.1.268, Java 21).
+Aus `forge-1.20.1` stammen Zeichnen (ESP, Xray, Werte am Ziel), Mixins und Eingabe.
+
+- Rezepte kommen wie in 1.20.1 vollständig aus dem `RecipeManager`, nicht aus Rezeptbuch-Paketen.
+- Schild: keine `BlocksAttacks`-Komponente, die Verzögerung ist fest 5 Ticks, Äxte über `canDisableShield`.
+- Keine Speere und keine `PIERCING_WEAPON`; Totem ist nur `minecraft:totem_of_undying` (und das von Avaritia).
+- `libs/`: Baritone ist das offizielle Release v1.11.3 (`baritone-api-neoforge-1.11.3.jar`), die übrigen Jars stammen aus ATM10.
+- Test: `tools/selftest.ps1 -Project neoforge-1.21.1` (Ordner `run/selftest-1.21.1`), ohne Mod auf dem Server:
+  `tools/afk.sh afkshort 10 neoforge-1.21.1` (Ordner `run/server-1.21.1`), Pack: `tools/atm.py <Launcher> <Kopie> <Teile> 21.1.268 1.21.1 3.3.3`.
+
+In ATM10 scheitert das Laden von Baritones Blockdaten (`Registry neovitae:sentient_upgrades not found`, ausgelöst im Befehls-Event von Neo Vitae). Baritone fängt das je Block ab und kennt dann keine Beute: `#mine` baut ab, läuft aber liegengebliebenen Drops nicht nach und kann keine Stückzahl zählen (Kyrox gibt keine vor). Das Spiel friert dadurch nicht ein. Der AFK-Selbsttest braucht eine normale Welt; im Einzelspieler kann er nach einem Verlassen nicht neu beitreten.

@@ -1,0 +1,38 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "kyrox"
+version = "${version}"
+displayName = "Kyrox Client"
+description = "Komfort-Client. Nur im Client nötig."
+
+[[mixins]]
+config = "kyrox.mixins.json"
+
+[[dependencies.kyrox]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+side = "CLIENT"
+
+[[dependencies.kyrox]]
+modId = "minecraft"
+type = "required"
+versionRange = "[1.21.1]"
+side = "CLIENT"
+
+[[dependencies.kyrox]]
+modId = "curios"
+type = "optional"
+versionRange = "[1,)"
+ordering = "AFTER"
+side = "CLIENT"
+
+[[dependencies.kyrox]]
+modId = "baritoe"
+type = "optional"
+versionRange = "[1,)"
+ordering = "AFTER"
+side = "CLIENT"

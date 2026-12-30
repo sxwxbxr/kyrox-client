@@ -1,0 +1,255 @@
+package com.sxwxbxr.kyrox;
+
+import baritone.api.BaritoneAPI;
+import baritone.api.IBaritone;
+import baritone.api.Settings;
+import baritone.api.pathing.goals.Goal;
+import baritone.api.pathing.goals.GoalBlock;
+import baritone.api.pathing.goals.GoalXZ;
+import baritone.api.process.IBaritoneProcess;
+import baritone.api.process.PathingCommand;
+import baritone.api.process.PathingCommandType;
+import com.sxwxbxr.kyrox.core.Resume;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.neoforged.fml.ModList;
+
+/** Talks to the separately installed Baritone, if there is one. */
+public final class BaritoneLink {
+    /** Baritone's NeoForge build really has this id. */
+    private static boolean loaded = ModList.get().isLoaded("baritoe");
+    /** Set every tick: a module needs hands, look or movement. The job goes on once it is false. */
+    private static boolean pause;
+    /** The last job given here, null when it is done. */
+    private static Runnable job;
+    private static boolean ownTools;
+    private static final Resume RESUME = new Resume();
+
+    private BaritoneLink() {}
+
+    public static boolean loaded() {
+        return loaded;
+    }
+
+    private static boolean warm;
+
+    /** Once, in a world: Baritone 1.11.3 joins its own resource load on the render thread, which that load needs to finish. */
+    public static void warmUp() {
+        if (warm || !loaded) return;
+        warm = true;
+        try {
+            var stub = Class.forName("baritone.api.utils.BlockOptionalMeta$ServerLevelStub");
+            var load = stub.getDeclaredField("registryAccess");
+            load.setAccessible(true);
+            // managedBlock keeps running the render thread's tasks while it waits.
+            Minecraft.getInstance().managedBlock(((CompletableFuture<?>) load.get(null))::isDone);
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError e) {
+            Kyrox.LOG.warn("Could not load Baritone's block data ahead, its first #mine may freeze the game", e);
+        }
+    }
+
+    public static void setPause(boolean wanted) {
+        if (wanted && loaded) try {
+            Api.register();
+        } catch (LinkageError e) {
+            unusable(e);
+        }
+        pause = wanted;
+    }
+
+    /** Once per tick after {@link #setPause}: a job that got lost or stuck in a fight is given again. */
+    public static void resume(double x, double y, double z) {
+        boolean working = working();
+        if (RESUME.tick(pause, working, x, y, z) && job != null) {
+            Runnable again = job;
+            Kyrox.LOG.info("Baritone's job is given again after a pause, it was {}", working ? "stuck" : "lost");
+            stop();
+            again.run();
+        } else if (!pause && !working && !RESUME.waiting()) {
+            job = null;
+        }
+    }
+
+    public static boolean working() {
+        try {
+            return loaded && Api.working();
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
+    /** Baritone walks a path it has planned, with its descents and bridges. */
+    public static boolean pathing() {
+        try {
+            return loaded && !pause && Api.main().getPathingBehavior().isPathing();
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
+    private static void unusable(LinkageError e) {
+        loaded = false;
+        Kyrox.LOG.error("This version of Baritone does not fit", e);
+        Modules.message("Diese Baritone-Version passt nicht");
+    }
+
+    public static void go(int x, Integer y, int z) {
+        job = () -> go(x, y, z);
+        Api.go(x, y, z);
+    }
+
+    public static void mine(List<String> blocks) {
+        job = () -> mine(blocks);
+        Api.main().getMineProcess().mineByName(blocks.toArray(String[]::new));
+    }
+
+    public static void follow(String player) {
+        job = () -> follow(player);
+        Api.main().getFollowProcess().follow(e -> e instanceof Player other && other.getGameProfile().getName().equalsIgnoreCase(player));
+    }
+
+    /** Protects tools, uses the whole inventory and takes no risky jumps, until {@link #normal}. @param cheap blocks for bridges */
+    public static void careful(int toolReserve, List<Item> cheap) {
+        Api.careful(toolReserve, cheap);
+    }
+
+    /** Only between {@link #careful} and {@link #normal}. */
+    public static void building(boolean allowed) {
+        Api.building(allowed);
+    }
+
+    /** While a job runs Baritone leaves the choice of the tool to {@link com.sxwxbxr.kyrox.modules.Items.AutoTool}. */
+    static void ownTools(boolean wanted) {
+        wanted &= working();
+        if (wanted == ownTools) return;
+        ownTools = wanted;
+        try {
+            Api.ownTools(wanted);
+        } catch (LinkageError e) {
+            unusable(e);
+        }
+    }
+
+    /** Baritone is hitting a block. */
+    public static boolean digging() {
+        try {
+            return loaded && Api.digging();
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
+    public static void normal() {
+        Api.normal();
+    }
+
+    public static void stop() {
+        job = null;
+        RESUME.reset();
+        Api.main().getPathingBehavior().cancelEverything();
+    }
+
+    /** Own class, so that nothing of Baritone is loaded when the mod is missing. */
+    private static final class Api {
+        private static boolean registered;
+
+        static IBaritone main() {
+            return BaritoneAPI.getProvider().getPrimaryBaritone();
+        }
+
+        static Settings settings() {
+            return BaritoneAPI.getSettings();
+        }
+
+        static boolean working() {
+            return main().getPathingControlManager().mostRecentInControl().filter(x -> x.isActive() && x != PAUSE).isPresent()
+                    || main().getMineProcess().isActive() || main().getCustomGoalProcess().isActive() || main().getFollowProcess().isActive();
+        }
+
+        static void go(int x, Integer y, int z) {
+            Goal goal = y == null ? new GoalXZ(x, z) : new GoalBlock(x, y, z);
+            main().getCustomGoalProcess().setGoalAndPath(goal);
+        }
+
+        private static final java.util.Map<Settings.Setting<?>, Object> OLD = new java.util.HashMap<>();
+
+        private static <T> void change(Settings.Setting<T> s, T value) {
+            OLD.putIfAbsent(s, s.value);
+            s.value = value;
+        }
+
+        static void building(boolean allowed) {
+            // Switched off by the player before: stays off.
+            change(settings().allowPlace, allowed && (Boolean) OLD.getOrDefault(settings().allowPlace, settings().allowPlace.value));
+        }
+
+        static void careful(int toolReserve, List<Item> cheap) {
+            Settings s = settings();
+            change(s.allowInventory, true);
+            change(s.acceptableThrowawayItems, cheap);
+            change(s.itemSaver, true);
+            change(s.itemSaverThreshold, toolReserve);
+            change(s.allowParkour, false);
+            // Never digs through the chests with the ores.
+            List<net.minecraft.world.level.block.Block> kept = new java.util.ArrayList<>(s.blocksToDisallowBreaking.value);
+            kept.add(net.minecraft.world.level.block.Blocks.CHEST);
+            change(s.blocksToDisallowBreaking, kept);
+            change(s.allowWaterBucketFall, false);
+        }
+
+        @SuppressWarnings("unchecked")
+        static void normal() {
+            OLD.forEach((s, v) -> ((Settings.Setting<Object>) s).value = v);
+            OLD.clear();
+        }
+
+        private static boolean external;
+
+        static void ownTools(boolean on) {
+            var s = settings().assumeExternalAutoTool;
+            if (on) external = s.value;
+            s.value = on || external;
+        }
+
+        static boolean digging() {
+            return main().getInputOverrideHandler().isInputForcedDown(baritone.api.utils.input.Input.CLICK_LEFT);
+        }
+
+        static void register() {
+            if (registered) return;
+            registered = true;
+            main().getPathingControlManager().registerProcess(PAUSE);
+        }
+
+        /** Temporary processes interrupt the running one without ending it. */
+        private static final IBaritoneProcess PAUSE = new IBaritoneProcess() {
+            @Override public boolean isActive() {
+                return pause;
+            }
+
+            @Override public PathingCommand onTick(boolean calcFailed, boolean safeToCancel) {
+                return new PathingCommand(null, PathingCommandType.REQUEST_PAUSE);
+            }
+
+            @Override public boolean isTemporary() {
+                return true;
+            }
+
+            @Override public void onLostControl() {}
+
+            @Override public double priority() {
+                return 10;
+            }
+
+            @Override public String displayName0() {
+                return "Kyrox Client";
+            }
+        };
+    }
+}
