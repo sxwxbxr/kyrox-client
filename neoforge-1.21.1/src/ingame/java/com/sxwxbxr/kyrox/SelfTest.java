@@ -163,6 +163,7 @@ public final class SelfTest {
             part(parts, "afkone", () -> afk(1, 4, 8));
             part(parts, "afkstress", () -> afk(4, 3, 20));
             part(parts, "afkalone", () -> alone(Integer.getInteger("kyrox.selftest.minutes", 65), false));
+            part(parts, "wet", this::wet);
             part(parts, "afkhard", () -> alone(Integer.getInteger("kyrox.selftest.minutes", 65), true));
             part(parts, "afk", () -> afk(4, 30, 0));
             if (SERVER != null && parts.contains("stopserver")) cmd("stop");
@@ -2710,6 +2711,65 @@ public final class SelfTest {
         supply(place, true, false, false);
         on(() -> m("afkmining").enabled.value = true);
         sleep(200);
+    }
+
+    /** Unattended mining from the middle of natural caves full of water, first the two where long runs got stuck. */
+    private void wet() throws Exception {
+        cmd("gamerule doMobSpawning false");
+        cmd("gamerule keepInventory true");
+        int first = Integer.getInteger("kyrox.selftest.place", 100), places = Integer.getInteger("kyrox.selftest.places", 10), good = 0;
+        String[] stuck = {"1080415.5 -31 14.5", "1110418.5 15 -11.5"};
+        for (int i = 0; i < places + 2; i++) {
+            if (get(() -> p() == null)) rejoin();
+            turn("afkmining", false);
+            on(Modules.SHELTER::reset);
+            boolean known = i < 2;
+            minerAt(known ? i == 0 ? 3600 : 3700 : first + i);
+            turn("afkmining", false);
+            on(Modules.SHELTER::reset);
+            String how = "as it was";
+            if (known) cmd("tp @p " + stuck[i]);
+            else {
+                // Below the feet, up to the head and over the head.
+                int top = i % 3 * 2;
+                BlockPos at = get(() -> p().blockPosition());
+                how = "water up to " + top;
+                for (String air : List.of("air", "cave_air")) for (int x = -24; x < 24; x += 24)
+                    cmd("fill " + (at.getX() + x) + " " + (at.getY() - 8) + " " + (at.getZ() - 24) + " " + (at.getX() + x + 23) + " " + (at.getY() + top) + " " + (at.getZ() + 24) + " water replace " + air);
+            }
+            sleep(60);
+            // What an earlier run left there would count as mined.
+            cmd("kill @e[type=item]");
+            sleep(10);
+            String place = get(() -> p().blockPosition().toShortString());
+            int before = deaths, had = get(SelfTest::ores), wet = 0, ticks = 0;
+            float low = 20;
+            int air = 300;
+            long start = System.currentTimeMillis();
+            on(() -> m("afkmining").enabled.value = true);
+            String end = "time";
+            while (System.currentTimeMillis() - start < 120000) {
+                Thread.sleep(500);
+                double[] now = get(() -> p() == null ? null : new double[] {p().isInWater() ? 1 : 0, p().getHealth(), p().getAirSupply(), ores(), "null".equals(parked()) && m("afkmining").enabled.value ? 1 : 0});
+                if (now == null) { end = "left: " + leftBecause(); break; }
+                ticks++;
+                wet += (int) now[0];
+                low = Math.min(low, (float) now[1]);
+                air = Math.min(air, (int) now[2]);
+                if (deaths > before) { end = "died"; break; }
+                if (now[4] == 0) { end = "stopped: " + get(SelfTest::parked); break; }
+                if (now[0] == 0 && now[3] - had >= 25 && System.currentTimeMillis() - start > 40000) { end = "works dry"; break; }
+            }
+            boolean here = get(() -> p() != null);
+            int got = here ? get(SelfTest::ores) - had : -1;
+            // Taking ores from the water without ever getting out is what ended the long runs.
+            boolean ok = here && got >= 25 && 100 * wet / Math.max(1, ticks) < 90 && (end.equals("works dry") || end.equals("time"));
+            if (ok) good++;
+            check("wet cave " + i, ok, String.format("%s, %s, %s, %.0f s, ores %d, in water %d %%, lowest health %.1f, least air %d, then at %s: %s", place, how, end, (System.currentTimeMillis() - start) / 1000.0, got, 100 * wet / Math.max(1, ticks), low, air,
+                    here ? get(() -> p().blockPosition().toShortString()) : "-", here ? get(() -> BaritoneLink.describe()).replaceAll("(goal .{90}).*", "$1") : ""));
+        }
+        LOG.info("SELFTEST wet sum: {} of {}", good, places + 2);
+        turn("afkmining", false);
     }
 
     /** Attackers out of reach in the middle of unattended mining, on hard, every scene at ten places. */

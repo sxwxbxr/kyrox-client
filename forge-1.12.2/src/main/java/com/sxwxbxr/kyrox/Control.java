@@ -49,6 +49,7 @@ public final class Control {
         // Between two hits it does not press the key for a moment.
         dug = BaritoneLink.digging() ? 10 : dug - 1;
         if (dug > 0 && !playerSteers() && p.isInWater() && !p.isInsideOfMaterial(Material.WATER) && !p.world.getCollisionBoxes(p, p.getEntityBoundingBox().expand(0, -1.2, 0)).isEmpty()) e.getMovementInput().jump = false;
+        else if (dug <= 0 && p.isInWater() && !playerSteers() && BaritoneLink.rises(new net.minecraft.util.math.BlockPos(p).getY())) e.getMovementInput().jump = true;
     }
 
     static void apply(InputUpdateEvent e) {

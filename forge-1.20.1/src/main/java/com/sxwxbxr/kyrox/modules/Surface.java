@@ -19,11 +19,15 @@ final class Surface {
     /** Ticks of breath at which it starts and at which it is over; full is 300. */
     private static final int LOW = 240, ENOUGH = 280;
 
-    /** Longest climb on blocks it puts into the water. */
-    private static final int CLIMB = 100;
+    /** Longest climb on steps of its own. */
+    private static final int CLIMB = 400;
+    /** Blocks it looks for the shore. */
+    private static final int FAR = 24;
 
     private boolean running, digging;
     private int climbing;
+    private BlockPos from;
+    private Direction way;
 
     boolean running() {
         return running || climbing > 0;
@@ -39,9 +43,10 @@ final class Surface {
         climbing = 0;
     }
 
-    /** Baritone does not get out of water two blocks deep. */
+    /** Out of the water by steps of its own. Baritone takes water for ground there and waits below its next step for ever. */
     void climb() {
         climbing = CLIMB;
+        from = null;
     }
 
     /** @return whether there is something to stand on right below */
@@ -52,16 +57,91 @@ final class Surface {
         return Shelter.put(p, below, Modules.SHELTER.materials(p));
     }
 
+    private static boolean solid(LocalPlayer p, BlockPos at) {
+        return !p.level().getBlockState(at).getCollisionShape(p.level(), at).isEmpty();
+    }
+
+    /** What has to go before one step up. @param step the block to stand on afterwards */
+    private static BlockPos[] room(BlockPos feet, BlockPos step) {
+        return new BlockPos[] {feet.above(2), step.above(2), step.above()};
+    }
+
+    /** Blocks to dig or place for a step this way, -1 when there is none. */
+    private static int work(LocalPlayer p, BlockPos feet, BlockPos step) {
+        int n = solid(p, step) ? 0 : 1;
+        // In the middle of a lake there is nothing to put a block against.
+        if (n > 0 && java.util.Arrays.stream(Direction.values()).noneMatch(d -> solid(p, step.relative(d)))) return -1;
+        for (BlockPos at : room(feet, step)) {
+            if (p.level().getFluidState(at).is(FluidTags.LAVA)) return -1;
+            if (!solid(p, at)) continue;
+            if (p.level().getBlockState(at).getDestroySpeed(p.level(), at) < 0) return -1;
+            for (Direction d : Direction.values()) if (p.level().getFluidState(at.relative(d)).is(FluidTags.LAVA)) return -1;
+            n += 2;
+        }
+        return n;
+    }
+
+    /** Straight to the nearest wall. @return whether there is one */
+    private static boolean ashore(LocalPlayer p, BlockPos feet) {
+        Direction nearest = null;
+        int least = FAR;
+        for (Direction d : Direction.Plane.HORIZONTAL)
+            for (int i = 1; i < least; i++) {
+                BlockPos at = feet.relative(d, i);
+                if (p.level().getFluidState(at).is(FluidTags.LAVA)) break;
+                if (!solid(p, at)) continue;
+                least = i;
+                nearest = d;
+            }
+        if (nearest == null) return false;
+        Control.move(nearest.getStepX(), nearest.getStepZ(), true, false);
+        return true;
+    }
+
+    /** One block up and to the side, again and again. @return whether it goes on */
+    private boolean stairs(LocalPlayer p) {
+        BlockPos feet = p.blockPosition();
+        if (!feet.equals(from)) {
+            from = feet;
+            way = null;
+            int least = Integer.MAX_VALUE;
+            for (Direction d : Direction.Plane.HORIZONTAL) {
+                int n = work(p, feet, feet.relative(d));
+                if (n < 0 || n >= least) continue;
+                least = n;
+                way = d;
+            }
+        }
+        if (way == null) return ashore(p, feet);
+        BlockPos step = feet.relative(way);
+        // Digging takes five times as long without ground under the feet.
+        boolean swims = !p.onGround() && !footing(p);
+        if (!solid(p, step)) {
+            Control.move(0, 0, swims, false);
+            Hands.take(this, p);
+            Shelter.put(p, step, Modules.SHELTER.materials(p));
+            return true;
+        }
+        for (BlockPos at : room(feet, step)) {
+            if (!solid(p, at)) continue;
+            Control.move(0, 0, swims, false);
+            Hands.take(this, p);
+            digging = true;
+            dig(p, at);
+            return true;
+        }
+        Control.move(step.getX() + 0.5 - p.getX(), step.getZ() + 0.5 - p.getZ(), true, false);
+        return true;
+    }
+
     /** @return whether it steers */
     boolean step(LocalPlayer p) {
         if (climbing > 0) {
             climbing--;
-            if (Control.playerSteers() || !p.isInWater()) climbing = 0;
-            else {
-                if (!p.onGround()) footing(p);
-                Control.move(0, 0, true, false);
-                return true;
-            }
+            digging = false;
+            if (Control.playerSteers() || !p.isInWater() && p.onGround()) climbing = 0;
+            else if (stairs(p)) return true;
+            else climbing = 0;
         }
         boolean under = p.isUnderWater();
         if (!running && !(under && p.getAirSupply() < LOW) || Control.playerSteers() || running && !under && p.getAirSupply() >= ENOUGH) {

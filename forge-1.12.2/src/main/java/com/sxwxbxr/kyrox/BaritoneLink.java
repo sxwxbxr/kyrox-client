@@ -102,6 +102,27 @@ public final class BaritoneLink {
         Api.leave(x, y, z);
     }
 
+    /** Out of the water to the nearest dry place. */
+    public static void dry() {
+        job = BaritoneLink::dry;
+        Api.dry();
+    }
+
+    /** The path leads higher than this. In water Baritone sometimes only waits below the next step. */
+    public static boolean rises(int y) {
+        try {
+            return pathing() && Api.rises(y);
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
+    /** No ways through water. Only between {@link #careful} and {@link #normal}. */
+    public static void avoidWater(boolean wanted) {
+        Api.avoidWater(wanted);
+    }
+
     public static void mine(List<String> blocks) {
         job = () -> mine(blocks);
         Api.main().getMineProcess().mineByName(blocks.toArray(new String[0]));
@@ -205,6 +226,43 @@ public final class BaritoneLink {
             Settings s = BaritoneAPI.getSettings();
             // Switched off by the player before: stays off.
             change(s.allowPlace, allowed && (Boolean) OLD.getOrDefault(s.allowPlace, s.allowPlace.value));
+        }
+
+        static void dry() {
+            net.minecraft.client.multiplayer.WorldClient world = net.minecraft.client.Minecraft.getMinecraft().world;
+            main().getCustomGoalProcess().setGoalAndPath(new Goal() {
+                @Override public boolean isInGoal(int x, int y, int z) {
+                    net.minecraft.util.math.BlockPos at = new net.minecraft.util.math.BlockPos(x, y, z);
+                    return !world.getBlockState(at).getMaterial().isLiquid() && !world.getBlockState(at.down()).getMaterial().isLiquid();
+                }
+
+                @Override public double heuristic(int x, int y, int z) {
+                    return 0;
+                }
+            });
+        }
+
+        static boolean rises(int y) {
+            var now = main().getPathingBehavior().getCurrent();
+            if (now == null || now.getPosition() >= now.getPath().movements().size()) return false;
+            try {
+                // Its position class extends one of the plain game, which the compiler does not know here.
+                Object to = baritone.api.pathing.movement.IMovement.class.getMethod("getDest").invoke(now.getPath().movements().get(now.getPosition()));
+                return to.getClass().getField("y").getInt(to) > y;
+            } catch (ReflectiveOperationException e) {
+                return false;
+            }
+        }
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        static void avoidWater(boolean wanted) {
+            Settings.Setting s = BaritoneAPI.getSettings().blocksToAvoid;
+            List<net.minecraft.block.Block> old = (List<net.minecraft.block.Block>) s.value;
+            if (old.contains(net.minecraft.init.Blocks.WATER) == wanted) return;
+            List<net.minecraft.block.Block> blocks = new java.util.ArrayList<>(old);
+            if (wanted) blocks.add(net.minecraft.init.Blocks.WATER);
+            else blocks.remove(net.minecraft.init.Blocks.WATER);
+            change(s, blocks);
         }
 
         @SuppressWarnings({"unchecked", "rawtypes"})

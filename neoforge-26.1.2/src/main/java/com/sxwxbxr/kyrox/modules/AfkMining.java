@@ -53,9 +53,11 @@ public final class AfkMining extends Module {
     private boolean hadTotem, running;
     /** Restarts count together until the player is this far away or this many ticks went well; walking to and fro is no progress. */
     private static final int AWAY = 24, WELL = 2400;
-    private int idle, full, restarts, trashWait, well, toolless;
+    private int idle, full, restarts, trashWait, well, toolless, soaked, drying;
     /** From the same place Baritone would plan the same way again, so it goes some blocks away first. */
     private static final int DETOUR = 200;
+    /** Ticks in water after which it only wants to get out, and the time for that. */
+    private static final int SOAKED = 40, DRY = 200;
     private int detour;
     private Vec3 place, trouble;
     private String leaving;
@@ -129,7 +131,7 @@ public final class AfkMining extends Module {
         running = true;
         mined = blocks();
         self = p;
-        idle = full = restarts = trashWait = detour = 0;
+        idle = full = restarts = trashWait = detour = soaked = drying = 0;
         depot.begin(p);
         place = p.position();
         BaritoneLink.careful(TOOL_RESERVE, BuiltInRegistries.ITEM.stream().filter(i -> i instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())).toList());
@@ -229,6 +231,28 @@ public final class AfkMining extends Module {
             idle = restarts = detour = 0;
             BaritoneLink.stop();
             BaritoneLink.mine(mined);
+        }
+        BaritoneLink.avoidWater(!p.isInWater());
+        soaked = p.isInWater() ? soaked + 1 : Math.min(soaked, 0);
+        if (drying > 0 && !busy) {
+            drying--;
+            boolean out = !p.isInWater() && p.onGround();
+            if (out || drying == 0 || drying < DRY - 20 && !BaritoneLink.working()) {
+                // No way out: steps of its own, and some time until the next try.
+                if (!out) {
+                    surface.climb();
+                    soaked = -DRY;
+                }
+                drying = 0;
+                BaritoneLink.stop();
+                BaritoneLink.mine(blocks());
+            }
+        } else if (soaked > SOAKED && !busy) {
+            Kyrox.LOG.info("Leaving the water at {}", p.blockPosition().toShortString());
+            soaked = detour = 0;
+            drying = DRY;
+            BaritoneLink.stop();
+            BaritoneLink.dry();
         }
         if (detour > 0 && !busy && (--detour == 0 || detour < DETOUR - 20 && !BaritoneLink.working())) {
             detour = 0;

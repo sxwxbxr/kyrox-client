@@ -91,6 +91,27 @@ public final class BaritoneLink {
         Api.leave(x, y, z);
     }
 
+    /** Out of the water to the nearest dry place. */
+    public static void dry() {
+        job = BaritoneLink::dry;
+        Api.dry();
+    }
+
+    /** The path leads higher than this. In water Baritone sometimes only waits below the next step. */
+    public static boolean rises(int y) {
+        try {
+            return pathing() && Api.rises(y);
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
+    /** No ways through water. Only between {@link #careful} and {@link #normal}. */
+    public static void avoidWater(boolean wanted) {
+        Api.avoidWater(wanted);
+    }
+
     public static void mine(List<String> blocks) {
         job = () -> mine(blocks);
         Api.main().getMineProcess().mineByName(blocks.toArray(String[]::new));
@@ -179,6 +200,34 @@ public final class BaritoneLink {
         static void building(boolean allowed) {
             // Switched off by the player before: stays off.
             change(settings().allowPlace, allowed && (Boolean) OLD.getOrDefault(settings().allowPlace, settings().allowPlace.value));
+        }
+
+        static void dry() {
+            var world = net.minecraft.client.Minecraft.getInstance().level;
+            main().getCustomGoalProcess().setGoalAndPath(new Goal() {
+                @Override public boolean isInGoal(int x, int y, int z) {
+                    net.minecraft.core.BlockPos at = new net.minecraft.core.BlockPos(x, y, z);
+                    return world.getFluidState(at).isEmpty() && world.getFluidState(at.below()).isEmpty();
+                }
+
+                @Override public double heuristic(int x, int y, int z) {
+                    return 0;
+                }
+            });
+        }
+
+        static boolean rises(int y) {
+            var now = main().getPathingBehavior().getCurrent();
+            return now != null && now.getPosition() < now.getPath().movements().size() && now.getPath().movements().get(now.getPosition()).getDest().getY() > y;
+        }
+
+        static void avoidWater(boolean wanted) {
+            var s = settings().blocksToAvoid;
+            if (s.value.contains(net.minecraft.world.level.block.Blocks.WATER) == wanted) return;
+            List<net.minecraft.world.level.block.Block> blocks = new java.util.ArrayList<>(s.value);
+            if (wanted) blocks.add(net.minecraft.world.level.block.Blocks.WATER);
+            else blocks.remove(net.minecraft.world.level.block.Blocks.WATER);
+            change(s, blocks);
         }
 
         static void careful(int toolReserve, List<Item> cheap) {

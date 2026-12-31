@@ -54,6 +54,9 @@ public final class Control {
         if (dug > 0 && !playerSteers() && p.isInWater() && !p.isUnderWater() && !p.level().noCollision(p, p.getBoundingBox().expandTowards(0, -1.2, 0))) {
             Input k = e.getInput().keyPresses;
             e.getInput().keyPresses = new Input(k.forward(), k.backward(), k.left(), k.right(), false, k.shift(), k.sprint());
+        } else if (dug <= 0 && p.isInWater() && !playerSteers() && BaritoneLink.rises(p.blockPosition().getY())) {
+            Input k = e.getInput().keyPresses;
+            e.getInput().keyPresses = new Input(k.forward(), k.backward(), k.left(), k.right(), true, k.shift(), k.sprint());
         }
     }
 

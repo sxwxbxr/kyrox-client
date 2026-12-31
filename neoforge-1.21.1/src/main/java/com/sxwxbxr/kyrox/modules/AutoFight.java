@@ -288,7 +288,7 @@ public final class AutoFight extends Module {
                 bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || p.getFoodData().getFoodLevel() >= 18, fled, held.held());
         Decision d = steady.decide(now, Fight.decide(self, enemies, hotbar.weapons(), last), enemies, hotbar.weapons().size());
         last = d;
-        fled = enemies.isEmpty() ? 0 : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
+        fled = enemies.isEmpty() ? Math.max(0, fled - 1) : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
         LivingEntity target = byId.get(d.target());
 
         boolean busy = guard.tick(now, d.action() == Action.NONE ? -1 : target == null ? 0 : target.getId(), target == null ? 0 : target.getHealth(),
@@ -427,7 +427,7 @@ public final class AutoFight extends Module {
             if (aims) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
             byId.put(e.getId(), e);
 
-            String type = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+            String type = type(e);
             double hit = memory.get(type, mine);
             // Mods and Apotheosis bosses change damage without telling the client: known is only what has really hit or is plain vanilla.
             boolean known = hit >= 0 || type.startsWith("minecraft:") && !e.hasGlowingTag();
@@ -438,6 +438,11 @@ public final class AutoFight extends Module {
             out.add(new Enemy(e.getId(), Weapons.health(e), Weapons.defence(e), hit, e instanceof Creeper || witch ? 60 : aims ? 40 : 20, distance, aims, exploding, reachable, known, witch));
         }
         return out;
+    }
+
+    /** The same mob hits harder on a higher difficulty, so that counts as another one. */
+    private static String type(LivingEntity e) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()) + "@" + e.level().getDifficulty().getId();
     }
 
     /** Damage per hit before armour, from what the client can know: type defaults and the held weapon. */
@@ -479,7 +484,7 @@ public final class AutoFight extends Module {
         if (health < lastHealth && p.hurtTime > 0 && source != null && source.getEntity() instanceof LivingEntity by && by != p) {
             // What the armour swallowed is missing here; its value would be too low when the charge is gone.
             boolean pierces = source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_ARMOR);
-            if (!power.swallowed(pierces)) memory.learn(BuiltInRegistries.ENTITY_TYPE.getKey(by.getType()).toString(), lastHealth - health, Weapons.defence(p), pierces);
+            if (!power.swallowed(pierces)) memory.learn(type(by), lastHealth - health, Weapons.defence(p), pierces);
             dirty = true;
             attacker = by.getId();
             attackedUntil = now + 100;
