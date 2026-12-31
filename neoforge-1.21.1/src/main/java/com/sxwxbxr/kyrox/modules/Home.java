@@ -43,8 +43,8 @@ public final class Home extends Module {
 
     private enum Leg { OFF, OUT, IN, OPEN, WORK, BACK }
 
-    /** Ticks: without a step before the way is asked for again, for a window to open, for its content to arrive. */
-    private static final int STUCK = 200, ANSWER = 60, CONTENT = 5;
+    /** Ticks: without a step before the way is asked for again, for a window to open, for its content to arrive, for the storage network to have handed everything out. */
+    private static final int STUCK = 200, ANSWER = 60, CONTENT = 5, SETTLED = 45;
     private static final int TRIES = 4;
 
     private final Setting.Spot corner1 = spot("ecke1", "Basis, erste Ecke"), corner2 = spot("ecke2", "Basis, gegenüberliegende Ecke");
@@ -298,7 +298,7 @@ public final class Home extends Module {
             return;
         }
         boolean network = Stores.REFINED.isOpen(p);
-        if (network && asking++ < 2 * CONTENT) {
+        if (network && asking++ < SETTLED) {
             if (asking == CONTENT) fetch(p);
             return;
         }

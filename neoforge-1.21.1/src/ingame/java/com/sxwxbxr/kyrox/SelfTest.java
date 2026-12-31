@@ -2178,7 +2178,7 @@ public final class SelfTest {
             cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
             cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
             cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
-            cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:bread\",count:64},{Slot:1b,id:\"minecraft:diamond_pickaxe\",count:1}]}");
+            cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:bread\",count:64},{Slot:1b,id:\"minecraft:diamond_pickaxe\",count:1},{Slot:2b,id:\"minecraft:bread\",count:64}]}");
             cmd("setblock 14 -60 0 barrel");
             cmd("setblock 14 -60 2 chest[facing=west]");
             if (kind.equals("grid")) {
@@ -2224,7 +2224,7 @@ public final class SelfTest {
                 set("heimkehr", "suche", "bread");
                 sleep(5);
                 List<?> found = get(() -> (List<?>) m("heimkehr").settings.stream().filter(v -> v.key.equals("funde")).findFirst().orElseThrow().value);
-                check("finds the bread in the storage", found.size() == 1 && found.get(0).toString().contains("32"), found.toString());
+                check("finds the bread in the storage", found.size() == 1 && found.get(0).toString().contains(kind.equals("grid") ? " 32 " : " 64 "), found.toString());
                 if (kind.equals("hungry")) {
                     MenuScreen[] screen = new MenuScreen[1];
                     on(() -> {
