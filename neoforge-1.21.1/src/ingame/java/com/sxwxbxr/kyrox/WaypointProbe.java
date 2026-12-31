@@ -18,5 +18,6 @@ public final class WaypointProbe implements IClientPlugin {
 
     @Override public void initialize(IClientAPI api) {
         SelfTest.waypoint = (name, at) -> api.addWaypoint(ID, WaypointFactory.createClientWaypoint(ID, at, name, Minecraft.getInstance().level.dimension(), false));
+        SelfTest.marks = at -> api.getAllWaypoints().stream().filter(w -> w.getBlockPos().closerThan(at, 3)).map(w -> w.getName()).toList();
     }
 }
