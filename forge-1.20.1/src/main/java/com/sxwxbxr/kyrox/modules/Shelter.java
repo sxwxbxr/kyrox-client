@@ -42,6 +42,8 @@ public final class Shelter extends Module {
 
     /** Ticks with somebody in the way before it fights on instead. */
     private static final int IN_THE_WAY = 5;
+    /** Ticks a creeper may keep a wall open before the shield has to do. */
+    private static final int SHIELD = 6;
     private static final int GIVE_UP = 100, LONGEST_STAY = 1200, CONFIRMED = 5;
 
     private final Setting.Ids blocks = ids("bloecke", "Erlaubte Blöcke", true, "minecraft:cobblestone", "minecraft:cobbled_deepslate",
@@ -162,7 +164,7 @@ public final class Shelter extends Module {
 
     /** Not closed although there was time for it. */
     boolean openLong() {
-        return running() && !closed() && (phase != Phase.CLOSE || age > 10);
+        return running() && !closed() && (phase != Phase.CLOSE || age > 14);
     }
 
     /** The walls stand and nothing came through them. */
@@ -261,6 +263,8 @@ public final class Shelter extends Module {
             if (left == 0) break;
             if (place(p, feet.offset(at.x(), at.y(), at.z()))) left--;
         }
+        push(p, plan);
+        if (!running()) return;
         // Nothing could be placed: a mob stands in the way.
         if (left < rate.asInt()) {
             blocked = 0;
@@ -269,6 +273,24 @@ public final class Shelter extends Module {
         } else {
             strike(p, Targets.near(p, 3, false, true, false));
         }
+    }
+
+    /** A creeper where a wall belongs has to go before it blows up. The push does not depend on the charge, so any hit will do. */
+    private void push(LocalPlayer p, List<Bunker.Pos> plan) {
+        for (Bunker.Pos at : plan)
+            for (Creeper c : p.level().getEntitiesOfClass(Creeper.class, new AABB(feet.offset(at.x(), at.y(), at.z())), LivingEntity::isAlive)) {
+                if (Hands.using()) continue;
+                if (!byKey && !staying && age > SHIELD && Modules.AUTO_FIGHT.shields(p, c)) {
+                    Kyrox.LOG.info("A creeper keeps the wall open, shield instead");
+                    reset();
+                    return;
+                }
+                if (c.hurtTime == 0) {
+                    Kyrox.LOG.info("Pushing a creeper out of the wall after {} ticks", age);
+                    Hands.attack(p, c);
+                }
+                return;
+            }
     }
 
     private static void strike(LocalPlayer p, List<LivingEntity> near) {
@@ -323,13 +345,21 @@ public final class Shelter extends Module {
             age = closed = blocked = 0;
             return;
         }
+        // Mobs need to see their victim to hit, the player does not: whoever waits outside is beaten through the wall first.
+        List<LivingEntity> siege = Targets.near(p, 3, false, false, false);
+        AABB here = new AABB(feet).expandTowards(0, 1, 0).deflate(0.1);
+        List<LivingEntity> inside = siege.stream().filter(e -> e.getBoundingBox().intersects(here)).toList();
+        // Walled in together: eating is no use before that one is dead.
+        if (!inside.isEmpty() && !Control.playerSteers()) {
+            Hands.release(this, p);
+            strike(p, inside);
+            return;
+        }
         boolean healthy = p.getHealth() >= p.getMaxHealth() * 0.9;
         int slot = healthy ? -1 : Use.healing(p);
         if (slot < 0 && p.getFoodData().getFoodLevel() < 18) slot = Use.food(p);
         if (slot >= 0) Use.start(this, p, slot);
         boolean hopeless = slot < 0 && p.getFoodData().getFoodLevel() < 18 && !Hands.using();
-        // Mobs need to see their victim to hit, the player does not: whoever waits outside is beaten through the wall first.
-        List<LivingEntity> siege = Targets.near(p, 3, false, false, false);
         if (slot < 0 || healthy || leaky) strike(p, siege);
         // A creeper lights up as soon as it sees the player again.
         boolean creeper = !p.level().getEntitiesOfClass(Creeper.class, p.getBoundingBox().inflate(8), Creeper::isAlive).isEmpty();

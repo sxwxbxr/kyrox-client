@@ -92,6 +92,8 @@ public final class AutoFight extends Module {
     /** Up to here from the middle of the view a shield still covers a hit, with something to spare. */
     private static final double COVERED = Math.cos(Math.toRadians(70));
     private double[] fleeing;
+    /** Up to this tick the shield stands in for a wall that a creeper keeps open. */
+    private long shielding;
     /** The last tick asked for running. */
     private boolean runs;
     private final Dodge dodge = new Dodge(new Random());
@@ -269,7 +271,7 @@ public final class AutoFight extends Module {
         if (d.action() != Action.NONE || !arrows.isEmpty()) threat = now;
         // Unattended mining would leave the world now; walls are better, and leaving is still there when they do not hold.
         // Creepers earlier than for leaving, or there would be no time left for the walls.
-        double soon = Modules.AFK_MINING.active() && bunker.value && now >= covered ? worst(p, enemies, byId, 0.3) : 0;
+        double soon = Modules.AFK_MINING.active() && bunker.value && now >= covered ? worst(p, enemies, byId, 0.1) : 0;
         boolean deadly = soon > 0 && Weapons.health(p) <= soon + poison(p) + 1 && !Modules.SHELTER.running() && !Control.playerSteers();
         // Knocked into the air by an arrow it can build as soon as it has landed.
         if (deadly && !p.onGround) hanging = hung + 1;
@@ -359,7 +361,7 @@ public final class AutoFight extends Module {
     /** What this enemy can take within the next moment, 0 when it cannot hit right now. */
     private double landing(EntityPlayerSP p, EntityLivingBase by, Enemy e, double swelling) {
         if (by instanceof EntityCreeper c)
-            return c.getCreeperFlashIntensity(1) < swelling || !p.canEntityBeSeen(c) ? 0
+            return c.getCreeperFlashIntensity(1) < swelling || now < shielding && raised(p) && covers(p, p.getPositionVector().add(p.getLook(1)), c.getPositionVector()) || !p.canEntityBeSeen(c) ? 0
                     : Damage.taken(Damage.scaled(Damage.explosion(c.getPowered() ? 6 : 3, p.getPositionVector().distanceTo(c.getPositionVector())), p.world.getDifficulty().getId()), Weapons.defence(p));
         return e.ranged() || e.distance() < BESIDE || e.distance() < 4 && p.canEntityBeSeen(by) ? e.hit() * (e.known() ? 1 : 1.5) : 0;
     }
@@ -479,7 +481,7 @@ public final class AutoFight extends Module {
         boolean hands = Hands.claim(this);
         if (hands) wearShield(p);
         double aggression = d.outlook().aggression();
-        Blow first = first(blows, window(p));
+        Blow first = first(blows, now < shielding ? 30 : window(p));
         if (hands && first != null && first.explosion() && canBlock(p)) {
             // Slowly backwards with the eyes on it; only what comes from the front is blocked.
             Control.move(away == null ? 0 : away[0], away == null ? 0 : away[1], false, false);
@@ -654,6 +656,14 @@ public final class AutoFight extends Module {
 
     private boolean canBlock(EntityPlayerSP p) {
         return shield.value && Hands.isShield(p.getHeldItemOffhand()) && !p.getCooldownTracker().hasCooldown(p.getHeldItemOffhand().getItem());
+    }
+
+    /** Asked by the shelter when a creeper stands where a wall belongs. @return false when the shield would not cover every creeper around */
+    boolean shields(EntityPlayerSP p, EntityCreeper by) {
+        if (!active() || !canBlock(p) || !p.world.getEntitiesWithinAABB(EntityCreeper.class, p.getEntityBoundingBox().grow(5), EntityLivingBase::isEntityAlive)
+                .stream().allMatch(c -> covers(p, by.getPositionVector(), c.getPositionVector()))) return false;
+        shielding = now + 30;
+        return true;
     }
 
     private boolean raised(EntityPlayerSP p) {

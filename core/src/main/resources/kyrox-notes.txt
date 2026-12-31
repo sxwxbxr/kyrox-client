@@ -41,6 +41,8 @@
 * AFK-Mining: Verliess die Welt, wenn ein Pfeil die Figur gerade hochgestossen hatte. Neu wartet sie die Landung ab und mauert sich dann ein, vor Creepern auch früher.
 * AFK-Mining: Kam Baritone nicht weiter, plante es immer wieder denselben Weg. Neu geht die Figur zuerst ein paar Blöcke weg. Im Wasser steigt sie auf eigenen Blöcken heraus.
 * AFK-Mining: Führte der Weg zur Luft seitlich weg, schwamm die Figur auf und ab statt hinein.
+* Notbunker: Stand ein Gegner auf demselben Feld, wurde er mit eingemauert, und die Figur ass, statt ihn zu erschlagen.
+* Notbunker: Stand ein Creeper auf dem Feld der letzten Wand, blieb sie offen. Er wird jetzt sofort weggestossen. Weicht er nicht, hält die Figur den Schild gegen ihn.
 * AutoFight: Vor zwei Schützen lief die Figur hin und her, statt die Deckung zu erreichen. Kommt sie nicht voran oder verliert sie die Hälfte ihres Lebens, mauert sie sich gleich ein.
 * AFK-Mining: Das Schwert blieb nicht in der Hotbar, wenn Baritone eine Spitzhacke holte.
 * AFK-Mining: Verliess die Welt, obwohl die Deckung schon im Bau war.
