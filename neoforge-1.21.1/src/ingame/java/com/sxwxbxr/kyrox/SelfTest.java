@@ -626,6 +626,21 @@ public final class SelfTest {
         long wrong = get(() -> BlockPos.betweenClosedStream(-2, -60, -2, 2, -60, 2).filter(b -> b.getX() != 0)
                 .filter(b -> !MC().level.getBlockState(b).is(b.getX() < 0 ? net.minecraft.world.level.block.Blocks.WHEAT : net.minecraft.world.level.block.Blocks.CARROTS)).count());
         check("autofarm keeps the sorts apart", wrong == 0 && crops(false) >= 20, wrong + " wrong, " + crops(false) + " planted");
+
+        // A plant without an item, as some mods have it.
+        reset();
+        cmd("fill -2 -61 -2 2 -61 2 farmland[moisture=7]");
+        cmd("fill -2 -60 -2 2 -60 2 wheat[age=7]");
+        cmd("give @p wheat_seeds 64");
+        var item = net.minecraft.world.level.block.Block.class.getDeclaredField("item");
+        item.setAccessible(true);
+        item.set(net.minecraft.world.level.block.Blocks.WHEAT, net.minecraft.world.item.Items.AIR);
+        try {
+            turn("autofarm", true);
+            until(() -> crops0(false) >= 25, 20);
+            turn("autofarm", false);
+        } finally { item.set(net.minecraft.world.level.block.Blocks.WHEAT, null); }
+        check("autofarm plants again without a known seed", crops(false) >= 20, crops(false) + " planted");
     }
 
     /** The game hangs after joining as in a big pack while the player withers. */
@@ -633,21 +648,42 @@ public final class SelfTest {
         var ticks = MC().getSingleplayerServer() == null ? null : MC().getSingleplayerServer().tickRateManager();
         if (ticks != null) {
             turn("ladeschutz", true);
-            on(Modules.LOADING::login);
+            on(() -> Modules.LOADING.login(p().getId()));
             check("own world stands still", until(ticks::isFrozen, 1), "");
             check("own world goes on", until(() -> !ticks.isFrozen(), 5), "");
+            // Left over from a world that was closed while it stood still.
+            var stopped = Modules.LOADING.getClass().getDeclaredField("stopped");
+            stopped.setAccessible(true);
+            for (boolean on : new boolean[] {true, false}) {
+                turn("ladeschutz", on);
+                stopped.setBoolean(Modules.LOADING, true);
+                cmd("tick freeze");
+                on(() -> Modules.LOADING.login(p().getId()));
+                sleep(50);
+                turn("ladeschutz", !on);
+                turn("ladeschutz", false);
+                sleep(10);
+                check("own /tick freeze stays, protection " + on, ticks.isFrozen(), "");
+                cmd("tick unfreeze");
+            }
             return;
         }
         long[] hang = {0};
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn.class, e -> {
             try { Thread.sleep(hang[0]); } catch (InterruptedException x) { Thread.currentThread().interrupt(); }
         });
-        for (boolean on : new boolean[] {false, true}) {
+        for (String round : new String[] {"off", "hurt", "hearts"}) {
+            boolean leaves = round.equals("hurt");
             reset();
-            turn("ladeschutz", on);
-            // 2 damage a second except for the first 3 seconds, so nobody dies in the control round.
+            turn("ladeschutz", !round.equals("off"));
             cmd("gamerule naturalRegeneration false");
-            cmd("effect give @p wither 9 2");
+            if (round.equals("hearts")) {
+                // 40 health that fall to 20 without a blow while the game hangs.
+                cmd("effect give @p health_boost 7 4");
+                cmd("effect give @p instant_health 1 10");
+                check("40 health before", until(() -> p().getHealth() == 40, 2), get(() -> p().getHealth()));
+            // 2 damage a second except for the first 3 seconds, so nobody dies in the control round.
+            } else cmd("effect give @p wither 9 2");
             on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("loading test")));
             until(() -> MC().player == null, 10);
             hang[0] = 12000;
@@ -656,12 +692,12 @@ public final class SelfTest {
             until(() -> MC().player != null || MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen, 120);
             sleep(60);
             String screen = leftBecause();
-            check(on ? "leaves while the game hangs" : "stays without it", on == screen.contains("Ladeschutz"), screen + ", player " + get(() -> p() != null));
+            check(round + (leaves ? ": leaves while the game hangs" : ": stays"), leaves == screen.contains("Ladeschutz"), screen + ", player " + get(() -> p() != null));
             hang[0] = 0;
             if (get(() -> p() == null)) rejoin();
             float left = get(() -> p().getHealth());
             cmd("gamerule naturalRegeneration true");
-            check(on ? "alive afterwards" : "half the health is gone without it", left > 0 && (on || left <= 10), left);
+            check(round + ": health afterwards", switch (round) { case "off" -> left > 0 && left <= 10; case "hurt" -> left > 0; default -> left == 20; }, left);
         }
     }
 

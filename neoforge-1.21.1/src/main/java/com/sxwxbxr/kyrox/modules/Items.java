@@ -330,7 +330,9 @@ public final class Items {
                 boolean ripe = s.getBlock() instanceof CropBlock c ? c.isMaxAge(s) : s.getBlock() instanceof NetherWartBlock && s.getValue(NetherWartBlock.AGE) == 3;
                 if (ripe) {
                     if (!Hands.claim(this)) return;
-                    grew.put(pos.immutable(), s.getBlock().asItem());
+                    // Some plants of mods have no seed that is known by the plant; there any seed will do.
+                    if (s.getBlock().asItem() instanceof BlockItem b && b.getBlock() == s.getBlock()) grew.put(pos.immutable(), b);
+                    else grew.remove(pos);
                     MC.gameMode.startDestroyBlock(pos.immutable(), Direction.UP);
                     p.swing(InteractionHand.MAIN_HAND);
                     return;
