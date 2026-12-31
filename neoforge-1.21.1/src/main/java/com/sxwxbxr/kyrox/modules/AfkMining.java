@@ -55,7 +55,7 @@ public final class AfkMining extends Module {
     private boolean hadTotem, running;
     /** Restarts count together until the player is this far away or this many ticks went well; walking to and fro is no progress. */
     private static final int AWAY = 24, WELL = 2400;
-    private int idle, full, restarts, trashWait, well, drained;
+    private int idle, full, restarts, trashWait, well, drained, toolless;
     /** From the same place Baritone would plan the same way again, so it goes some blocks away first. */
     private static final int DETOUR = 200;
     private int detour;
@@ -252,11 +252,14 @@ public final class AfkMining extends Module {
             park(p, "Die Rüstung hat kaum noch Strom");
             return;
         }
-        var d = Afk.decide(state(p, tools(p) || Modules.RESTOCK.running(), free, full, idle, restarts), leave.value);
+        boolean tools = tools(p);
+        if (tools) toolless = 0;
+        var d = Afk.decide(state(p, tools || Modules.RESTOCK.running(), free, full, idle, restarts), leave.value);
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();
             case END -> {
-                if (!busy) park(p, d.reason());
+                // Out of a fight with worn tools: first a chance for a new one.
+                if (!busy && (tools || !Modules.RESTOCK.now(p) && (!Modules.RESTOCK.active() || ++toolless > 60))) park(p, d.reason());
             }
             case RESTART -> {
                 Kyrox.LOG.info("No progress at {}, on {}, in front {}, digging {}: {}", p.blockPosition().toShortString(), MC.level.getBlockState(p.blockPosition().below()),
