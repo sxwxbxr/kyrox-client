@@ -2792,9 +2792,52 @@ public final class SelfTest {
             if (one[0].equals("minecraft:iron_ingot")) cmd("setblock 9 -60 4 air");
             if (one[0].equals("minecraft:iron_ingot")) cmd("setblock 9 -60 4 mekanism:enrichment_chamber");
         }
+        infusers();
         for (String kind : List.of("full", "dead", "foreign", "window", "refuses")) jammed(kind);
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
+    }
+
+    /** Two steps that share one item for the chemical stay at one of two infusers, the other holds something else; then a factory. */
+    private void infusers() throws Exception {
+        var server = MC().getSingleplayerServer();
+        BlockPos other = new BlockPos(14, -60, 4);
+        cmd("clear @p");
+        cmd("setblock 15 -60 4 air");
+        cmd("setblock 15 -60 4 mekanism:metallurgic_infuser");
+        // Without the chemical of someone else there would be two free ones, which says less; only the own world can fill it.
+        cmd("setblock 14 -60 4 mekanism:metallurgic_infuser");
+        if (server != null) server.submit(() -> MachinePower.infuse(server.overworld(), other)).join();
+        cmd("give @p mekanism:enriched_carbon 2");
+        cmd("give @p iron_ingot 8");
+        cmd("tp @p 1.5 -60 6.5");
+        sleep(20);
+        String steel = net.neoforged.fml.ModList.get().isLoaded("alltheores") ? "alltheores:steel_dust" : "mekanism:dust_steel";
+        boolean started = order(steel, 4, 2), finished = worked();
+        int made = count(steel), left = count("mekanism:enriched_carbon"), iron = count("iron_ingot");
+        boolean kept = server == null || server.submit(() -> MachinePower.full(server.overworld(), other)).join();
+        check("two steps share one item for the chemical at the same infuser", started && finished && made == 4 && left == 1 && iron == 4 && kept, started + " " + finished + ", made " + made + ", carbon " + left + ", iron " + iron + ", the other one untouched " + kept + ", " + notice());
+        cmd("clear @p");
+        cmd("setblock 14 -60 4 air");
+        cmd("setblock 15 -60 4 air");
+        cmd("setblock 15 -60 4 mekanism:basic_infusing_factory");
+        cmd("give @p redstone 12");
+        cmd("give @p copper_ingot 12");
+        cmd("tp @p 1.5 -60 6.5");
+        sleep(60);
+        started = order("mekanism:alloy_infused", 12, 2);
+        finished = worked();
+        made = count("mekanism:alloy_infused");
+        check("makes twelve in a factory", started && finished && made == 12, started + " " + finished + ", made " + made + ", redstone " + count("redstone") + ", copper " + count("copper_ingot") + ", " + notice());
+    }
+
+    private static boolean worked() throws Exception {
+        for (int i = 0; i < 240; i++) {
+            charge();
+            sleep(20);
+            if (!get(() -> Modules.PROCURE.running())) return true;
+        }
+        return false;
     }
 
     private static void charge() {

@@ -11,6 +11,8 @@
 ~ Item Beschaffen: Der Plan zeigt das Umwandeln des Zusatzes nicht mehr als eigenen Schritt.
 * Item Beschaffen: Nach Tod oder Dimensionswechsel konnte der Werkzeug-Nachschub ausbleiben.
 ! Item Beschaffen: Wechselst du beim Craften die Dimension, wirft Minecraft den Inhalt des Craftfelds am alten Ort auf den Boden. Der Hinweis sagt es dir.
+! Item Beschaffen: Ist im Tank des Infusers schon derselbe Zusatz, kann Kyrox etwas davon verbrauchen. Der Tank ist danach vielleicht etwas leerer, Items gehen nicht verloren.
+! Item Beschaffen: Hat ein Rezept mehrere verschiedene Zusätze, braucht es dafür je einen Infuser. Ein Rest im Tank sperrt ihn für den nächsten.
 ! Item Beschaffen: Bricht die Arbeit am Infuser ab, bleibt schon umgewandelter Zusatz in der Maschine.
 
 = 0.5.0-prerelease1 | 31.12.2026 | 1.21.1

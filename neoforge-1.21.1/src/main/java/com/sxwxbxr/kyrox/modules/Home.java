@@ -93,6 +93,8 @@ public final class Home extends Module {
     private int enough;
     /** How much of each input is still to be put in, that for the chemical of an infuser first: another chemical in the machine shows there. */
     private final Map<String, Integer> input = new java.util.LinkedHashMap<>();
+    /** Of this order: which infuser got what for its chemical. */
+    private final Map<String, BlockPos> infusers = new HashMap<>();
     /** Own material lies in the machine. */
     private boolean loaded;
     /** Ticks without a new result after which a machine counts as standing still. */
@@ -200,6 +202,7 @@ public final class Home extends Module {
     /** Before new work, so that nothing of the last one is told again. */
     void fresh() {
         loaded = false;
+        infusers.clear();
     }
 
     /** Own material that stayed in a machine, empty when none did. */
@@ -416,6 +419,11 @@ public final class Home extends Module {
                     if (base.contains(at.getX(), at.getY(), at.getZ()) && operates.test(s.machine(), BuiltInRegistries.BLOCK.getKey(e.getBlockState().getBlock()).toString())) chests.add(at.immutable());
                 }
         chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
+        // What the steps before left of a chemical is in that one, and the amounts count on it.
+        BlockPos same = additive(s) == null ? null : infusers.get(additive(s));
+        if (same != null) chests.retainAll(List.of(same));
+        // One with the rest of another chemical takes nothing.
+        else if (additive(s) != null) chests.sort(Comparator.comparing(infusers::containsValue));
         enough = p.getInventory().countItem(item(s.result())) + (int) s.made();
         input.clear();
         List<String> all = new java.util.ArrayList<>(s.uses().keySet());
@@ -461,6 +469,7 @@ public final class Home extends Module {
             empty(p);
             p.closeContainer();
             if (loaded) return fail(p, "Das Inventar ist voll");
+            if (additive(s) != null) infusers.put(additive(s), chest);
             work.poll();
             return machine(p);
         }
@@ -505,6 +514,11 @@ public final class Home extends Module {
     }
 
     /** Result or input of the step. */
+    /** @return what an infuser turns into its chemical, null for other machines */
+    private static String additive(Order.Step s) {
+        return s.uses().size() == 2 ? List.copyOf(s.uses().keySet()).get(1) : null;
+    }
+
     private static boolean ours(Slot o, Order.Step s) {
         String id = Recipes.id(o.getItem());
         return id.equals(s.result()) || s.uses().containsKey(id);

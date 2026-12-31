@@ -73,7 +73,7 @@ public final class Order {
 
     /**
      * An infuser turns an item into its chemical by itself, so both become one step with two inputs, the item for the chemical last.
-     * What one item gives too much stays in the machine for the next step.
+     * What one item gives too much stays in the machine for the next step, which then needs less of it or none at all, but always names it.
      * @param inside the machine of steps that make a chemical
      */
     public static List<Step> infuse(List<Step> steps, String machine, String inside) {
@@ -88,7 +88,7 @@ public final class Order {
                 Map<String, Long> in = new LinkedHashMap<>(s.uses);
                 sum += in.remove(c.result);
                 long upTo = (sum + each - 1) / each;
-                if (upTo > given) in.put(item, upTo - given);
+                in.put(item, upTo - given);
                 given = upTo;
                 out.set(out.indexOf(s), new Step(s.result, s.made, s.machine, in));
             }

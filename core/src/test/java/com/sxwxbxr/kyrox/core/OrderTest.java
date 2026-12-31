@@ -129,6 +129,9 @@ class OrderTest {
         // 20 of the chemical are one dust with 60 left, the 100 after that only need one more.
         assertEquals(List.of(new Order.Step("alloy", 2, "infuser", Map.of("ingot", 2L, "dust", 1L)), new Order.Step("steel", 2, "infuser", Map.of("alloy", 2L, "dust", 1L))), all);
         assertEquals(List.of("ingot", "dust"), List.copyOf(all.get(0).uses().keySet()));
+        // What is left in the machine is enough for the second one.
+        recipe("plating", 1, "infuser", "1 alloy", "10 gas");
+        assertEquals(List.of(Map.of("ingot", 2L, "dust", 1L), Map.of("alloy", 2L, "dust", 0L)), Order.infuse(plan("plating", 2, Map.of("dust", 9, "ingot", 9)).steps(), "infuser", "").stream().map(Order.Step::uses).toList());
         // Another machine takes the chemical in another way.
         recipe("plate", 1, "press", "1 ingot", "10 gas");
         machines.add("press");

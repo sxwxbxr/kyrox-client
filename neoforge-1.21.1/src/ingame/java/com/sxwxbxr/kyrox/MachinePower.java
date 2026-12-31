@@ -31,6 +31,10 @@ final class MachinePower {
         if (level.getBlockEntity(at) instanceof TileEntityMetallurgicInfuser m) m.infusionTank.setStack(new ChemicalStack(MekanismChemicals.REDSTONE, m.infusionTank.getCapacity()));
     }
 
+    static boolean full(ServerLevel level, BlockPos at) {
+        return level.getBlockEntity(at) instanceof TileEntityMetallurgicInfuser m && m.infusionTank.getStored() == m.infusionTank.getCapacity() && m.infusionTank.getStack().is(MekanismChemicals.REDSTONE);
+    }
+
     /** Redstone in both forms. */
     static int count(ServerLevel level, BlockPos at) {
         return level.getBlockEntity(at) instanceof TileEntityMekanism m ? m.getInventorySlots(null).stream().map(o -> o.getStack())
