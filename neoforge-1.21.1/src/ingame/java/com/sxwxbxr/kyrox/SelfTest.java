@@ -2270,14 +2270,9 @@ public final class SelfTest {
         sleep(5);
         check("its key ends it", !get(() -> m("afkmining").enabled.value) && until(() -> !Modules.SHELTER.running(), 20), "");
 
-        mineNothing("clear @p cobblestone");
-        boolean gone = until(() -> MC().player == null, 60);
-        check("leaves without blocks", gone && leftBecause().contains("kein Notbunker"), leftBecause());
-        if (gone) rejoin();
-
         set("afkmining", "verlassen", false);
         mineNothing("clear @p cobblestone");
-        gone = until(() -> MC().player == null, 35);
+        boolean gone = until(() -> MC().player == null, 35);
         check("switched off: stays without blocks and keeps watching", !gone && get(() -> m("afkmining").enabled.value && m("autofight").enabled.value && !"null".equals(parked())), "");
         if (gone) rejoin();
         cmd("damage @p 17.5 minecraft:magic");
@@ -2289,7 +2284,13 @@ public final class SelfTest {
         turn("afkmining", false);
         check("switching off opens it", until(() -> !Modules.SHELTER.running(), 25), "");
         set("afkmining", "verlassen", true);
+
+        mineNothing("clear @p cobblestone");
+        gone = until(() -> MC().player == null, 60);
+        check("leaves without blocks", gone && leftBecause().contains("kein Notbunker"), leftBecause());
         set("afkmining", "kisten", true);
+        // The own world cannot be joined again from here.
+        if (gone && SERVER != null) rejoin();
     }
 
     /** The pickaxe wears out during unattended mining and something for the next one is missing. */
