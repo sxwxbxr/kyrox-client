@@ -107,7 +107,10 @@ public final class AutoFight extends Module {
     private int attacker;
     private Set<Reach.Cell> ways = Set.of();
     private Courage estimate = new Courage();
+    private static final int LANDING = 10;
     private double lastHealth, lost, worstHit;
+    /** Ticks in the air while it wants walls. */
+    private int hanging;
     private long covered;
     private int side = 1, sideUntil, fled;
 
@@ -201,7 +204,7 @@ public final class AutoFight extends Module {
 
     /** On the way to a safe place or just about to close the walls: leaving would not be faster. */
     public boolean savingItself() {
-        return active() && (escape.running() || Modules.SHELTER.running() && !Modules.SHELTER.openLong());
+        return active() && (escape.running() || hanging > 0 && hanging < LANDING || Modules.SHELTER.running() && !Modules.SHELTER.openLong());
     }
 
     /** Asked by mixin.MinecraftMixin, like Shelter.digging. */
@@ -240,13 +243,9 @@ public final class AutoFight extends Module {
         parry.tick(now);
         for (Enemy e : enemies) parry.see(e.id(), now, byId.get(e.id()).swinging, e.distance());
         // Also while the shelter runs: it is open at first and when it is taken down.
-        double second = 0;
-        for (Enemy e : enemies) {
-            double hit = landing(p, byId.get(e.id()), e);
-            second = Math.max(second, Math.min(hit, worstHit));
-            worstHit = Math.max(worstHit, hit);
-        }
-        worstHit = Math.max(0, worstHit + second - extra);
+        worstHit = Math.max(0, worst(p, enemies, byId, 0.6) - extra);
+        int hung = hanging;
+        hanging = 0;
         if (auto.value) {
             boolean totem = Items.AutoTotem.totem(p.getOffhandItem()) || CuriosLink.wears(p, Items.AutoTotem::totem);
             courage.value = estimate.tick(new Courage.Kit(totem, Use.heals(p), shield.value && Hands.isShield(p.getOffhandItem()), bunker.value && Modules.SHELTER.canBuild(p)),
@@ -305,8 +304,12 @@ public final class AutoFight extends Module {
             return;
         }
         // Unattended mining would leave the world now; walls are better, and leaving is still there when they do not hold.
-        if (Modules.AFK_MINING.active() && bunker.value && now >= covered && worstHit > 0 && Weapons.health(p) <= worstHit + poison(p) + 1
-                && !Modules.SHELTER.running() && Modules.SHELTER.canBuild(p) && !Control.playerSteers()) {
+        // Creepers earlier than for leaving, or there would be no time left for the walls.
+        double soon = Modules.AFK_MINING.active() && bunker.value && now >= covered ? worst(p, enemies, byId, 0.3) - extra : 0;
+        boolean deadly = soon > 0 && Weapons.health(p) <= soon + poison(p) + 1 && !Modules.SHELTER.running() && !Control.playerSteers();
+        // Knocked into the air by an arrow it can build as soon as it has landed.
+        if (deadly && !p.onGround()) hanging = hung + 1;
+        if (deadly && Modules.SHELTER.canBuild(p)) {
             Kyrox.LOG.info("Cover before the next hit gets deadly");
             covered = now + 100;
             defending = true;
@@ -368,10 +371,21 @@ public final class AutoFight extends Module {
 
     // ---- What is going on ----
 
+    /** The two largest hits that can land right now. @param swelling how far a creeper has to be */
+    private double worst(LocalPlayer p, List<Enemy> enemies, Map<Integer, LivingEntity> byId, double swelling) {
+        double worst = 0, second = 0;
+        for (Enemy e : enemies) {
+            double hit = landing(p, byId.get(e.id()), e, swelling);
+            second = Math.max(second, Math.min(hit, worst));
+            worst = Math.max(worst, hit);
+        }
+        return worst + second;
+    }
+
     /** What this enemy can take within the next moment, 0 when it cannot hit right now. */
-    private double landing(LocalPlayer p, LivingEntity by, Enemy e) {
+    private double landing(LocalPlayer p, LivingEntity by, Enemy e, double swelling) {
         if (by instanceof Creeper c)
-            return c.getSwelling(1) < 0.6 || !p.hasLineOfSight(c) ? 0
+            return c.getSwelling(1) < swelling || !p.hasLineOfSight(c) ? 0
                     : Damage.taken(Damage.scaled(Damage.explosion(c.isPowered() ? 6 : 3, p.position().distanceTo(c.position())), p.level().getDifficulty().getId()), Weapons.defence(p));
         return e.ranged() || e.distance() < 4 && p.hasLineOfSight(by) ? e.hit() * (e.known() ? 1 : 1.5) : 0;
     }

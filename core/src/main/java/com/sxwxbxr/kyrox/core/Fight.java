@@ -209,7 +209,7 @@ public final class Fight {
             boolean enough = self.fled >= FLEE_LIMIT;
             boolean shot = self.fled >= FLEE_FROM_SHOOTERS && order.stream().anyMatch(Enemy::ranged);
             if ((enough || shot) && canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Rückzug zu lang, einmauern");
-            if (self.canHeal && self.health < self.maxHealth * 0.8 && (nearest > 4 || self.cornered))
+            if (self.canHeal && self.health < self.maxHealth * 0.8 && (nearest > 4 || self.cornered && nearest > IN_THE_WAY))
                 return new Decision(Action.HEAL, -1, -1, o, why + ", heile");
             if (!self.cornered && !self.held && !(enough && self.health > self.lowHealth() && o.margin >= HOPELESS)) return new Decision(Action.RETREAT, order.get(0).id, -1, o, why);
             // Cornered without blocks or healing, or running for nothing: hitting back is better.

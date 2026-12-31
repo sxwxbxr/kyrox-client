@@ -399,7 +399,7 @@ public final class AfkMining extends Module {
         fled = true;
         String why = leaving + " (" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ", Leben " + Math.round(p.getHealth()) + ")";
         leaving = null;
-        Kyrox.LOG.info("AFK mining left the world: {}, at {}", why, new net.minecraft.util.math.BlockPos(p));
+        Kyrox.LOG.info("AFK mining left the world: {}, at {}, {}", why, new net.minecraft.util.math.BlockPos(p), Modules.SHELTER.state(p));
         onDisable(p);
         ((WorldClient) MC.world).sendQuittingDisconnectingPacket();
         MC.loadWorld(null);
