@@ -9,6 +9,7 @@
 + Item Beschaffen: Legt Material in Enrichment Chamber, Crusher und Energized Smelter (auch als Factory), wartet und nimmt das Ergebnis heraus.
 + Item Beschaffen: Steht ein Energized Smelter in der Basis, schmilzt es dort und braucht keinen Ofen und keine Kohle.
 + Item Beschaffen: Maschinen, in denen schon etwas liegt, rührt es nicht an und nimmt eine andere.
++ Item Beschaffen: Endet die Arbeit vorzeitig, holt es das Material wieder aus der Maschine. Geht das nicht, steht im Hinweis, in welcher es liegt.
 ! Item Beschaffen: Schiebt eine Maschine ihr Ergebnis automatisch weiter, kommt es nicht bei der Figur an und die Arbeit endet nach einer Minute.
 ! Item Beschaffen: Den Metallurgic Infuser und andere Maschinen bedient es noch nicht.
 % Item Beschaffen | Eine Maschine gilt als stehengeblieben nach | – | 60 Sekunden ohne neues Ergebnis | Home#IDLE=1200/20

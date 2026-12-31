@@ -2698,7 +2698,7 @@ public final class SelfTest {
     /** Items made by machines in the base, and one machine without power. */
     private void machines() throws Exception {
         var server = MC().getSingleplayerServer();
-        if (server == null || !net.neoforged.fml.ModList.get().isLoaded("mekanism")) return;
+        if (server == null && SERVER == null || !net.neoforged.fml.ModList.get().isLoaded("mekanism")) return;
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
         reset();
         cmd("clear @p");
@@ -2721,7 +2721,9 @@ public final class SelfTest {
             Modules.HOME.moved();
             Modules.PROCURE.moved();
         });
-        String[][] all = {{"mekanism:enriched_redstone", "redstone"}, {"mekanism:dust_gold", "gold_ingot"}, {"minecraft:iron_ingot", "raw_iron"}, {"mekanism:enriched_redstone", null}};
+        // ATM10 lets every crusher make the dust of All The Ores.
+        String dust = net.neoforged.fml.ModList.get().isLoaded("alltheores") ? "alltheores:gold_dust" : "mekanism:dust_gold";
+        String[][] all = {{"mekanism:enriched_redstone", "redstone"}, {dust, "gold_ingot"}, {"minecraft:iron_ingot", "raw_iron"}, {"mekanism:enriched_redstone", null}};
         for (String[] one : all) {
             cmd("clear @p");
             // A block in the hand must not keep the machine from opening.
@@ -2733,7 +2735,8 @@ public final class SelfTest {
             boolean finished = false;
             long since = System.currentTimeMillis();
             for (int i = 0; i < 200 && !finished; i++) {
-                if (power) server.submit(() -> {
+                if (power && server == null) for (int x : new int[] {9, 11, 13}) cmd("data merge block " + x + " -60 4 {energy_containers:[{container:0b,stored:20000L}]}");
+                else if (power) server.submit(() -> {
                     for (int x : new int[] {9, 11, 13}) MachinePower.fill(server.overworld(), new BlockPos(x, -60, 4));
                 }).join();
                 sleep(20);
