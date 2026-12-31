@@ -267,9 +267,10 @@ public final class Restock extends Module {
 
     /** How many of this item one replacement of every chosen tool takes; neither stored nor thrown away. */
     int needed(ItemStack s) {
-        if (Modules.PROCURE.running()) return 64 * 36;
-        if (!active() || s.isEmpty()) return 0;
+        if (s.isEmpty()) return 0;
         String id = Recipes.id(s);
+        int job = Modules.PROCURE.needed(id);
+        if (!active() || job > 0) return job;
         return tools.value.contains(id) ? 64 * 36 : Math.max(needed.getOrDefault(id, 0), goal == null ? 0 : goal.getOrDefault(id, 0));
     }
 

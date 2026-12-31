@@ -2434,11 +2434,14 @@ public final class SelfTest {
         sleep(20);
         check("stops on the button and loses nothing", begun && burning && ended && tidy() && count("raw_iron") + count("iron_ingot") == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", raw " + count("raw_iron") + ", ingots " + count("iron_ingot") + ", furnace " + count("furnace"));
 
-        for (String kind : List.of("chests", "stale", "grid")) {
+        for (String kind : List.of("chests", "stale", "grid", "mine", "barehanded")) {
             boolean grid = kind.equals("grid");
             if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
             reset();
             cmd("clear @p");
+            boolean mine = kind.equals("mine"), bare = kind.equals("barehanded");
+            if (mine) equip(true);
+            if (mine || bare) cmd("fill -12 -60 -3 -12 -60 6 iron_ore");
             cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
             cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
             cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
@@ -2451,7 +2454,7 @@ public final class SelfTest {
                 cmd("setblock 14 -60 3 refinedstorage:external_storage[direction=east]");
                 cmd("setblock 12 -60 3 refinedstorage:grid");
             } else {
-                cmd("setblock 14 -60 -2 chest[facing=west]{Items:[" + (kind.equals("stale") ? "" : iron) + "]}");
+                cmd("setblock 14 -60 -2 chest[facing=west]{Items:[" + (kind.equals("stale") ? "" : mine || bare ? "{Slot:1b,id:\"minecraft:coal\",count:20}" : iron) + "]}");
                 cmd("setblock 14 -60 2 chest[facing=west]{Items:[" + wood + "]}");
             }
             // Begins inside once and outside once.
@@ -2464,7 +2467,7 @@ public final class SelfTest {
                 Map<String, Integer> all = Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20, "minecraft:oak_log", 20, "minecraft:cobblestone", 64);
                 if (grid) network.put(Stores.REFINED.label, all);
                 else {
-                    chests.put("14 -60 -2 overworld", Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20));
+                    chests.put("14 -60 -2 overworld", mine || bare ? Map.of("minecraft:coal", 20) : Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20));
                     chests.put("14 -60 2 overworld", Map.of("minecraft:oak_log", 20, "minecraft:cobblestone", 64));
                 }
                 Modules.keep("lager", chests.save());
@@ -2473,13 +2476,16 @@ public final class SelfTest {
                 Modules.PROCURE.moved();
             });
             Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
+            if (mine || bare) turn("heimkehr", true);
             boolean started = order("minecraft:iron_pickaxe", 2, 2);
-            boolean finished = until(() -> !Modules.PROCURE.running(), 240);
+            boolean finished = until(() -> !Modules.PROCURE.running(), 300);
             sleep(20);
             Map<BlockPos, net.minecraft.world.level.block.Block> now = get(SelfTest::house);
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
             String state = started + " " + finished + ", pickaxes " + count("iron_pickaxe") + ", raw iron in the chest " + inBox(first, "raw_iron") + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
-            if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
+            if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && tidy() && !get(() -> m("afkmining").enabled.value), state);
+            else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
+            else if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
             else {
                 int left = inBox(first, "raw_iron");
                 check("fetches and makes two pickaxes, " + kind, started && finished && whole && count("iron_pickaxe") == 2 && (left == 14 || left == -1) && tidy(), state);

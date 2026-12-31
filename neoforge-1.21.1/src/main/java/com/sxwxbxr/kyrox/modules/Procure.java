@@ -31,9 +31,13 @@ import java.util.regex.Pattern;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -84,12 +88,14 @@ public final class Procure extends Module {
     private int run;
     private Order.Plan plan;
 
-    private enum Phase { IDLE, TAKE, FETCH, MAKE }
+    private enum Phase { IDLE, WALK, GATHER, TAKE, FETCH, MAKE }
 
     private Phase phase = Phase.IDLE;
     /** The plan at work; the one in the menu may be another one by then. */
     private Order.Plan job;
     private String jobName;
+    /** Of the job: what has to be mined, and how many of each item are not stored meanwhile. */
+    private final Map<String, Integer> gather = new HashMap<>(), keep = new HashMap<>();
 
     public Procure() {
         super(Category.ALLTAG, "beschaffen", "Item Beschaffen", true);
@@ -178,7 +184,8 @@ public final class Procure extends Module {
     /** @return why the plan cannot be carried out, or null */
     private String obstacle(LocalPlayer p) {
         if (plan == null) return "Wähle zuerst ein Item";
-        if (!plan.missing().isEmpty() || !plan.machines().isEmpty()) return "Es fehlt noch etwas, siehe «Fehlt»";
+        if (!plan.machines().isEmpty()) return "Es fehlt noch etwas, siehe «Fehlt»";
+        for (String id : plan.missing().keySet()) if (ores(id).isEmpty()) return name(id) + " fehlt, das kann Kyrox nicht abbauen";
         if (Modules.AFK_MINING.enabled.value) return "Zuerst AFK-Mining ausschalten";
         if (Modules.HOME.running() || Modules.RESTOCK.running()) return "Die Figur ist gerade beschäftigt";
         for (Order.Step s : plan.steps()) {
@@ -190,12 +197,17 @@ public final class Procure extends Module {
         int stacks = ROOM, free = 0;
         for (Map<String, Integer> m : from.values()) stacks += stacks(m);
         stacks += stacks(chests);
+        Map<String, Integer> mined = new HashMap<>();
+        plan.missing().forEach((id, n) -> mined.put(id, (int) Math.min(n, 64 * 36)));
+        stacks += stacks(mined);
         for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).isEmpty()) free++;
         if (free < stacks) return "Zu wenig Platz: " + stacks + " Plätze müssen frei sein, es sind " + free;
-        if (chests.isEmpty()) return null;
-        if (!BaritoneLink.loaded()) return "Für den Weg zu den Kisten fehlt Baritone";
+        if (chests.isEmpty() && mined.isEmpty()) return null;
+        if (!BaritoneLink.loaded()) return "Für den Weg fehlt Baritone";
         String home = Modules.HOME.only() ? "Basis und Kistenraum sind nicht markiert" : Modules.HOME.incomplete();
-        return home == null ? null : "Heimkehren: " + home;
+        if (home != null) return "Heimkehren: " + home;
+        if (!mined.isEmpty() && !Modules.HOME.active()) return "Zum Abbauen muss Heimkehren eingeschaltet sein";
+        return mined.isEmpty() || Modules.HOME.ready(p) ? null : "Zum Abbauen musst du in der Dimension deiner Basis sein";
     }
 
     private static int stacks(Map<String, Integer> items) {
@@ -221,21 +233,68 @@ public final class Procure extends Module {
         return out;
     }
 
+    /** The blocks an item can be mined from here, by the common tags; empty when there are none. */
+    private static List<String> ores(String id) {
+        if (id.equals("minecraft:cobblestone")) return List.of("minecraft:stone");
+        // Nether and End are too dangerous for now.
+        if (MC.level.dimension() == Level.NETHER || MC.level.dimension() == Level.END) return List.of();
+        List<String> out = new ArrayList<>();
+        for (String kind : id.equals("minecraft:coal") ? List.of("coal") : BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDefaultInstance().getTags()
+                .filter(t -> t.location().getNamespace().equals("c")).map(t -> t.location().getPath()).filter(t -> t.matches("(raw_materials|gems)/.+|dusts/redstone")).map(t -> t.substring(t.indexOf('/') + 1)).toList())
+            for (var b : BuiltInRegistries.BLOCK.getTagOrEmpty(tag("ores/" + kind))) if (!b.is(tag("ores_in_ground/netherrack"))) out.add(b.getRegisteredName());
+        // Ores of other mods may drop their own kind of the material.
+        String own = id.substring(0, id.indexOf(':') + 1);
+        return out.stream().anyMatch(b -> b.startsWith(own)) ? out.stream().filter(b -> b.startsWith(own)).toList() : out;
+    }
+
+    private static TagKey<Block> tag(String path) {
+        return TagKey.create(Registries.BLOCK, ResourceLocation.fromNamespaceAndPath("c", path));
+    }
+
+    /** How many of an item the work still needs in the inventory. */
+    int needed(String id) {
+        return !running() ? 0 : phase == Phase.WALK || phase == Phase.GATHER ? keep.getOrDefault(id, 0) : 64 * 36;
+    }
+
     private void begin(LocalPlayer p) {
         job = plan;
         jobName = amount.asInt() + " " + name(wanted);
         make.value = STOP;
         MC.setScreen(null);
+        gather.clear();
+        keep.clear();
+        Modules.message("Beschaffen: " + jobName);
+        if (job.missing().isEmpty()) {
+            collect(p);
+            return;
+        }
+        Map<String, Integer> own = own(p);
+        Map<String, Long> all = new TreeMap<>(job.taken());
+        job.missing().forEach((id, n) -> {
+            all.merge(id, n, Long::sum);
+            gather.put(id, (int) (own.getOrDefault(id, 0) + n));
+        });
+        all.forEach((id, n) -> keep.put(id, (int) Math.max(n, gather.getOrDefault(id, 0))));
+        // Once it is mined it is there like everything else.
+        job = new Order.Plan(all, job.steps(), Map.of(), job.machines());
+        Kyrox.LOG.info("Making {}: mining {}", jobName, gather);
+        phase = Phase.WALK;
+        Modules.HOME.fetch(p, Map.of());
+    }
+
+    private void collect(LocalPlayer p) {
         Map<Stores, Map<String, Integer>> from = new EnumMap<>(Stores.class);
         Map<String, Integer> chests = sources(p, job, from);
         Kyrox.LOG.info("Making {}: {} from carried storages, {} from the chest room, {} steps", jobName, from, chests, job.steps().size());
-        Modules.message("Beschaffen: " + jobName);
         phase = Phase.TAKE;
         Modules.RESTOCK.order(p, from, List.of());
     }
 
     private void cancel(LocalPlayer p) {
-        if (phase == Phase.FETCH) {
+        if (phase == Phase.GATHER) {
+            Modules.AFK_MINING.enabled.value = false;
+            end("abgebrochen");
+        } else if (phase == Phase.FETCH || phase == Phase.WALK) {
             Modules.HOME.stop(p);
             BaritoneLink.stop();
             end("abgebrochen");
@@ -251,11 +310,19 @@ public final class Procure extends Module {
     }
 
     private void act(LocalPlayer p) {
-        if (Modules.AFK_MINING.enabled.value && phase == Phase.FETCH) {
+        if (phase == Phase.GATHER) {
+            String over = Modules.AFK_MINING.gathered();
+            if (over == null) return;
+            Map<String, Integer> own = own(p);
+            if (p.isAlive() && !Modules.AFK_MINING.enabled.value && gather.entrySet().stream().allMatch(e -> own.getOrDefault(e.getKey(), 0) >= e.getValue())) collect(p);
+            else end(over);
+            return;
+        }
+        if (Modules.AFK_MINING.enabled.value && (phase == Phase.FETCH || phase == Phase.WALK)) {
             cancel(p);
             return;
         }
-        if (phase == Phase.FETCH) {
+        if (phase == Phase.FETCH || phase == Phase.WALK) {
             boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
             switch (p.isAlive() ? Modules.HOME.step(p, busy) : Home.Result.FAILED) {
                 case GOING -> {}
@@ -263,7 +330,13 @@ public final class Procure extends Module {
                     Modules.HOME.stop(p);
                     end(p.isAlive() ? Modules.HOME.problem() : "die Figur ist gestorben");
                 }
-                case DONE -> make(p);
+                case DONE -> {
+                    if (phase == Phase.FETCH) make(p);
+                    else {
+                        phase = Phase.GATHER;
+                        Modules.AFK_MINING.gather(gather, gather.keySet().stream().collect(java.util.stream.Collectors.toMap(id -> id, Procure::ores)));
+                    }
+                }
             }
             return;
         }
@@ -499,7 +572,7 @@ public final class Procure extends Module {
         if (!running()) make.value = START;
         List<String> lacking = new ArrayList<>();
         p.machines().forEach(m -> lacking.add("Maschine · " + machine(m)));
-        p.missing().forEach((id, n) -> lacking.add(n + " " + name(id)));
+        p.missing().forEach((id, n) -> lacking.add(n + " " + name(id) + (ores(id).isEmpty() ? "" : " · wird abgebaut")));
         missing.value = shortened(lacking);
         List<String> from = new ArrayList<>();
         p.taken().forEach((id, n) -> from.add(n + " " + name(id)));
