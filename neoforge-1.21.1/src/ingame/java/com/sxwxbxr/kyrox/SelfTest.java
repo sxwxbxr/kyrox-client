@@ -2438,6 +2438,11 @@ public final class SelfTest {
         return get(() -> Modules.PROCURE.running());
     }
 
+    /** Of any form; ATM10 smelts whole blocks of raw iron. */
+    private static int iron() {
+        return count("raw_iron") + count("iron_ingot") + 9 * (count("raw_iron_block") + count("iron_block"));
+    }
+
     /** Fills every free slot. */
     private void stuff() throws Exception {
         int free = get(() -> (int) p().getInventory().items.stream().filter(net.minecraft.world.item.ItemStack::isEmpty).count());
@@ -2484,7 +2489,7 @@ public final class SelfTest {
         press();
         boolean ended = until(() -> !Modules.PROCURE.running(), 30);
         sleep(20);
-        check("stops on the button and loses nothing", begun && burning && ended && tidy() && count("raw_iron") + count("iron_ingot") == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", raw " + count("raw_iron") + ", ingots " + count("iron_ingot") + ", furnace " + count("furnace"));
+        check("stops on the button and loses nothing", begun && burning && ended && tidy() && iron() == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", iron " + iron() + ", in blocks " + count("raw_iron_block") + ", furnace " + count("furnace"));
 
         cmd("clear @p");
         cmd("give @p oak_log 4");
@@ -2500,7 +2505,7 @@ public final class SelfTest {
         sleep(20);
         boolean stands = get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-6, -1, -6), p().blockPosition().offset(6, 3, 6)).anyMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE)));
         boolean lies = get(() -> !p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(10)).isEmpty());
-        check("a full inventory at the oven loses nothing", smelts && gaveUp && !lies && (stands || count("raw_iron") + count("iron_ingot") + 9 * count("iron_block") == 9), smelts + " " + gaveUp + ", oven stands " + stands + ", on the ground " + lies + ", iron " + (count("raw_iron") + count("iron_ingot")));
+        check("a full inventory at the oven loses nothing", smelts && gaveUp && !lies && (stands || iron() == 9), smelts + " " + gaveUp + ", oven stands " + stands + ", on the ground " + lies + ", iron " + iron());
 
         for (String kind : List.of("chests", "full", "stale", "grid", "ordered", "refused", "forgotten", "mine", "barehanded")) {
             boolean orders = kind.equals("ordered") || kind.equals("refused") || kind.equals("forgotten"), grid = kind.equals("grid") || orders;
