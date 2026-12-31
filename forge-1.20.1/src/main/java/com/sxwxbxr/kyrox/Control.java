@@ -50,6 +50,7 @@ public final class Control {
         // Between two hits it does not press the key for a moment.
         dug = BaritoneLink.digging() ? 10 : dug - 1;
         if (dug > 0 && !playerSteers() && p.isInWater() && !p.isUnderWater() && !p.level().noCollision(p, p.getBoundingBox().expandTowards(0, -1.2, 0))) e.getInput().jumping = false;
+        else if (dug <= 0 && p.isInWater() && !playerSteers() && BaritoneLink.rises(p.blockPosition().getY())) e.getInput().jumping = true;
     }
 
     static void apply(MovementInputUpdateEvent e) {

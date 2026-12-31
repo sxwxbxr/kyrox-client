@@ -8,6 +8,7 @@ import com.sxwxbxr.kyrox.core.Ascent;
 import net.minecraft.block.material.Material;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.entity.EntityPlayerSP;
+import net.minecraft.util.EnumFacing;
 import net.minecraft.util.math.BlockPos;
 
 /** Swims up when the breath runs low during unattended mining; Baritone does not care about it. */
@@ -15,11 +16,13 @@ final class Surface {
     /** Ticks of breath at which it starts and at which it is over; full is 300. */
     private static final int LOW = 240, ENOUGH = 280;
 
-    /** Longest climb on blocks it puts into the water. */
-    private static final int CLIMB = 100;
+    /** Longest climb on steps of its own. */
+    private static final int CLIMB = 400;
 
     private boolean running, digging;
     private int climbing;
+    private BlockPos from;
+    private EnumFacing way;
 
     boolean running() {
         return running || climbing > 0;
@@ -35,9 +38,10 @@ final class Surface {
         climbing = 0;
     }
 
-    /** Baritone does not get out of water two blocks deep. */
+    /** Out of the water by steps of its own. Baritone takes water for ground there and waits below its next step for ever. */
     void climb() {
         climbing = CLIMB;
+        from = null;
     }
 
     /** @return whether there is something to stand on right below */
@@ -48,16 +52,72 @@ final class Surface {
         return Shelter.put(p, below, Modules.SHELTER.materials(p));
     }
 
+    private static boolean solid(EntityPlayerSP p, BlockPos at) {
+        return p.world.getBlockState(at).getCollisionBoundingBox(p.world, at) != null;
+    }
+
+    /** What has to go before one step up. @param step the block to stand on afterwards */
+    private static BlockPos[] room(BlockPos feet, BlockPos step) {
+        return new BlockPos[] {feet.up(2), step.up(2), step.up()};
+    }
+
+    /** Blocks to dig or place for a step this way, -1 when there is none. */
+    private static int work(EntityPlayerSP p, BlockPos feet, BlockPos step) {
+        int n = solid(p, step) ? 0 : 1;
+        for (BlockPos at : room(feet, step)) {
+            if (p.world.getBlockState(at).getMaterial() == Material.LAVA) return -1;
+            if (!solid(p, at)) continue;
+            if (p.world.getBlockState(at).getBlockHardness(p.world, at) < 0) return -1;
+            for (EnumFacing d : EnumFacing.values()) if (p.world.getBlockState(at.offset(d)).getMaterial() == Material.LAVA) return -1;
+            n += 2;
+        }
+        return n;
+    }
+
+    /** One block up and to the side, again and again. @return whether it goes on */
+    private boolean stairs(EntityPlayerSP p) {
+        BlockPos feet = new BlockPos(p);
+        if (!feet.equals(from)) {
+            from = feet;
+            way = null;
+            int least = Integer.MAX_VALUE;
+            for (EnumFacing d : EnumFacing.HORIZONTALS) {
+                int n = work(p, feet, feet.offset(d));
+                if (n < 0 || n >= least) continue;
+                least = n;
+                way = d;
+            }
+        }
+        if (way == null) return false;
+        BlockPos step = feet.offset(way);
+        // Digging takes five times as long without ground under the feet.
+        boolean swims = !p.onGround && !footing(p);
+        if (!solid(p, step)) {
+            Control.move(0, 0, swims, false);
+            Hands.take(this, p);
+            Shelter.put(p, step, Modules.SHELTER.materials(p));
+            return true;
+        }
+        for (BlockPos at : room(feet, step)) {
+            if (!solid(p, at)) continue;
+            Control.move(0, 0, swims, false);
+            Hands.take(this, p);
+            digging = true;
+            Modules.SHELTER.dig(p, at);
+            return true;
+        }
+        Control.move(step.getX() + 0.5 - p.posX, step.getZ() + 0.5 - p.posZ, true, false);
+        return true;
+    }
+
     /** @return whether it steers */
     boolean step(EntityPlayerSP p) {
         if (climbing > 0) {
             climbing--;
-            if (Control.playerSteers() || !p.isInWater()) climbing = 0;
-            else {
-                if (!p.onGround) footing(p);
-                Control.move(0, 0, true, false);
-                return true;
-            }
+            digging = false;
+            if (Control.playerSteers() || !p.isInWater() && p.onGround) climbing = 0;
+            else if (stairs(p)) return true;
+            else climbing = 0;
         }
         boolean under = p.isInsideOfMaterial(Material.WATER);
         if (!running && !(under && p.getAir() < LOW) || Control.playerSteers() || running && !under && p.getAir() >= ENOUGH) {

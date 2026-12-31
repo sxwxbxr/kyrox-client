@@ -262,7 +262,7 @@ public final class AutoFight extends Module {
                 bunker.value && Modules.SHELTER.canBuild(p), Use.healing(p) >= 0 || fed, fled, held.held());
         Decision d = steady.decide(now, Fight.decide(self, enemies, hotbar.weapons(), last), enemies, hotbar.weapons().size());
         last = d;
-        fled = enemies.isEmpty() ? 0 : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
+        fled = enemies.isEmpty() ? Math.max(0, fled - 1) : d.action() == Action.RETREAT || d.action() == Action.HEAL ? fled + 1 : fled;
         EntityLivingBase target = byId.get(d.target());
 
         boolean busy = guard.tick(now, d.action() == Action.NONE ? -1 : target == null ? 0 : target.getEntityId(), target == null ? 0 : target.getHealth(),
@@ -375,8 +375,9 @@ public final class AutoFight extends Module {
         return Targets.hasWay(ways, e);
     }
 
+    /** The same mob hits harder on a higher difficulty, so that counts as another one. */
     private static String type(Entity e) {
-        return e instanceof EntityPlayer ? "minecraft:player" : String.valueOf(EntityList.getKey(e));
+        return (e instanceof EntityPlayer ? "minecraft:player" : String.valueOf(EntityList.getKey(e))) + "@" + e.world.getDifficulty().getId();
     }
 
     private List<Enemy> enemies(EntityPlayerSP p, Map<Integer, EntityLivingBase> byId, List<Dodge.Shooter> shooters) {
