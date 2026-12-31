@@ -1962,6 +1962,8 @@ public final class SelfTest {
             int before = deaths;
             cmd("execute at @p run summon zombie ~ ~ ~ {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",count:1}]}");
             until(() -> alive0("zombie") == 1, 5);
+            // Without it nobody would fight when the walls do not close.
+            turn("autofight", true);
             on(() -> Modules.SHELTER.start(p(), 1, 0, false));
             float[] low = {20};
             boolean[] closed = {false};
@@ -1971,6 +1973,7 @@ public final class SelfTest {
                 return deaths > before || alive0("zombie") == 0;
             }, 15);
             check("kills whoever is walled in with it " + round, dead && deaths == before && closed[0], "closed " + closed[0] + ", lowest " + low[0] + ", deaths " + (deaths - before));
+            turn("autofight", false);
             on(Modules.SHELTER::reset);
             cmd("kill @e[type=zombie]");
         }
