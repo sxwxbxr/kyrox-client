@@ -145,7 +145,7 @@ public final class SelfTest {
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
             part(parts, "phone", this::phone);
-            part(parts, "home", () -> home(parts.contains("long") ? 20 : 4));
+            part(parts, "home", () -> home(parts.contains("long") ? 20 : 5));
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
             part(parts, "flooded", this::flooded);
@@ -2167,11 +2167,11 @@ public final class SelfTest {
 
     /** The base stands between the mine and the start point: the straight way home would go through its walls. */
     private void home(int rounds) throws Exception {
-        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "15 -58 4 overworld"};
-        List<String> cases = List.of("full", "hungry", "toolless", "shut");
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
+        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid");
         int good = 0;
         for (int round = 0; round < rounds; round++) {
-            String kind = cases.get(round % 4);
+            String kind = cases.get(round % 5);
             reset();
             equip(true);
             cmd("gamerule doMobSpawning false");
@@ -2181,6 +2181,13 @@ public final class SelfTest {
             cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:bread\",count:64},{Slot:1b,id:\"minecraft:diamond_pickaxe\",count:1}]}");
             cmd("setblock 14 -60 0 barrel");
             cmd("setblock 14 -60 2 chest[facing=west]");
+            if (kind.equals("grid")) {
+                cmd("fill 14 -60 -2 14 -60 2 air");
+                cmd("setblock 15 -60 3 chest{Items:[{Slot:0b,id:\"minecraft:bread\",count:64}]}");
+                cmd("setblock 13 -60 3 refinedstorage:creative_controller");
+                cmd("setblock 14 -60 3 refinedstorage:external_storage[direction=east]");
+                cmd("setblock 12 -60 3 refinedstorage:grid");
+            }
             cmd("fill 19 -60 -4 24 -56 4 stone");
             cmd("fill 20 -60 -3 23 -57 3 diamond_ore");
             cmd("tp @p 17.5 -60 0.5");
@@ -2194,6 +2201,7 @@ public final class SelfTest {
             boolean started = get(() -> m("afkmining").enabled.value);
             if (kind.equals("full") || kind.equals("shut")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
             if (kind.equals("hungry")) { cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
+            if (kind.equals("grid")) { cmd("give @p raw_iron 320"); cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("toolless")) cmd("clear @p diamond_pickaxe");
             if (kind.equals("shut")) { cmd("setblock 6 -59 0 stone_bricks"); cmd("setblock 6 -60 0 stone_bricks"); sleep(5); house = get(SelfTest::house); }
             boolean left = until(() -> Modules.HOME.running(), 60);
@@ -2202,6 +2210,7 @@ public final class SelfTest {
             String end = parked();
             boolean fine = switch (kind) {
                 case "full" -> count("raw_iron") == 0 && end.equals("null");
+                case "grid" -> count("bread") >= 32 && count("raw_iron") == 0 && end.equals("null");
                 case "hungry" -> count("bread") >= 32 && end.equals("null");
                 case "toolless" -> count("diamond_pickaxe") == 1 && end.equals("null");
                 default -> end.contains("ohne Abbauen");
@@ -2211,6 +2220,22 @@ public final class SelfTest {
             String at = get(() -> p() == null ? "gone" : p().blockPosition().toShortString());
             check("way home, " + kind + ", run " + round, started && left && back && fine && changed.isEmpty(), "started " + started + ", left " + left + ", back " + back + ", changed " + changed + ", at " + at + ", end " + end);
             if (started && left && back && fine && changed.isEmpty()) good++;
+            if (kind.equals("hungry") || kind.equals("grid")) {
+                set("heimkehr", "suche", "bread");
+                sleep(5);
+                List<?> found = get(() -> (List<?>) m("heimkehr").settings.stream().filter(v -> v.key.equals("funde")).findFirst().orElseThrow().value);
+                check("finds the bread in the storage", found.size() == 1 && found.get(0).toString().contains("32"), found.toString());
+                if (kind.equals("hungry")) {
+                    MenuScreen[] screen = new MenuScreen[1];
+                    on(() -> {
+                        MC().setScreen(screen[0] = new MenuScreen());
+                        screen[0].show(Module.Category.BARITONE, m("heimkehr"));
+                    });
+                    sleep(6);
+                    shot("panel-home");
+                    on(() -> MC().setScreen(null));
+                }
+            }
             turn("afkmining", false);
             turn("heimkehr", false);
         }

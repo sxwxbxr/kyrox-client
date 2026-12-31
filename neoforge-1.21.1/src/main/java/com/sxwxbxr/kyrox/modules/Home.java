@@ -6,23 +6,30 @@ import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Recipes;
+import com.sxwxbxr.kyrox.Stores;
 import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.core.Setting;
+import com.sxwxbxr.kyrox.core.Stock;
 import com.sxwxbxr.kyrox.core.Zone;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Predicate;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -44,6 +51,17 @@ public final class Home extends Module {
     private final Setting.Spot start = spot("start", "Startpunkt vor der Basis");
     private final Setting.Spot room1 = spot("lager1", "Kistenraum, erste Ecke"), room2 = spot("lager2", "Kistenraum, gegenüberliegende Ecke");
     private final Setting.Num meals = num("essen", "Essen mitnehmen", 32, 8, 128, 8);
+
+    private final Setting.Text query = text("suche", "Lager durchsuchen", "");
+    private final Setting.Places found = places("funde", "Gefunden", this::visit);
+
+    /** What was seen in the storage at the last visit. */
+    private static final java.nio.file.Path FILE = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("kyrox-lager.properties");
+    private static final int SHOWN = 8;
+    private final Stock stock = new Stock();
+    private String asked;
+    /** Ticks since the storage network was asked for something; it answers later. */
+    private int asking;
 
     private Leg leg = Leg.OFF;
     private final List<BlockPos> chests = new ArrayList<>();
@@ -70,11 +88,6 @@ public final class Home extends Module {
 
     public boolean running() {
         return leg != Leg.OFF;
-    }
-
-    /** Between the start point and the chests, where it must not build a shelter either. */
-    boolean inside() {
-        return leg == Leg.IN || leg == Leg.OPEN || leg == Leg.WORK || leg == Leg.BACK;
     }
 
     String problem() {
@@ -167,7 +180,7 @@ public final class Home extends Module {
                 yield begin(p);
             }
             case IN -> {
-                if (!p.canInteractWithBlock(chest, 0) || BaritoneLink.pathing() || !p.onGround()) yield walking(p);
+                if (!reaches(p, chest) || BaritoneLink.pathing() || !p.onGround()) yield walking(p);
                 leg = Leg.OPEN;
                 age = 0;
                 yield Result.GOING;
@@ -181,6 +194,13 @@ public final class Home extends Module {
                 yield Result.GOING;
             }
         };
+    }
+
+    /** In sight too: the server would open it through a wall as well, but no player could. */
+    private static boolean reaches(LocalPlayer p, BlockPos at) {
+        if (!p.canInteractWithBlock(at, 0)) return false;
+        BlockHitResult hit = p.level().clip(new ClipContext(p.getEyePosition(), Vec3.atCenterOf(at), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+        return hit.getBlockPos().equals(at);
     }
 
     private Result walking(LocalPlayer p) {
@@ -215,6 +235,8 @@ public final class Home extends Module {
                 }
         chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
         Kyrox.LOG.info("At the start point, chests: {}", chests.size());
+        var there = chests.stream().map(at -> name(p, at)).toList();
+        stock.keep(there::contains);
         if (chests.isEmpty()) return fail(p, "Im Kistenraum steht keine Kiste");
         chest = null;
         another(p);
@@ -223,7 +245,8 @@ public final class Home extends Module {
 
     private static boolean storage(BlockEntity e) {
         if (e instanceof TrappedChestBlockEntity) return false;
-        return e instanceof ChestBlockEntity || e instanceof BarrelBlockEntity || BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(e.getType()).getNamespace().equals("sophisticatedstorage");
+        ResourceLocation id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(e.getType());
+        return e instanceof ChestBlockEntity || e instanceof BarrelBlockEntity || id.getNamespace().equals("sophisticatedstorage") || id.toString().matches("refinedstorage:(crafting_)?grid");
     }
 
     /** The next chest while there is something to do, else false. */
@@ -246,7 +269,7 @@ public final class Home extends Module {
     private void open(LocalPlayer p) {
         if (p.containerMenu != p.inventoryMenu) {
             leg = Leg.WORK;
-            age = next = moved = 0;
+            age = next = moved = asking = 0;
         } else if (age > ANSWER) {
             Kyrox.LOG.info("Chest does not open: {}", chest.toShortString());
             advance(p);
@@ -274,9 +297,60 @@ public final class Home extends Module {
             next++;
             return;
         }
+        boolean network = Stores.REFINED.isOpen(p);
+        if (network && asking++ < 2 * CONTENT) {
+            if (asking == CONTENT) fetch(p);
+            return;
+        }
+        remember(p, m, network);
         p.closeContainer();
         Kyrox.LOG.info("Moved {} stacks at chest {}", moved, chest.toShortString());
         advance(p);
+    }
+
+    /** Food and a tool out of the storage network. */
+    private void fetch(LocalPlayer p) {
+        int hungry = meals.asInt() - Use.meals(p);
+        boolean bare = !tooled.test(p);
+        for (var e : Stores.REFINED.read(p).entrySet()) {
+            ItemStack s = BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.getKey())).getDefaultInstance();
+            if (hungry > 0 && Use.meal(s)) {
+                int n = Math.min(hungry, e.getValue());
+                Stores.REFINED.take(p, e.getKey(), n);
+                hungry -= n;
+            } else if (bare && fits.test(s)) {
+                Stores.REFINED.take(p, e.getKey(), 1);
+                bare = false;
+            }
+        }
+    }
+
+    private void remember(LocalPlayer p, AbstractContainerMenu m, boolean network) {
+        Map<String, Integer> items = new HashMap<>();
+        if (network) items.putAll(Stores.REFINED.read(p));
+        else for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem()) items.merge(Recipes.id(s.getItem()), s.getItem().getCount(), Integer::sum);
+        stock.put(name(p, chest), items);
+        Modules.write(FILE, stock.save());
+        asked = null;
+    }
+
+    private static String name(LocalPlayer p, BlockPos at) {
+        return at.getX() + " " + at.getY() + " " + at.getZ() + " " + p.level().dimension().location().getPath();
+    }
+
+    private void visit(String line) {
+        Zone.Spot s = Zone.Spot.read(line.split(" · ")[0]);
+        if (s == null || !BaritoneLink.loaded() || running() || Modules.AFK_MINING.enabled.value || !s.dimension().equals(MC.level.dimension().location().getPath())) {
+            Modules.message("Dorthin geht es gerade nicht");
+            return;
+        }
+        BaritoneLink.beside(s.x(), s.y(), s.z());
+    }
+
+    @Override protected void tick(LocalPlayer p) {
+        if (query.value.equals(asked)) return;
+        asked = query.value;
+        found.value = stock.find(asked, id -> BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription().getString(), SHOWN);
     }
 
     /** Enchanted and named things are the player's own. */
@@ -290,6 +364,8 @@ public final class Home extends Module {
     }
 
     @Override protected void onEnable(LocalPlayer p) {
+        stock.load(Modules.read(FILE));
+        asked = null;
         String why = incomplete();
         if (why != null) Modules.message("Heimkehren: " + why);
     }

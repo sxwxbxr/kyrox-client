@@ -213,7 +213,7 @@ public final class AfkMining extends Module {
         switch (Modules.HOME.step(p, Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using())) {
             case GOING -> {}
             case FAILED -> {
-                boolean inside = Modules.HOME.inside();
+                boolean inside = Modules.HOME.base().contains(p.getBlockX(), p.getBlockY(), p.getBlockZ());
                 Modules.HOME.stop(p);
                 park(p, Modules.HOME.problem());
                 standing = inside;

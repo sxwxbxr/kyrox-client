@@ -521,7 +521,7 @@ final class MenuScreen extends Screen {
 
     private void places(Ui ui, String id, Setting.Places l, int x, int y, int w, int row) {
         int bw = ui.px(150);
-        if (l.value.isEmpty()) ui.text(Type.BODY, "Noch keine Kiste gesetzt", x + ui.px(16), y + row, 0, row, 0, Ui.MUTED);
+        if (l.value.isEmpty()) ui.text(Type.BODY, l.key.equals("funde") ? "Nichts gefunden" : "Noch keine Kiste gesetzt", x + ui.px(16), y + row, 0, row, 0, Ui.MUTED);
         else button(ui, id, "LISTE LEEREN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> l.value.clear());
         for (String place : new java.util.ArrayList<>(l.value)) {
             y += row;
