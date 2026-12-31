@@ -1923,7 +1923,7 @@ public final class SelfTest {
             on(BaritoneLink::stop);
             sleep(10);
             // Every way they can come: together from one side, from both, close behind each other.
-            List<String> at = List.of(List.of("0.5 -60 6.5", "-0.4 -60 7.5"), List.of("0.5 -60 6.5", "0.5 -60 -5.5"), List.of("1.4 -60 5.0", "-0.4 -60 5.0"), List.of("0.5 -60 4.5", "0.5 -60 -4.0")).get(round % 4);
+            List<String> at = List.of(List.of("0.5 -60 6.5", "-0.4 -60 7.5"), List.of("0.5 -60 6.5", "0.5 -60 -5.5"), List.of("1.4 -60 5.0", "-0.4 -60 5.0"), List.of("0.5 -60 4.5", "0.5 -60 -4.0"), List.of("0.5 -60 1.9", "0.5 -60 -5.5")).get(round % 5);
             for (String a : at) cmd("summon creeper " + a + " {PersistenceRequired:1b}");
             cmd("summon skeleton 0.5 -60 8.5 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:bow\"},{}]}");
             int before = deaths;
@@ -1938,7 +1938,7 @@ public final class SelfTest {
             if (dead) died++;
             else if (gone) left++;
             else if (over) cleared++;
-            LOG.info("SELFTEST blast round {} way {}: died {}, left {}, lowest {}, all killed {}, {}", round, round % 4, dead, gone, low[0], over && !dead && !gone, gone ? leftBecause().replaceAll("\\s+", " ") : get(() -> Modules.AUTO_FIGHT.status()));
+            LOG.info("SELFTEST blast round {} way {}: died {}, left {}, lowest {}, all killed {}, {}", round, round % 5, dead, gone, low[0], over && !dead && !gone, gone ? leftBecause().replaceAll("\\s+", " ") : get(() -> Modules.AUTO_FIGHT.status()));
             if (gone) break;
             turn("afkmining", false);
             turn("autofight", false);
