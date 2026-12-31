@@ -358,6 +358,11 @@ public final class Procure extends Module {
         if (before == null) {
             before = there;
             arrived = waited = 0;
+            // The pattern may be gone since the last visit.
+            Set<String> known = Stores.patterns(p).keySet();
+            orders.keySet().stream().filter(id -> !known.contains(id)).forEach(refused::add);
+            orders.keySet().retainAll(known);
+            if (orders.isEmpty()) return false;
             Kyrox.LOG.info("Ordering {} in Refined Storage", orders);
             orders.forEach(Stores::order);
             return true;
