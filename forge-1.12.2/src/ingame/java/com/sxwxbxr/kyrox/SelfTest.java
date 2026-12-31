@@ -227,14 +227,24 @@ public final class SelfTest {
     private static void hurt(Function source, float amount) {
         server(s -> {
             EntityPlayerMP player = s.getPlayerList().getPlayers().get(0);
-            // First Aid sends a blow to one part of the body, and a big one to the head kills at once.
-            boolean parts = net.minecraftforge.fml.common.Loader.isModLoaded("firstaid");
-            float until = player.getHealth() - amount;
-            for (int i = 0; i < (parts ? 80 : 1) && player.isEntityAlive() && player.getHealth() > until; i++) {
-                player.hurtResistantTime = 0;
-                player.attackEntityFrom(source.of(player), parts ? 0.5f : amount);
-            }
+            player.hurtResistantTime = 0;
+            // First Aid sends magic to random parts, and an empty head kills. So every part loses the same share first.
+            boolean parts = amount > 6 && net.minecraftforge.fml.common.Loader.isModLoaded("firstaid");
+            if (parts) share(player, (player.getHealth() - amount) / player.getMaxHealth());
+            player.attackEntityFrom(source.of(player), parts ? 0.1f : amount);
         });
+    }
+
+    private static void share(EntityPlayerMP player, float left) {
+        try {
+            Object capability = Class.forName("ichttt.mods.firstaid.api.CapabilityExtendedHealthSystem").getField("INSTANCE").get(null);
+            Object model = player.getCapability((net.minecraftforge.common.capabilities.Capability<?>) capability, null);
+            Class<?> part = Class.forName("ichttt.mods.firstaid.api.damagesystem.AbstractDamageablePart");
+            for (Object o : (Iterable<?>) model) part.getField("currentHealth").setFloat(o, (int) part.getMethod("getMaxHealth").invoke(o) * left);
+            Class.forName("ichttt.mods.firstaid.api.damagesystem.AbstractPlayerDamageModel").getMethod("scheduleResync").invoke(model);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private interface Function { DamageSource of(EntityPlayerMP player); }
