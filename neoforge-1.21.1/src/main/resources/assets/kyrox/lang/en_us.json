@@ -65,6 +65,8 @@
   "kyrox.info.todespunkt": "Merkt sich je Welt, wo du gestorben bist, auch als Wegpunkt in JourneyMap.",
   "key.kyrox.warnungen": "Kyrox Client: Warnungen",
   "kyrox.info.warnungen": "Meldet, wenn das Werkzeug in der Hand fast kaputt oder dein Inventar voll ist.",
+  "key.kyrox.profile": "Kyrox Client: Profile",
+  "kyrox.info.profile": "Speichert bis zu drei Sätze aller Einstellungen. Die Taste wechselt zum nächsten.",
   "key.kyrox.jesus": "Kyrox Client: Jesus",
   "kyrox.info.jesus": "Läuft über Wasser. Ducken lässt dich eintauchen.",
   "key.kyrox.flight": "Kyrox Client: Flight",

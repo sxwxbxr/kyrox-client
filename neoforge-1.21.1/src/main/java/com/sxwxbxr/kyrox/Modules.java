@@ -15,6 +15,7 @@ import com.sxwxbxr.kyrox.modules.Items;
 import com.sxwxbxr.kyrox.modules.Jobs;
 import com.sxwxbxr.kyrox.modules.Message;
 import com.sxwxbxr.kyrox.modules.Movement;
+import com.sxwxbxr.kyrox.modules.Profiles;
 import com.sxwxbxr.kyrox.modules.Render;
 import com.sxwxbxr.kyrox.modules.Restock;
 import com.sxwxbxr.kyrox.modules.Shelter;
@@ -67,7 +68,7 @@ public final class Modules {
             XRAY, ESP, FULLBRIGHT,
             new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, KILLAURA, new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
-            new Items.AutoEat(), AUTO_TOOL, new Items.Sort(), new Items.Trash(), new Items.Refill(), RESTOCK, new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(), DEATH_POINT, new Warnings(),
+            new Items.AutoEat(), AUTO_TOOL, new Items.Sort(), new Items.Trash(), new Items.Refill(), RESTOCK, new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(), DEATH_POINT, new Warnings(), new Profiles(),
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
             HOME, AFK_MINING, MESSAGE, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop(),
             // Last: its steering in the air has to win over everything else.
@@ -250,12 +251,44 @@ public final class Modules {
         return out;
     }
 
-    public static void write(Path file, Properties values) {
+    public static boolean write(Path file, Properties values) {
         try {
             Saved.write(file, values, "Kyrox Client");
+            return true;
         } catch (IOException e) {
             Kyrox.LOG.warn("Cannot write {}", file, e);
+            return false;
         }
+    }
+
+    public static Path profile(String name) {
+        return FILE.resolveSibling("kyrox-profil-" + name + ".properties");
+    }
+
+    /** Not in a profile: places, which belong to a world, and texts, such as the address for the phone. */
+    private static boolean apart(Setting<?> s) {
+        return s.perWorld || s instanceof Setting.Text || s instanceof Setting.Press || s instanceof Setting.Places;
+    }
+
+    /** Everything that belongs to a profile. AFK mining never starts by itself, so its switch does not. */
+    public static Properties store() {
+        Properties out = new Properties();
+        for (Module m : ALL) {
+            if (!m.action && m != AFK_MINING) out.setProperty(m.id + ".an", m.enabled.save());
+            for (Setting<?> s : m.settings) if (!apart(s)) out.setProperty(m.id + "." + s.key, s.save());
+        }
+        return out;
+    }
+
+    /** What the profile does not know stays as it is. @return false when it is empty */
+    public static boolean apply(Properties stored) {
+        if (stored.isEmpty()) return false;
+        for (Module m : ALL) {
+            if (!m.action && m != AFK_MINING) m.enabled.load(stored.getProperty(m.id + ".an"));
+            for (Setting<?> s : m.settings) if (!apart(s)) s.load(stored.getProperty(m.id + "." + s.key));
+        }
+        save();
+        return true;
     }
 
     /** Baritone and the own digging have to wait: every swing at a block takes the charge of the next hit away. */
