@@ -7,15 +7,16 @@
 = 0.3.2-prerelease1 | 31.12.2026 | 1.21.1
 > Schutz beim Laden nach dem Beitritt und Verbesserungen an bestehenden Funktionen.
 + Ladeschutz (bei Anti, ab Werk an): In der eigenen Welt steht die Zeit still, bis das Spiel nach dem Beitreten flüssig läuft.
-+ Ladeschutz: Auf Servern verlässt du das Spiel, wenn beim Laden das halbe Leben weg ist. Das lässt sich abschalten.
++ Ladeschutz: Auf Servern trennt er die Verbindung, wenn du beim Laden Schaden bekommst und das halbe Leben weg ist. Abschaltbar.
 ~ ESP und Xray: Rahmen ausserhalb des Blickfelds werden nicht mehr gezeichnet.
-* AutoFarm: Pflanzt auf gemischten Feldern wieder dieselbe Sorte. Fehlt das Saatgut, bleibt der Platz leer.
+* AutoFarm: Pflanzt auf gemischten Feldern wieder dieselbe Sorte. Fehlt das Saatgut, bleibt der Platz leer. Ist zu einer Mod-Pflanze kein Saatgut bekannt, nimmt er irgendeines.
 * Auto Steal: Nimmt nicht mehr heraus, was Heimkehren gerade einlagert.
 * Sortieren und Müll wegwerfen: Warten, solange die Figur isst.
 * Heimkehren: War die Zeit um und nichts einzulagern, blieb die Figur am Startpunkt stehen und AFK-Mining hörte nicht auf.
 ! Ladeschutz: Auf Servern läuft die Welt weiter. Einen einzelnen tödlichen Treffer verhindert er dort nicht.
 % Ladeschutz | Gilt als flüssig nach | – | 1 Sekunde ohne Hänger über 0,5 Sekunden | Anti~HANG = CALM / 2
 % Ladeschutz | Die eigene Welt steht höchstens still | – | 120 Sekunden | Anti~LONGEST = 120 * CALM
+% Ladeschutz | Trennt auf Servern bei | – | 50 % des Lebens vor dem ersten Schaden | Anti~now > first / 2
 % Xray | Sortiert die Blöcke alle | 1 Tick | 10 Ticks | Render~age++ % 10
 
 = 0.3.1-prerelease1 | 31.12.2026 | 1.21.1
