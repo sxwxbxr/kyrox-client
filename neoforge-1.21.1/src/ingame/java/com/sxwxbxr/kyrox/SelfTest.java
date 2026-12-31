@@ -2285,8 +2285,18 @@ public final class SelfTest {
             try (var host = com.brandon3055.draconicevolution.api.capability.DECapabilities.getHost(s)) {
                 var c = host.getEntitiesByType(com.brandon3055.draconicevolution.api.modules.ModuleTypes.SHIELD_CONTROLLER)
                         .map(e -> (com.brandon3055.draconicevolution.api.modules.entities.ShieldControlEntity) e).findAny().orElseThrow();
-                if (add != 0) c.subtractShieldPoints(-add);
+                if (add != 0) {
+                    // Its own methods can only take points away.
+                    var data = c.getClass().getDeclaredField("data");
+                    data.setAccessible(true);
+                    var points = data.getType().getField("shieldPoints");
+                    points.setAccessible(true);
+                    points.setDouble(data.get(c), Math.max(0, Math.min(c.getShieldCapacity(), points.getDouble(data.get(c)) + add)));
+                    c.subtractShieldPoints(0.001);
+                }
                 return new double[] {c.getShieldPoints(), c.getShieldCapacity()};
+            } catch (ReflectiveOperationException x) {
+                throw new IllegalStateException(x);
             }
         }
     }
@@ -2332,26 +2342,27 @@ public final class SelfTest {
     private void network() throws Exception {
         cmd("recipe give @p *");
         reset();
+        // Above the area that every scene clears.
         String stock = "{Items:[{Slot:0b,id:\"minecraft:iron_ingot\",count:9},{Slot:1b,id:\"minecraft:stick\",count:6},{Slot:2b,id:\"minecraft:crafting_table\",count:1}]}";
-        cmd("setblock 12 -60 12 refinedstorage:creative_controller");
-        cmd("setblock 13 -60 12 refinedstorage:external_storage[direction=east]");
-        cmd("setblock 14 -60 12 chest" + stock);
+        cmd("setblock 4 -48 2 refinedstorage:creative_controller");
+        cmd("setblock 5 -48 2 refinedstorage:external_storage[direction=east]");
+        cmd("setblock 6 -48 2 chest" + stock);
         // Which way round it has to stand is not documented, one of the two fits.
-        cmd("setblock 12 -59 12 refinedstorage:wireless_transmitter[direction=down]");
-        cmd("setblock 11 -60 12 refinedstorage:wireless_transmitter[direction=west]");
+        cmd("setblock 4 -47 2 refinedstorage:wireless_transmitter[direction=down]");
+        cmd("setblock 3 -48 2 refinedstorage:wireless_transmitter[direction=west]");
         sleep(60);
-        for (String at : List.of("12,-59,12", "11,-60,12"))
+        for (String at : List.of("4,-47,2", "3,-48,2"))
             restock("from Refined Storage, transmitter at " + at, true, null, List.of("refinedstorage:creative_wireless_grid[refinedstorage:network_location={dimension:\"minecraft:overworld\",pos:[I;" + at + "]}]"), "refinedstorage:creative_wireless_grid 1");
-        cmd("fill 11 -60 12 14 -59 12 air");
-        cmd("setblock 12 -60 16 ae2:creative_energy_cell");
-        cmd("setblock 13 -60 16 ae2:drive{inv:[{Slot:0,id:\"ae2:item_storage_cell_64k\",count:1,components:{\"ae2:storage_cell_inv\":[{\"#\":9L,\"#t\":\"ae2:i\",id:\"minecraft:iron_ingot\"},"
+        cmd("fill 3 -48 2 6 -47 2 air");
+        cmd("setblock 4 -48 6 ae2:creative_energy_cell");
+        cmd("setblock 5 -48 6 ae2:drive{inv:[{Slot:0,id:\"ae2:item_storage_cell_64k\",count:1,components:{\"ae2:storage_cell_inv\":[{\"#\":9L,\"#t\":\"ae2:i\",id:\"minecraft:iron_ingot\"},"
                 + "{\"#\":6L,\"#t\":\"ae2:i\",id:\"minecraft:stick\"},{\"#\":1L,\"#t\":\"ae2:i\",id:\"minecraft:crafting_table\"}]}}]}");
-        cmd("setblock 12 -59 16 ae2:wireless_access_point[facing=up]");
-        cmd("setblock 11 -60 16 ae2:wireless_access_point[facing=west]");
+        cmd("setblock 4 -47 6 ae2:wireless_access_point[facing=up]");
+        cmd("setblock 3 -48 6 ae2:wireless_access_point[facing=west]");
         sleep(100);
-        for (String at : List.of("12,-59,16", "11,-60,16"))
+        for (String at : List.of("4,-47,6", "3,-48,6"))
             restock("from AE2, access point at " + at, true, null, List.of("ae2:wireless_crafting_terminal[ae2:wireless_link_target={dimension:\"minecraft:overworld\",pos:[I;" + at + "]},ae2:stored_energy=1000000d]"), "ae2:wireless_crafting_terminal 1");
-        cmd("fill 11 -60 16 14 -59 16 air");
+        cmd("fill 3 -48 6 6 -47 6 air");
     }
 
     private void flee() throws Exception {
