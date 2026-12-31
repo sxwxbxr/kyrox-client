@@ -145,6 +145,8 @@ public final class SelfTest {
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
             part(parts, "waypoint", this::waypoint);
+            part(parts, "worlds", this::worlds);
+            part(parts, "procure", this::procure);
             part(parts, "home", () -> home(parts.contains("long") ? 24 : 8));
             part(parts, "park", this::park);
             part(parts, "phone", this::phone);
@@ -2257,6 +2259,113 @@ public final class SelfTest {
 
     /** Set by the probe when JourneyMap is there. */
     static java.util.function.BiConsumer<String, BlockPos> waypoint;
+
+    /** Plans for real items of the pack, each played through on paper. */
+    private void procure() throws Exception {
+        reset();
+        cmd("clear @p");
+        // Marks of an earlier part would look for machines elsewhere.
+        for (String k : List.of("ecke1", "ecke2", "start", "lager1", "lager2")) set("heimkehr", k, "");
+        cmd("setblock 3 -60 2 furnace");
+        cmd("setblock 3 -60 3 mekanism:enrichment_chamber");
+        sleep(10);
+        for (String id : List.of("minecraft:enchanting_table", "minecraft:piston", "mekanism:metallurgic_infuser", "mekanism:steel_casing", "mekanism:advanced_control_circuit", "refinedstorage:controller",
+                "refinedstorage:grid", "sophisticatedbackpacks:iron_backpack", "ae2:controller", "powah:energy_cell_basic", "fluxnetworks:flux_plug")) {
+            if (!get(() -> net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(net.minecraft.resources.ResourceLocation.parse(id)))) {
+                LOG.info("SELFTEST no item {}", id);
+                continue;
+            }
+            on(() -> { Modules.PROCURE.choose(id); MenuScreen.open(Modules.PROCURE); });
+            boolean there = until(() -> Modules.PROCURE.last() != null, 60);
+            var plan = get(() -> Modules.PROCURE.last());
+            String wrong = there ? follows(plan, id, 1) : "no plan";
+            check("plan for " + id, wrong == null, wrong + "");
+            if (plan == null) continue;
+            LOG.info("SELFTEST plan {} missing {} machines {} taken {}", id, plan.missing(), plan.machines(), plan.taken());
+            for (var st : plan.steps()) LOG.info("SELFTEST step {} {} in {} from {}", st.made(), st.result(), st.machine(), st.uses());
+        }
+        shot("panel-procure");
+        // What is there is used first, what is the player's own is not.
+        cmd("give @p iron_ingot 64");
+        cmd("give @p minecraft:diamond[custom_name='\"Mine\"'] 3");
+        on(() -> { Modules.PROCURE.choose("minecraft:diamond_pickaxe"); MenuScreen.open(Modules.PROCURE); });
+        check("a named diamond is not used", until(() -> Modules.PROCURE.last() != null, 30) && get(() -> !Modules.PROCURE.last().taken().containsKey("minecraft:diamond")), get(() -> String.valueOf(Modules.PROCURE.last())));
+        on(() -> { Modules.PROCURE.choose("minecraft:iron_pickaxe"); MenuScreen.open(Modules.PROCURE); });
+        check("the iron in the bag is used", until(() -> Modules.PROCURE.last() != null, 30) && get(() -> Modules.PROCURE.last().taken().getOrDefault("minecraft:iron_ingot", 0L) == 3), get(() -> String.valueOf(Modules.PROCURE.last())));
+        set("beschaffen", "suche", "enrichment ch");
+        sleep(15);
+        List<?> hits = get(() -> (List<?>) m("beschaffen").settings.stream().filter(v -> v.key.equals("treffer")).findFirst().orElseThrow().value);
+        check("the search finds it by name", hits.stream().anyMatch(h -> h.toString().endsWith("mekanism:enrichment_chamber")), hits.toString());
+        shot("panel-procure-search");
+        set("beschaffen", "suche", "");
+        fromViewer();
+        on(() -> MC().setScreen(null));
+    }
+
+    /** The key over an item in the list of JEI; the mouse only moves inside the game. */
+    private void fromViewer() throws Exception {
+        var key = get(() -> m("beschaffen").key);
+        on(() -> {
+            key.setKey(com.mojang.blaze3d.platform.InputConstants.getKey(org.lwjgl.glfw.GLFW.GLFW_KEY_P, 0));
+            Modules.PROCURE.choose(null);
+            MC().setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(p()));
+        });
+        sleep(60);
+        var x = net.minecraft.client.MouseHandler.class.getDeclaredField("xpos");
+        var y = net.minecraft.client.MouseHandler.class.getDeclaredField("ypos");
+        x.setAccessible(true);
+        y.setAccessible(true);
+        int w = get(() -> MC().getWindow().getScreenWidth()), h = get(() -> MC().getWindow().getScreenHeight());
+        boolean opened = false;
+        for (int i = 1; i < 24 && !opened; i++) {
+            double at = w * (0.70 + 0.0125 * i), down = h * 0.35;
+            on(() -> { try { x.setDouble(MC().mouseHandler, at); y.setDouble(MC().mouseHandler, down); } catch (IllegalAccessException e) { throw new IllegalStateException(e); } });
+            sleep(4);
+            opened = get(() -> net.neoforged.neoforge.client.ClientHooks.onScreenKeyPressedPre(MC().screen, org.lwjgl.glfw.GLFW.GLFW_KEY_P, 0, 0) && MC().screen instanceof MenuScreen);
+        }
+        check("the key over an item in JEI opens the plan", opened, get(() -> String.valueOf(m("beschaffen").settings.stream().filter(v -> v.key.equals("wunsch")).findFirst().orElseThrow().value)));
+        on(() -> key.setKey(com.mojang.blaze3d.platform.InputConstants.UNKNOWN));
+    }
+
+    /** @return the first step that lacks something, null when all of them can be done in this order */
+    private static String follows(com.sxwxbxr.kyrox.core.Order.Plan plan, String target, long amount) {
+        Map<String, Long> bag = new java.util.HashMap<>(plan.taken());
+        plan.missing().forEach((k, n) -> bag.merge(k, n, Long::sum));
+        for (var s : plan.steps()) {
+            for (var u : s.uses().entrySet()) if (bag.merge(u.getKey(), -u.getValue(), Long::sum) < 0) return s.result() + " lacks " + u.getKey();
+            bag.merge(s.result(), s.made(), Long::sum);
+        }
+        return bag.getOrDefault(target, 0L) >= amount ? null : "ends without " + target;
+    }
+
+    /** Marks of one world must not lead anywhere in another one. */
+    private void worlds() throws Exception {
+        reset();
+        String here = get(() -> Worlds.id(MC()));
+        check("tells the world apart", here != null && here.length() == 16, here);
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+        turn("heimkehr", true);
+        sleep(5);
+        boolean ready = get(() -> Modules.HOME.incomplete() == null);
+        on(Modules::save);
+        on(() -> Modules.enter("0123456789abcdef"));
+        check("another world has no marks", ready && get(() -> Modules.HOME.base() == null && Modules.HOME.incomplete() != null), get(() -> String.valueOf(Modules.HOME.incomplete())));
+        on(() -> Modules.enter(null));
+        check("an unknown world is none", get(() -> Modules.HOME.incomplete() != null && !Modules.known()), get(() -> Modules.HOME.incomplete()));
+        on(() -> Modules.enter(here));
+        check("back again they are there", get(() -> Modules.HOME.incomplete() == null && Modules.HOME.base().x2() == 16), "");
+        cmd("execute in minecraft:the_nether run tp @p 0 100 0");
+        until(() -> MC().level.dimension() == net.minecraft.world.level.Level.NETHER, 60);
+        check("another dimension is the same world", here.equals(get(() -> Worlds.id(MC()))), get(() -> MC().level.dimension().location().toString()));
+        cmd("execute in minecraft:overworld run tp @p 0.5 -60 0.5");
+        until(() -> MC().level.dimension() == net.minecraft.world.level.Level.OVERWORLD, 60);
+        turn("heimkehr", false);
+        String kept = java.nio.file.Files.readString(Modules.FILE);
+        check("the common file has no marks", !kept.contains("heimkehr.ecke1") && kept.contains("heimkehr.essen"), "");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(Modules::save);
+    }
 
     private void waypoint() throws Exception {
         reset();

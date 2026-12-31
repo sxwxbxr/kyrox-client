@@ -29,7 +29,7 @@ import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 /** The whole menu. Every frame draws the widgets and records where they are, input then looks into that list. */
-final class MenuScreen extends Screen {
+public final class MenuScreen extends Screen {
     /** @param top and bottom of the visible part @param drag 0 to 1 along the width, for sliders @param step keyboard steps of a slider */
     private record Zone(String id, int x, int y, int w, int h, int top, int bottom, Runnable click, DoubleConsumer drag, Consumer<Integer> step) {
         boolean at(double mx, double my) {

@@ -1,6 +1,8 @@
 package com.sxwxbxr.kyrox;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import mezz.jei.api.IModPlugin;
@@ -20,11 +22,11 @@ public final class JeiLink implements IModPlugin {
 
     @Override public void onRuntimeAvailable(IJeiRuntime jei) {
         Kyrox.LOG.info("JEI is there");
-        Modules.PROCURE.viewer(() -> pointed(jei), kind -> machines(jei, kind));
+        Modules.PROCURE.viewer(() -> pointed(jei), machines(jei));
     }
 
     @Override public void onRuntimeUnavailable() {
-        Modules.PROCURE.viewer(() -> null, kind -> Set.of());
+        Modules.PROCURE.viewer(() -> null, Map.of());
     }
 
     private static ItemStack pointed(IJeiRuntime jei) {
@@ -34,9 +36,18 @@ public final class JeiLink implements IModPlugin {
                 .or(() -> Optional.ofNullable(jei.getBookmarkOverlay().getItemStackUnderMouse())).orElse(null);
     }
 
-    private static Set<String> machines(IJeiRuntime jei, String kind) {
-        Set<String> out = new HashSet<>();
-        jei.getRecipeManager().getRecipeType(ResourceLocation.parse(kind)).ifPresent(t -> jei.getRecipeManager().createRecipeCatalystLookup(t).getItemStack().forEach(s -> out.add(Recipes.id(s))));
-        return out;
+    /** Which machines stand beside each kind of recipe. Without this only the machines the planner knows by itself count. */
+    private static Map<String, Set<String>> machines(IJeiRuntime jei) {
+        Map<String, Set<String>> out = new HashMap<>();
+        try {
+            jei.getRecipeManager().createRecipeCategoryLookup().get().forEach(c -> {
+                Set<String> all = new HashSet<>();
+                jei.getRecipeManager().createRecipeCatalystLookup(c.getRecipeType()).getItemStack().forEach(s -> all.add(Recipes.id(s)));
+                out.put(c.getRecipeType().getUid().toString(), Set.copyOf(all));
+            });
+        } catch (RuntimeException | LinkageError e) {
+            Kyrox.LOG.error("JEI does not tell its machines", e);
+        }
+        return Map.copyOf(out);
     }
 }

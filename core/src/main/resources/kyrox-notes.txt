@@ -10,6 +10,7 @@
 + Heimkehren: Als Ziel gilt dein Standort, eingetippte Koordinaten oder ein Wegpunkt aus JourneyMap. Ohne markierte Basis geht sie nur dorthin, mauert sich ein und wartet.
 + Basisschutz: In der markierten Basis bauen Kyrox und Baritone nichts ab und setzen nichts. Findet die Figur ohne Abbauen keinen Weg, bleibt sie stehen und meldet es. Von Hand kannst du dort weiterhin alles tun.
 + Lager durchsuchen: Zeigt, in welcher Kiste oder welchem Refined-Storage-Gitter im Kistenraum etwas liegt, Stand des letzten Besuchs.
++ Heimkehren: Die Markierungen und der Inhalt der Kisten gelten je Welt und Server. In einer anderen Welt geht die Figur nicht heim, bis du dort markierst.
 ~ Baritone: In der markierten Basis gräbt es auch bei eigenen Aufträgen nichts ab.
 ! Heimkehren: Das Ziel muss in derselben Dimension liegen wie die Mine.
 ! Basisschutz: Zertrampelte Felder und Explosionen verhindert er nicht.
@@ -17,6 +18,11 @@
 # Heimkehren | Essen mitnehmen | – | 32 | Home.essen=32
 % Heimkehren | Kein Schritt weiter, dann neuer Weg nach | – | 10 s | Home#STUCK=200/20
 % Heimkehren | Versuche, bevor es aufgibt | – | 4 | Home#TRIES=4
+
+= 0.2.1 | 31.12.2026 | 1.21.1
+> Schützt deine Einstellungen. An den Funktionen hat sich nichts geändert.
+* Einstellungen: Stürzte das Spiel oder der PC genau beim Speichern ab, konnten alle Einstellungen verloren gehen. Jetzt bleibt immer die alte oder die neue Datei ganz erhalten.
+* Einstellungen: Eine beschädigte Datei überschreibt die Mod nicht mehr mit Vorgaben. Sie liegt danach als «kyrox.properties.bak» im Ordner config.
 
 = 0.2.0 | 31.12.2026 | 1.21.1
 > Erste fertige Version für ATM10. Sie fasst Vorab 1 bis 3 und Prerelease 4 bis 7 zusammen, die Einzelheiten stehen dort.

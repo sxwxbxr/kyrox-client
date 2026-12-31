@@ -22,7 +22,6 @@ import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import net.minecraft.client.player.LocalPlayer;
@@ -37,7 +36,6 @@ import net.minecraft.world.phys.HitResult;
 
 /** Shows how to get an item: what is there, what is missing, which steps. Only a plan, nothing is taken or made. */
 public final class Procure extends Module {
-    private static final java.nio.file.Path FILE = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("kyrox-bestand.properties");
     private static final int SHOWN = 8, LINES = 40;
     /** Without a marked base machines count this far away. */
     private static final int NEAR = 24;
@@ -56,7 +54,6 @@ public final class Procure extends Module {
 
     /** What each storage network and the backpack held when they were last open, and the machines of the base. */
     private final Stock seen = new Stock();
-    private boolean loaded;
 
     /** Reading the recipes of a large pack takes seconds, so nothing of it runs in the game's own thread. */
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
@@ -70,7 +67,8 @@ public final class Procure extends Module {
     private Object bookOf;
 
     private Supplier<ItemStack> pointed = () -> null;
-    private Function<String, Set<String>> catalysts = k -> Set.of();
+    /** By kind of recipe. */
+    private Map<String, Set<String>> catalysts = Map.of();
 
     private String wanted, asked, planned;
     private int run;
@@ -86,10 +84,17 @@ public final class Procure extends Module {
         hits.own = missing.own = taken.own = steps.own = false;
     }
 
-    /** From JEI, when it is there. */
-    public void viewer(Supplier<ItemStack> pointed, Function<String, Set<String>> catalysts) {
+    /** From JEI, when it is there. @param catalysts read once, as the planner runs beside the game and must not touch JEI */
+    public void viewer(Supplier<ItemStack> pointed, Map<String, Set<String>> catalysts) {
         this.pointed = pointed;
         this.catalysts = catalysts;
+        planned = null;
+    }
+
+    /** Into another world: its storage is another one. */
+    public void moved() {
+        seen.load(Modules.kept("bestand"));
+        planned = null;
     }
 
     @Override protected void run(LocalPlayer p) {
@@ -159,10 +164,6 @@ public final class Procure extends Module {
 
     /** Every tick, whether it is switched on or not. */
     public void step(LocalPlayer p) {
-        if (!loaded) {
-            loaded = true;
-            seen.load(Modules.read(FILE));
-        }
         if (p.containerMenu != p.inventoryMenu && p.tickCount % 10 == 0) look(p);
         if (!(MC.screen instanceof MenuScreen) || p.tickCount % 5 != 0) return;
         if (!query.value.equals(asked)) search();
@@ -196,7 +197,7 @@ public final class Procure extends Module {
             Map<String, Integer> items = s.read(p);
             if (items.equals(seen.at(s.label))) return;
             seen.put(s.label, items);
-            Modules.write(FILE, seen.save());
+            Modules.keep("bestand", seen.save());
             return;
         }
         if (MC.hitResult instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK) Modules.HOME.look(p, h.getBlockPos());
@@ -237,7 +238,7 @@ public final class Procure extends Module {
         }
         if (out.equals(seen.at(MACHINES))) return;
         seen.put(MACHINES, out);
-        Modules.write(FILE, seen.save());
+        Modules.keep("bestand", seen.save());
     }
 
     /** Machines that JEI does not have to tell. */
@@ -261,7 +262,7 @@ public final class Procure extends Module {
         var access = p.registryAccess();
         Set<String> standing = Set.copyOf(seen.at(MACHINES).keySet());
         Map<String, Boolean> ready = new HashMap<>();
-        Function<String, Set<String>> asks = catalysts;
+        Map<String, Set<String>> known = catalysts;
         CompletableFuture.supplyAsync(() -> {
             long start = System.nanoTime();
             if (book == null || bookOf != all) {
@@ -269,7 +270,7 @@ public final class Procure extends Module {
                 bookOf = all;
             }
             Order.Plan out = new Order(book::of, kind -> ready.computeIfAbsent(kind, k -> k.equals(Cookbook.HAND) || k.equals(Cookbook.INSIDE)
-                    || standing.stream().anyMatch(b -> KNOWN.containsKey(k) && KNOWN.get(k).matcher(b).matches()) || asks.apply(k).stream().anyMatch(standing::contains)), Cookbook::natural).plan(target, n, have);
+                    || standing.stream().anyMatch(b -> KNOWN.containsKey(k) && KNOWN.get(k).matcher(b).matches()) || known.getOrDefault(k, Set.of()).stream().anyMatch(standing::contains)), Cookbook::natural).plan(target, n, have);
             Kyrox.LOG.info("Plan for {} {}: {} steps, missing {}, machines {}, {} ms", n, target, out.steps().size(), out.missing(), out.machines(), (System.nanoTime() - start) / 1_000_000);
             return out;
         }, WORKER).whenCompleteAsync((out, e) -> {

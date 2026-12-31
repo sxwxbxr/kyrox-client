@@ -9,11 +9,20 @@ import java.util.function.Consumer;
 public abstract class Setting<T> {
     public final String key, label;
     public T value;
+    /** Belongs to one world, such as a place in it. */
+    public boolean perWorld;
+    private final T first;
 
     Setting(String key, String label, T value) {
         this.key = key;
         this.label = label;
         this.value = value;
+        first = value;
+    }
+
+    /** Only for values that are replaced, not for lists that are filled. */
+    public void reset() {
+        value = first;
     }
 
     abstract T parse(String text);
