@@ -144,8 +144,8 @@ public final class SelfTest {
             part(parts, "leak", this::leak);
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
-            part(parts, "phone", this::phone);
             part(parts, "park", this::park);
+            part(parts, "phone", this::phone);
             part(parts, "dive", this::dive);
             part(parts, "flooded", this::flooded);
             part(parts, "fire", this::fire);
@@ -2206,6 +2206,8 @@ public final class SelfTest {
             boolean told = until(() -> told0().keySet().stream().anyMatch(e -> e.toString().equals(event)), 60);
             check("tells the phone: " + event, told, told().keySet().toString());
             if (event.equals("DISCONNECTED")) {
+                // The own world cannot be joined again from here: without a server this part has to be the last one.
+                if (SERVER == null) return;
                 sleep(40);
                 rejoin();
             }
