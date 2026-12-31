@@ -227,8 +227,13 @@ public final class SelfTest {
     private static void hurt(Function source, float amount) {
         server(s -> {
             EntityPlayerMP player = s.getPlayerList().getPlayers().get(0);
-            player.hurtResistantTime = 0;
-            player.attackEntityFrom(source.of(player), amount);
+            // First Aid sends a blow to one part of the body, and a big one to the head kills at once.
+            boolean parts = net.minecraftforge.fml.common.Loader.isModLoaded("firstaid");
+            float until = player.getHealth() - amount;
+            for (int i = 0; i < (parts ? 80 : 1) && player.isEntityAlive() && player.getHealth() > until; i++) {
+                player.hurtResistantTime = 0;
+                player.attackEntityFrom(source.of(player), parts ? 0.5f : amount);
+            }
         });
     }
 
@@ -1685,8 +1690,10 @@ public final class SelfTest {
             if (way.equals("drop")) cmd("fill 0 0 4 0 3 5 air");
             cmd("tp @p 0.5 4 0.5");
             sleep(20);
+            int fit = deaths;
             hurt(player -> DamageSource.MAGIC, 11);
-            sleep(3);
+            sleep(5);
+            if (deaths > fit) { LOG.info("SELFTEST flee, way {} does not count, the scene itself killed the player", way); sleep(40); continue; }
             set("autofight", "weglaufen", true);
             int before = deaths;
             float start = get(() -> p().getHealth());
@@ -1765,7 +1772,10 @@ public final class SelfTest {
             equip(true);
             cmd("fill -5 4 -5 5 7 5 stone 0 outline");
             cmd("fill -4 4 -4 4 7 4 air");
+            int fit = deaths;
             hurt(player -> DamageSource.MAGIC, 13);
+            sleep(5);
+            if (deaths > fit) { LOG.info("SELFTEST siege, run {} does not count, the scene itself killed the player", run); sleep(40); continue; }
             for (String e : Arrays.asList("witch 3 4 3 {PersistenceRequired:1b}", "creeper -4 4 3 {PersistenceRequired:1b}",
                     "skeleton 3 4 -4 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + BOW + "}")) cmd("summon " + e);
             float[] low = {20};
