@@ -208,6 +208,7 @@ public final class AutoFight extends Module {
         escape.tick(now);
         worstHit = 0;
         learn(p);
+        douse(p);
         held.tick(runs, p.posX, p.posZ, lost);
         runs = false;
         if (now % 1200 == 0) save();
@@ -333,6 +334,16 @@ public final class AutoFight extends Module {
     }
 
     // ---- What is going on ----
+
+    /** Hits out the fire around the player, one block each tick. Some packs let creepers leave burning craters. */
+    private static void douse(EntityPlayerSP p) {
+        net.minecraft.util.math.AxisAlignedBB box = p.getEntityBoundingBox().grow(0.5, 0, 0.5);
+        for (net.minecraft.util.math.BlockPos at : net.minecraft.util.math.BlockPos.getAllInBox(new net.minecraft.util.math.BlockPos(box.minX, box.minY, box.minZ), new net.minecraft.util.math.BlockPos(box.maxX, box.maxY, box.maxZ)))
+            if (p.world.getBlockState(at).getMaterial() == net.minecraft.block.material.Material.FIRE) {
+                MC.playerController.clickBlock(at, net.minecraft.util.EnumFacing.UP);
+                return;
+            }
+    }
 
     /** The two largest hits that can land right now. @param swelling how far a creeper has to be */
     private double worst(EntityPlayerSP p, List<Enemy> enemies, Map<Integer, EntityLivingBase> byId, double swelling) {

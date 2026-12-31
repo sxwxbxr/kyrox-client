@@ -100,7 +100,8 @@ final class Surface {
         double dx = eyes.getX() + next[0] + 0.5 - p.posX, dz = eyes.getZ() + next[2] + 0.5 - p.posZ;
         // Near the middle it does not swing to and fro.
         if (Math.hypot(dx, dz) < 0.1) dx = dz = 0;
-        Control.move(dx, dz, next[1] >= 0, false);
+        // On the level it must not rise past the opening beside it.
+        Control.move(dx, dz, next[1] > 0 || next[1] == 0 && p.posY + p.getEyeHeight() - eyes.getY() < 0.5, false);
         return true;
     }
 }

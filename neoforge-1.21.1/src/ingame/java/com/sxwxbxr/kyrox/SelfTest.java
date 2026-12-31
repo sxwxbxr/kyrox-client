@@ -138,6 +138,7 @@ public final class SelfTest {
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
             part(parts, "flooded", this::flooded);
+            part(parts, "fire", this::fire);
             part(parts, "arm", this::arm);
             part(parts, "ledge", this::ledge);
             part(parts, "snipe", () -> snipe(false));
@@ -2515,6 +2516,24 @@ public final class SelfTest {
     }
 
     /** Under water during unattended mining: a deep shaft, a way around a corner and a chamber without a way out. */
+    /** A burning crater without an enemy. */
+    private void fire() throws Exception {
+        for (int round = 0; round < 3; round++) {
+            reset();
+            equip(true);
+            cmd("effect clear @p");
+            turn("autofight", true);
+            cmd("fill -3 -61 -3 3 -61 3 netherrack");
+            cmd("fill -3 -60 -3 3 -60 3 fire");
+            sleep(60);
+            boolean near = get(() -> p().level().getBlockStates(p().getBoundingBox().inflate(0.4, 0, 0.4)).anyMatch(b -> b.is(net.minecraft.tags.BlockTags.FIRE)));
+            boolean burns = !until(() -> !p().isOnFire(), 10);
+            check("hits out the fire " + round, !near && !burns, "health " + get(() -> p().getHealth()));
+            turn("autofight", false);
+        }
+        cmd("fill -3 -61 -3 3 -61 3 grass_block");
+    }
+
     /** An ore above a flooded gallery: Baritone wants to put a block where the player swims. */
     private void flooded() throws Exception {
         for (int round = 0; round < 8; round++) {
