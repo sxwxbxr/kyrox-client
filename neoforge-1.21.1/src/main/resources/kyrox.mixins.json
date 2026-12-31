@@ -4,9 +4,11 @@
   "plugin": "com.sxwxbxr.kyrox.MixinCheck",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "BaritoneCostMixin",
     "CactusMixin",
     "ChatMixin",
     "EntityMixin",
+    "GameModeMixin",
     "LightTextureMixin",
     "LiquidBlockMixin",
     "LivingEntityMixin",

@@ -1,0 +1,30 @@
+package com.sxwxbxr.kyrox.core;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import org.junit.jupiter.api.Test;
+
+class ZoneTest {
+    @Test void cornersInAnyOrderBelongToIt() {
+        Zone z = Zone.between("10 70 -5 overworld", "-3 60 8 overworld");
+        assertTrue(z.contains(10, 70, -5) && z.contains(-3, 60, 8) && z.contains(0, 65, 0));
+        assertFalse(z.contains(11, 65, 0) || z.contains(0, 59, 0) || z.contains(0, 65, 9));
+        assertEquals("14 x 11 x 14", z.size());
+    }
+
+    @Test void needsTwoCornersInOneDimension() {
+        assertNull(Zone.between("", "1 2 3 overworld"));
+        assertNull(Zone.between("1 2 x overworld", "1 2 3 overworld"));
+        assertNull(Zone.between("1 2 3 the_nether", "1 2 3 overworld"));
+    }
+
+    @Test void theSamePlaceInAnotherDimensionIsOutside() {
+        Zone z = Zone.between("0 0 0 overworld", "9 9 9 overworld");
+        assertTrue(z.contains(Zone.Spot.read("5 5 5 overworld")));
+        assertFalse(z.contains(Zone.Spot.read("5 5 5 the_nether")));
+    }
+
+    @Test void aSpotIsStoredAsItIsRead() {
+        assertEquals("-4 64 12 overworld", Zone.Spot.read(" -4  64 12 overworld ").toString());
+    }
+}

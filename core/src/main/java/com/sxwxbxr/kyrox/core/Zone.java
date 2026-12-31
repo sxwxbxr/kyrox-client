@@ -1,0 +1,40 @@
+package com.sxwxbxr.kyrox.core;
+
+/** A box of blocks in one dimension, both corners belong to it. */
+public record Zone(int x1, int y1, int z1, int x2, int y2, int z2, String dimension) {
+    /** One place as "x y z dimension", null when damaged. */
+    public record Spot(int x, int y, int z, String dimension) {
+        public static Spot read(String text) {
+            String[] n = text.trim().split("\\s+");
+            if (n.length != 4) return null;
+            try {
+                return new Spot(Integer.parseInt(n[0]), Integer.parseInt(n[1]), Integer.parseInt(n[2]), n[3]);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+
+        @Override public String toString() {
+            return x + " " + y + " " + z + " " + dimension;
+        }
+    }
+
+    /** @return null while a corner is missing or they lie in different dimensions */
+    public static Zone between(String a, String b) {
+        Spot p = Spot.read(a), q = Spot.read(b);
+        if (p == null || q == null || !p.dimension.equals(q.dimension)) return null;
+        return new Zone(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.y, q.y), Math.max(p.z, q.z), p.dimension);
+    }
+
+    public boolean contains(int x, int y, int z) {
+        return x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2;
+    }
+
+    public boolean contains(Spot s) {
+        return s.dimension.equals(dimension) && contains(s.x, s.y, s.z);
+    }
+
+    public String size() {
+        return (x2 - x1 + 1) + " x " + (y2 - y1 + 1) + " x " + (z2 - z1 + 1);
+    }
+}
