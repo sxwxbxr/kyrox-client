@@ -2260,6 +2260,23 @@ public final class SelfTest {
     }
 
     /** Own class, so that nothing of the mod is loaded when it is missing. */
+    private static final class AppliedNet {
+        /** @return what the network behind this access point holds after filling up */
+        static String fill(net.minecraft.world.level.block.entity.BlockEntity be) {
+            if (!(be instanceof appeng.api.implementations.blockentities.IWirelessAccessPoint point)) return "no access point but " + be;
+            var grid = point.getGrid();
+            if (grid == null) return "no grid";
+            var all = grid.getStorageService().getInventory();
+            String before = all.getAvailableStacks().toString();
+            for (var e : java.util.Map.of(net.minecraft.world.item.Items.IRON_INGOT, 9L, net.minecraft.world.item.Items.STICK, 6L, net.minecraft.world.item.Items.CRAFTING_TABLE, 1L).entrySet()) {
+                var key = appeng.api.stacks.AEItemKey.of(e.getKey());
+                long there = all.getAvailableStacks().get(key);
+                if (there < e.getValue()) all.insert(key, e.getValue() - there, appeng.api.config.Actionable.MODULATE, appeng.api.networking.security.IActionSource.empty());
+            }
+            return "active " + point.isActive() + ", powered " + grid.getEnergyService().isNetworkPowered() + ", before " + before + ", after " + all.getAvailableStacks().size() + " kinds";
+        }
+    }
+
     private static final class DraconicSuit {
         static net.minecraft.world.item.ItemStack make() {
             var s = new net.minecraft.world.item.ItemStack(com.brandon3055.draconicevolution.init.DEContent.CHESTPIECE_DRACONIC.get());
@@ -2324,7 +2341,7 @@ public final class SelfTest {
         check("reads the Draconic shield", there[1] > 0 && Math.abs(shown - 100 * Math.min(1, there[0] / there[1])) <= 3, "server " + there[0] + " of " + there[1] + ", client " + shown + " %");
         cmd("summon zombie ~ ~ ~6 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:iron_sword\",count:1},{}]}");
         until(() -> alive0("zombie") == 0, 30);
-        check("fights on with a full shield", alive("zombie") == 0 && !get(() -> Modules.SHELTER.running()), "shield " + shieldOnServer(0)[0] + ", health " + get(() -> p().getHealth()));
+        check("fights on with a full shield", alive("zombie") == 0 && !get(() -> Modules.SHELTER.running()), "shield " + shieldOnServer(0)[0] + ", health " + get(() -> p().getHealth()) + ", " + get(() -> Modules.AUTO_FIGHT.status()) + ", " + alive("zombie") + " left at " + get(() -> { for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.monster.Zombie) return e.blockPosition() + " health " + ((LivingEntity) e).getHealth(); return "-"; }) + ", player at " + get(() -> p().blockPosition()));
         int before = deaths;
         shieldOnServer(-there[1] * 0.95);
         for (int i = 0; i < 2; i++) cmd("summon zombie ~" + (i * 2 - 1) + " ~ ~6 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:iron_sword\",count:1},{}],Health:100f,attributes:[{id:\"minecraft:generic.max_health\",base:100}]}");
@@ -2360,6 +2377,9 @@ public final class SelfTest {
         cmd("setblock 4 -47 6 ae2:wireless_access_point[facing=up]");
         cmd("setblock 3 -48 6 ae2:wireless_access_point[facing=west]");
         sleep(100);
+        var server = MC().getSingleplayerServer();
+        for (BlockPos at : List.of(new BlockPos(4, -47, 6), new BlockPos(3, -48, 6)))
+            LOG.info("SELFTEST AE2 at {}: {}", at, server.submit(() -> AppliedNet.fill(server.overworld().getBlockEntity(at))).join());
         for (String at : List.of("4,-47,6", "3,-48,6"))
             restock("from AE2, access point at " + at, true, null, List.of("ae2:wireless_crafting_terminal[ae2:wireless_link_target={dimension:\"minecraft:overworld\",pos:[I;" + at + "]},ae2:stored_energy=1000000d]"), "ae2:wireless_crafting_terminal 1");
         cmd("fill 3 -48 6 6 -47 6 air");
