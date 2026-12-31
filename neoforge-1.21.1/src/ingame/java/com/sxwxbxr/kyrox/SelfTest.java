@@ -2266,14 +2266,19 @@ public final class SelfTest {
             if (!(be instanceof appeng.api.implementations.blockentities.IWirelessAccessPoint point)) return "no access point but " + be;
             var grid = point.getGrid();
             if (grid == null) return "no grid";
+            var drive = (appeng.blockentity.storage.DriveBlockEntity) be.getLevel().getBlockEntity(new BlockPos(5, -48, 6));
+            var cell = drive.getInternalInventory().getStackInSlot(0);
+            String was = cell + " state " + drive.getCellStatus(0) + ", drive in this grid " + (drive.getMainNode().getGrid() == grid);
+            if (cell.isEmpty()) drive.getInternalInventory().setItemDirect(0, appeng.core.definitions.AEItems.ITEM_CELL_64K.stack());
+            long[] got = {0};
             var all = grid.getStorageService().getInventory();
             String before = all.getAvailableStacks().toString();
             for (var e : java.util.Map.of(net.minecraft.world.item.Items.IRON_INGOT, 9L, net.minecraft.world.item.Items.STICK, 6L, net.minecraft.world.item.Items.CRAFTING_TABLE, 1L).entrySet()) {
                 var key = appeng.api.stacks.AEItemKey.of(e.getKey());
                 long there = all.getAvailableStacks().get(key);
-                if (there < e.getValue()) all.insert(key, e.getValue() - there, appeng.api.config.Actionable.MODULATE, appeng.api.networking.security.IActionSource.empty());
+                if (there < e.getValue()) got[0] += all.insert(key, e.getValue() - there, appeng.api.config.Actionable.MODULATE, appeng.api.networking.security.IActionSource.empty());
             }
-            return "active " + point.isActive() + ", powered " + grid.getEnergyService().isNetworkPowered() + ", before " + before + ", after " + all.getAvailableStacks().size() + " kinds";
+            return "cell " + was + ", inserted " + got[0] + ", active " + point.isActive() + ", powered " + grid.getEnergyService().isNetworkPowered() + ", before " + before + ", after " + all.getAvailableStacks().size() + " kinds";
         }
     }
 
@@ -2340,6 +2345,7 @@ public final class SelfTest {
         int shown = get(() -> Modules.AUTO_FIGHT.charged());
         check("reads the Draconic shield", there[1] > 0 && Math.abs(shown - 100 * Math.min(1, there[0] / there[1])) <= 3, "server " + there[0] + " of " + there[1] + ", client " + shown + " %");
         cmd("summon zombie ~ ~ ~6 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:iron_sword\",count:1},{}]}");
+        until(() -> alive0("zombie") > 0, 5);
         until(() -> alive0("zombie") == 0, 30);
         check("fights on with a full shield", alive("zombie") == 0 && !get(() -> Modules.SHELTER.running()), "shield " + shieldOnServer(0)[0] + ", health " + get(() -> p().getHealth()) + ", " + get(() -> Modules.AUTO_FIGHT.status()) + ", " + alive("zombie") + " left at " + get(() -> { for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.monster.Zombie) return e.blockPosition() + " health " + ((LivingEntity) e).getHealth(); return "-"; }) + ", player at " + get(() -> p().blockPosition()));
         int before = deaths;
