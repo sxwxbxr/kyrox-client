@@ -197,6 +197,8 @@ public final class Modules {
     }
 
     public static void save() {
+        // The world first: what it took over may leave the common file only once it is stored there.
+        if (world != null && saveWorld()) older.clear();
         Properties out = new Properties();
         out.setProperty("menue.ruhig", String.valueOf(Ui.calm));
         out.setProperty("menue.version", seen);
@@ -206,11 +208,13 @@ public final class Modules {
         }
         older.forEach(out::setProperty);
         write(FILE, out);
-        if (world == null) return;
+    }
+
+    private static boolean saveWorld() {
         Properties here = new Properties();
         for (Module m : ALL) for (Setting<?> s : m.settings) if (s.perWorld && !s.save().isEmpty()) here.setProperty(m.id + "." + s.key, s.save());
         Path file = file("welt");
-        if (!here.isEmpty() || Files.exists(file)) write(file, here);
+        return here.isEmpty() && !Files.exists(file) || write(file, here);
     }
 
     /** Was one for all worlds before 0.3, now belongs to the first world that is entered. */
@@ -231,9 +235,7 @@ public final class Modules {
         }
         HOME.moved();
         PROCURE.moved();
-        if (id == null || older.isEmpty()) return;
-        older.clear();
-        save();
+        if (id != null && !older.isEmpty()) save();
     }
 
     public static boolean known() {
@@ -263,11 +265,14 @@ public final class Modules {
         return out;
     }
 
-    public static void write(Path file, Properties values) {
+    /** @return false when the old file is still there */
+    public static boolean write(Path file, Properties values) {
         try {
             Saved.write(file, values, "Kyrox Client");
+            return true;
         } catch (IOException e) {
             Kyrox.LOG.warn("Cannot write {}", file, e);
+            return false;
         }
     }
 
