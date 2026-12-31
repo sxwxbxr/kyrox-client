@@ -2367,6 +2367,27 @@ public final class SelfTest {
         check("the common file has no marks", !kept.contains("heimkehr.ecke1") && kept.contains("heimkehr.essen"), "");
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(Modules::save);
+        // The list of ore chests was one for all worlds before 0.3.
+        on(() -> {
+            Modules.enter(null);
+            Modules.save();
+        });
+        java.nio.file.Files.writeString(Modules.FILE, "\nafkmining.kistenorte=1 2 3 overworld\n", java.nio.file.StandardOpenOption.APPEND);
+        on(Modules::load);
+        on(Modules::save);
+        check("the old list of chests waits for a world", java.nio.file.Files.readString(Modules.FILE).contains("afkmining.kistenorte=1 2 3 overworld"), "");
+        on(() -> Modules.enter("00000000000000a1"));
+        String first = get(() -> oreChests());
+        on(() -> Modules.enter("00000000000000a2"));
+        String second = get(() -> oreChests());
+        on(() -> Modules.enter("00000000000000a1"));
+        check("the first world gets it, the next one does not", first.equals("[1 2 3 overworld]") && second.equals("[]") && first.equals(get(() -> oreChests())) && !java.nio.file.Files.readString(Modules.FILE).contains("kistenorte"), first + second);
+        on(() -> Modules.enter(here));
+        for (String id : new String[] {"00000000000000a1", "00000000000000a2", "0123456789abcdef"}) java.nio.file.Files.deleteIfExists(Modules.FILE.resolveSibling("kyrox-welt-" + id + ".properties"));
+    }
+
+    private static String oreChests() {
+        return m("afkmining").settings.stream().filter(s -> s.key.equals("kistenorte")).findFirst().orElseThrow().value.toString();
     }
 
     private void waypoint() throws Exception {
