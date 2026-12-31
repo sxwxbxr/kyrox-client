@@ -5,6 +5,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.fml.ModList;
 import top.theillusivec4.curios.api.CuriosApi;
+import top.theillusivec4.curios.api.SlotResult;
 
 /** Only reads Curios slots; nothing here or in the inventory functions ever empties them. */
 public final class CuriosLink {
@@ -20,6 +21,16 @@ public final class CuriosLink {
         }
     }
 
+    /** The first worn one, empty if there is none. */
+    public static ItemStack worn(LivingEntity e, Predicate<ItemStack> what) {
+        try {
+            return loaded ? Api.worn(e, what) : ItemStack.EMPTY;
+        } catch (LinkageError x) {
+            unusable(x);
+            return ItemStack.EMPTY;
+        }
+    }
+
     /** An empty slot accepts this item. */
     public static boolean fits(LivingEntity e, ItemStack s) {
         try {
@@ -32,7 +43,7 @@ public final class CuriosLink {
     private static boolean unusable(LinkageError x) {
         loaded = false;
         Kyrox.LOG.error("This version of Curios does not fit", x);
-        Modules.message("Diese Curios-Version passt nicht, Totems dort zählen nicht");
+        Modules.message("Diese Curios-Version passt nicht, Totems und Elytren dort zählen nicht");
         return false;
     }
 
@@ -40,6 +51,10 @@ public final class CuriosLink {
     private static final class Api {
         static boolean wears(LivingEntity e, Predicate<ItemStack> what) {
             return CuriosApi.getCuriosInventory(e).map(h -> h.isEquipped(what)).orElse(false);
+        }
+
+        static ItemStack worn(LivingEntity e, Predicate<ItemStack> what) {
+            return CuriosApi.getCuriosInventory(e).flatMap(h -> h.findFirstCurio(what)).map(SlotResult::stack).orElse(ItemStack.EMPTY);
         }
 
         static boolean fits(LivingEntity e, ItemStack s) {

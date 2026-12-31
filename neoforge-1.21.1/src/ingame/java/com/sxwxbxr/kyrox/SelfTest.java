@@ -622,6 +622,15 @@ public final class SelfTest {
     }
 
     private void curios() throws Exception {
+        reset();
+        set("warnungen", "nutzungen", 30.0);
+        Hud.notice("-");
+        turn("warnungen", true);
+        // The back slot takes only tagged items, which the one of vanilla is not.
+        cmd("curios replace curio 0 @p with elytra[damage=402]");
+        sleep(20);
+        check("warns about an Elytra in a Curios slot", notice().endsWith(": noch 29 Nutzungen"), notice());
+        turn("warnungen", false);
         for (String totem : List.of("avaritia:infinity_totem", "artifacts:chorus_totem")) {
             reset();
             cmd("curios clear @p");

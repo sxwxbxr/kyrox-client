@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.CuriosLink;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
 import com.sxwxbxr.kyrox.core.Alarm;
@@ -19,8 +20,8 @@ public final class Warnings extends Module {
     private final Setting.Bool full = bool("voll", "Inventar voll", true);
 
     private final Alarm alarm = new Alarm();
-    /** What was in each hand and worn. */
-    private final String[] held = new String[EquipmentSlot.values().length];
+    /** What was in each hand and worn, the Elytra in a Curios slot last. */
+    private final String[] held = new String[EquipmentSlot.values().length + 1];
 
     public Warnings() {
         super(Category.ALLTAG, "warnungen", "Warnungen");
@@ -32,6 +33,7 @@ public final class Warnings extends Module {
         List<String> found = new ArrayList<>();
         for (EquipmentSlot slot : EquipmentSlot.values())
             if ((slot.getType() == EquipmentSlot.Type.HAND ? tool : armour).value) breaks(p.getItemBySlot(slot), slot.ordinal(), now, found);
+        if (armour.value) breaks(CuriosLink.worn(p, s -> s.getItem() instanceof ElytraItem), held.length - 1, now, found);
         if (full.value && alarm.due("voll", p.getInventory().getFreeSlot() < 0, now)) found.add("Inventar voll");
         if (!found.isEmpty()) Modules.message(String.join(", ", found));
     }
