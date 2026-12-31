@@ -5,6 +5,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
@@ -20,7 +21,12 @@ class PacketListenerMixin {
     /** Every packet comes twice: from the network thread, and again once the game has time for it. */
     @Inject(method = "handleLogin", at = @At("HEAD"))
     private void kyrox$joined(ClientboundLoginPacket packet, CallbackInfo ci) {
-        if (!Minecraft.getInstance().isSameThread()) Modules.LOADING.login();
+        if (!Minecraft.getInstance().isSameThread()) Modules.LOADING.login(packet.playerId());
+    }
+
+    @Inject(method = "handleDamageEvent", at = @At("HEAD"))
+    private void kyrox$blowWhileLoading(ClientboundDamageEventPacket packet, CallbackInfo ci) {
+        if (!Minecraft.getInstance().isSameThread()) Modules.LOADING.damage(packet.entityId());
     }
 
     @Inject(method = "handleSetHealth", at = @At("HEAD"))
