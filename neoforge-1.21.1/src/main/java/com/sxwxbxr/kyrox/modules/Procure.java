@@ -284,6 +284,7 @@ public final class Procure extends Module {
         gather.clear();
         keep.clear();
         orders.clear();
+        owned = own(p);
         before = null;
         Map<String, Long> taken = new TreeMap<>(job.taken());
         for (Order.Step s : job.steps()) if (s.machine().equals(NETWORK)) {
@@ -384,13 +385,21 @@ public final class Procure extends Module {
         } else Modules.RESTOCK.cancel(p);
     }
 
+    /** What the finished steps have left behind when the work ends early. */
+    private String halfway() {
+        Map<String, Integer> now = MC.player == null || job == null ? Map.of() : own(MC.player);
+        List<String> out = job == null ? List.of() : job.steps().stream().map(Order.Step::result).distinct().filter(id -> now.getOrDefault(id, 0) > owned.getOrDefault(id, 0))
+                .map(id -> now.get(id) - owned.getOrDefault(id, 0) + " " + name(id)).toList();
+        return out.isEmpty() ? "" : " Schon daraus gemacht: " + String.join(", ", out) + ".";
+    }
+
     private void end(String trouble) {
         phase = Phase.IDLE;
         make.value = START;
         planned = null;
         orders.clear();
         Kyrox.LOG.info("Making {}: {}", jobName, trouble == null ? "done" : trouble);
-        Modules.message(trouble == null ? jobName + " im Inventar" : "Beschaffen beendet: " + trouble + ". Das Material ist im Inventar.");
+        Modules.message(trouble == null ? jobName + " im Inventar" : "Beschaffen beendet: " + trouble + ". Das Material ist im Inventar." + halfway());
     }
 
     private void act(LocalPlayer p) {
@@ -561,6 +570,9 @@ public final class Procure extends Module {
         }
         if (MC.hitResult instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK) Modules.HOME.look(p, h.getBlockPos());
     }
+
+    /** Plain items in the inventory when the work began. */
+    private Map<String, Integer> owned = Map.of();
 
     /** The plain things that may be used up. Enchanted, named and filled ones are never counted. */
     private Map<String, Integer> have(LocalPlayer p) {

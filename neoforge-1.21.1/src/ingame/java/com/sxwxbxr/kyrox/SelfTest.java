@@ -2491,6 +2491,8 @@ public final class SelfTest {
         sleep(20);
         check("stops on the button and loses nothing", begun && burning && ended && tidy() && iron() == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", iron " + iron() + ", in blocks " + count("raw_iron_block") + ", furnace " + count("furnace"));
 
+        String told = notice();
+        check("tells what it has made so far", count("raw_iron_block") == 0 || told.contains("Schon daraus gemacht: 1 "), told);
         cmd("clear @p");
         cmd("give @p oak_log 4");
         cmd("give @p raw_iron 9");
