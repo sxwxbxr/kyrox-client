@@ -4,6 +4,18 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.3.1-prerelease1 | 31.12.2026 | 1.21.1
+> Kleine Helfer für den Alltag: Todespunkt, Warnungen, Profile und eine bessere Suche im Menü.
++ Todespunkt (bei Alltag, ab Werk aus): Merkt sich je Welt und Server die letzten 5 Tode. Ein Klick lässt die Figur mit Baritone hinlaufen. In JourneyMap setzt er einen Wegpunkt, falls JourneyMap den Tod nicht selbst markiert.
++ Warnungen (bei Alltag, ab Werk aus): Meldet, wenn das Werkzeug in der Hand fast kaputt ist oder das Inventar voll ist. Dieselbe Warnung kommt frühestens nach 30 Sekunden wieder.
++ Profile (bei Alltag): Drei Plätze für alle Schalter und Einstellungen, eine Taste wechselt zum nächsten. Überschreiben braucht einen zweiten Klick, das letzte Laden lässt sich zurücknehmen.
+~ Menü: Die Suche findet auch einzelne Einstellungen, mehrere Wörter in beliebiger Reihenfolge und «ue» für «ü».
+! Todespunkt: Hinlaufen geht nur in derselben Dimension und nur, wenn AFK-Mining aus ist.
+! Profile: Tasten, Texte wie die Handy-Adresse, Orte und der Schalter von AFK-Mining gehören nicht dazu.
+# Warnungen | Warnen ab übrigen Nutzungen | – | 30 | Warnings.nutzungen=30
+% Todespunkt | Gemerkte Tode | – | 5 | DeathPoint#KEPT=5
+% Profile | Plätze | – | 3 | Profiles#COUNT=3
+
 = 0.3.0-prerelease1 | 31.12.2026 | 1.21.1
 > Die Figur geht beim AFK-Mining selbst heim, lagert ein, holt Essen und Werkzeug und baut weiter ab. Immer zu Fuss.
 + Heimkehren (bei Baritone, ab Werk aus): Markiere Basis, Startpunkt und Kistenraum. Sie geht heim bei vollem Inventar, wenig Essen, ohne Werkzeug, nach der eingestellten Dauer oder wenn nichts mehr abzubauen ist.
