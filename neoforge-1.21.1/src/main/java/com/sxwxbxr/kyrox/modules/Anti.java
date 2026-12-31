@@ -32,6 +32,8 @@ public final class Anti {
         private volatile long joined;
         /** Only touched by the network thread. */
         private float first;
+        private int self;
+        private boolean hurt;
         /** Only touched by the thread of the own server: whether the world was stopped here and not by a command. */
         private boolean stopped;
         private long last, calmSince;
@@ -42,31 +44,37 @@ public final class Anti {
         }
 
         /** Network thread, before the game has seen the packet. */
-        public void login() {
+        public void login(int player) {
             first = 0;
+            self = player;
+            hurt = false;
             joined = System.nanoTime();
-            loading = enabled.value && broken == null;
-            if (loading) stop(true);
+            boolean on = loading = enabled.value && broken == null;
+            // The own world stands still like after /tick freeze; it is never saved that way.
+            own(server -> {
+                stopped = on && !server.tickRateManager().isFrozen();
+                if (stopped) server.tickRateManager().setFrozen(true);
+            });
+        }
+
+        /** Network thread. */
+        public void damage(int entity) {
+            if (entity == self) hurt = true;
         }
 
         /** Network thread. @return why to leave, or null */
         public String health(float now) {
             if (!loading || !leave.value || Minecraft.getInstance().hasSingleplayerServer()) return null;
-            if (first == 0) first = now;
+            // Without a blow the server only changes the scale, such as extra hearts that end.
+            if (!hurt || first == 0) first = now;
             if (now <= 0 || now > first / 2) return null;
             loading = false;
             return "Kyrox-Ladeschutz: Beim Laden angegriffen, noch " + Math.round(now) + " von " + Math.round(first) + " Leben";
         }
 
-        /** The own world stands still like after /tick freeze; it is never saved that way. */
-        private void stop(boolean on) {
+        private static void own(java.util.function.Consumer<net.minecraft.server.MinecraftServer> what) {
             var server = Minecraft.getInstance().getSingleplayerServer();
-            if (server != null) server.execute(() -> {
-                var ticks = server.tickRateManager();
-                if (on ? ticks.isFrozen() : !stopped) return;
-                stopped = on;
-                ticks.setFrozen(on);
-            });
+            if (server != null) server.execute(() -> what.accept(server));
         }
 
         @Override protected void tick(LocalPlayer p) {
@@ -81,7 +89,10 @@ public final class Anti {
 
         @Override protected void onDisable(LocalPlayer p) {
             loading = false;
-            stop(false);
+            own(server -> {
+                if (stopped) server.tickRateManager().setFrozen(false);
+                stopped = false;
+            });
         }
     }
 
