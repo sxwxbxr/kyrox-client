@@ -10,6 +10,7 @@ import com.sxwxbxr.kyrox.modules.Combat;
 import com.sxwxbxr.kyrox.modules.Criticals;
 import com.sxwxbxr.kyrox.modules.Items;
 import com.sxwxbxr.kyrox.modules.Jobs;
+import com.sxwxbxr.kyrox.modules.Message;
 import com.sxwxbxr.kyrox.modules.Movement;
 import com.sxwxbxr.kyrox.modules.Render;
 import com.sxwxbxr.kyrox.modules.Restock;
@@ -53,6 +54,7 @@ public final class Modules {
     public static final Jobs.Mine MINE = new Jobs.Mine();
     public static final Items.AutoTool AUTO_TOOL = new Items.AutoTool();
     public static final Restock RESTOCK = new Restock();
+    public static final Message MESSAGE = new Message();
     public static final AfkMining AFK_MINING = new AfkMining();
 
     public static final List<Module> ALL = List.of(
@@ -61,7 +63,7 @@ public final class Modules {
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, KILLAURA, new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
             new Items.AutoEat(), AUTO_TOOL, new Items.Sort(), new Items.Trash(), new Items.Refill(), RESTOCK, new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
-            AFK_MINING, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop(),
+            AFK_MINING, MESSAGE, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop(),
             // Last: its steering in the air has to win over everything else.
             ANTI_FALL
     );

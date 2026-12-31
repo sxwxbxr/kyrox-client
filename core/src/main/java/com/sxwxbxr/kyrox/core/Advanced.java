@@ -10,6 +10,7 @@ public final class Advanced {
             "autofight.schildvorlauf", "autofight.pause", "autofight.traenke", "autofight.weglaufen", "autofight.anzeige", "autofight.reserve", "autofight.deckung",
             "afkmining.trennen",
             "nachschub.stufen", "nachschub.ofen", "nachschub.reserve", "nachschub.suchstart",
+            "handy.stopp", "handy.getrennt", "handy.tod", "handy.leben", "handy.voll", "handy.fertig", "handy.ort", "handy.server",
             "esp.chunks", "xray.maximal"));
 
     private Advanced() {}

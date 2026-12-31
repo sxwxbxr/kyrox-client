@@ -28,6 +28,7 @@ public final class Afk {
     }
 
     public static final int MEALS = 8, BUNKER_BLOCKS = 16, FREE_SLOTS = 3;
+    public static final String FULL_UP = "Inventar voll", NO_WAY = "Baritone kommt nicht weiter";
     private static final int STUCK = 600, ATTEMPTS = 5, FULL = 200, LAST_BREATH = 100, STARVING = 6;
 
     private Afk() {}
@@ -52,8 +53,8 @@ public final class Afk {
         }
         if (!s.tools) return end("Werkzeug fast kaputt");
         if (s.meals == 0 && s.foodLevel <= STARVING) return end("Essen ist aus");
-        if (s.full >= FULL) return end("Inventar voll");
-        if (s.idle >= STUCK) return s.restarts >= ATTEMPTS ? end("Baritone kommt nicht weiter") : new Decision(Action.RESTART, "");
+        if (s.full >= FULL) return end(FULL_UP);
+        if (s.idle >= STUCK) return s.restarts >= ATTEMPTS ? end(NO_WAY) : new Decision(Action.RESTART, "");
         return s.freeSlots < FREE_SLOTS ? new Decision(Action.TRASH, "") : Decision.GO_ON;
     }
 

@@ -55,7 +55,28 @@ public abstract class Setting<T> {
         }
     }
 
+    /** A button with a caption that tells how it went; nothing is stored. */
+    public static final class Press extends Setting<String> {
+        public final Runnable run;
+
+        public Press(String key, String label, String caption, Runnable run) {
+            super(key, label, caption);
+            this.run = run;
+        }
+
+        @Override String parse(String text) {
+            return value;
+        }
+
+        @Override String write() {
+            return "";
+        }
+    }
+
     public static final class Text extends Setting<String> {
+        /** Shown as dots. */
+        public boolean secret;
+
         public Text(String key, String label, String value) {
             super(key, label, value);
         }

@@ -14,6 +14,7 @@ import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.Weapons;
 import com.sxwxbxr.kyrox.core.Afk;
 import com.sxwxbxr.kyrox.core.Damage;
+import com.sxwxbxr.kyrox.core.Phone;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
@@ -66,6 +67,11 @@ public final class AfkMining extends Module {
     /** Left the world, and is in it again. */
     private boolean fled, back;
     private int since;
+    /** Share of the health that is worth a message, once until it has doubled. */
+    private static final float LOW = 0.3F;
+    private boolean low;
+    /** Ticks after the world is gone in which the screen tells whether the connection broke. */
+    private int gone;
     /** Why the work has ended and since when, while the player waits in the shelter; else null. */
     private String parked;
     private String cause;
@@ -133,6 +139,7 @@ public final class AfkMining extends Module {
             m.failed = false;
         }
         running = true;
+        low = false;
         mined = blocks();
         self = p;
         idle = full = restarts = trashWait = detour = drained = soaked = drying = 0;
@@ -189,6 +196,7 @@ public final class AfkMining extends Module {
         enabled.value = false;
         if (!running) return;
         running = false;
+        if (p == null) gone = 100;
         depot.stop(p);
         if (parked != null && p != null && Modules.SHELTER.running() && Modules.SHELTER.stays()) Modules.SHELTER.open();
         parked = null;
@@ -203,10 +211,16 @@ public final class AfkMining extends Module {
         if (!running) return;
         // Another player object: dead and back already, or in another dimension.
         if (!p.isAlive() || p != self) {
-            Kyrox.LOG.info("AFK mining ended: died");
+            boolean died = !p.isAlive() || self.getHealth() <= 0;
+            Kyrox.LOG.info("AFK mining ended: {}", died ? "died" : "in another dimension");
+            if (died) Modules.MESSAGE.tell(Phone.Event.DEATH, "Gestorben beim AFK-Mining.");
+            else Modules.MESSAGE.tell(Phone.Event.STOPPED, "AFK-Mining gestoppt, die Figur ist in einer anderen Dimension.");
             enabled.value = false;
             return;
         }
+        float share = p.getHealth() / p.getMaxHealth();
+        if (share <= LOW && !low) Modules.MESSAGE.tell(Phone.Event.LOW, "Wenig Leben beim AFK-Mining, noch " + Math.round(p.getHealth()) + " von " + Math.round(p.getMaxHealth()) + ".");
+        low = share <= LOW || low && share < 2 * LOW;
         if (leave.value && (Modules.SHELTER.failed || before.keySet().stream().anyMatch(m -> m.failed))) {
             leaving = "Eine Schutzfunktion ist ausgefallen";
             return;
@@ -348,6 +362,7 @@ public final class AfkMining extends Module {
         depot.stop(p);
         BaritoneLink.stop();
         p.displayClientMessage(Component.literal(parked), false);
+        Modules.MESSAGE.tell(why.equals(Afk.FULL_UP) ? Phone.Event.FULL : why.equals(Afk.NO_WAY) ? Phone.Event.DONE : Phone.Event.STOPPED, "AFK-Mining gestoppt: " + why + ". Die Figur geht in den Notbunker.");
     }
 
     private void guard(LocalPlayer p) {
@@ -418,8 +433,14 @@ public final class AfkMining extends Module {
                 since = 0;
             }
             fled = false;
+            // The player leaving by hand needs no message.
+            if (gone > 0 && --gone >= 0 && MC.screen instanceof DisconnectedScreen) {
+                gone = 0;
+                Modules.MESSAGE.tell(Phone.Event.DISCONNECTED, "Vom Server getrennt, AFK-Mining ist beendet.");
+            }
             return;
         }
+        gone = 0;
         if (back) comeBack(p);
         if (leaving == null) return;
         fled = true;
@@ -427,6 +448,7 @@ public final class AfkMining extends Module {
         leaving = null;
         Kyrox.LOG.info("AFK mining left the world: {}, at {}, {}", why, p.blockPosition().toShortString(), Modules.SHELTER.state(p));
         onDisable(p);
+        Modules.MESSAGE.tell(Phone.Event.DISCONNECTED, "AFK-Mining hat die Welt verlassen: " + why + ".");
         Component reason = Component.literal(why);
         boolean local = MC.isLocalServer();
         MC.level.disconnect();

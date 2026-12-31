@@ -4,15 +4,22 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
-= 0.2.0-prerelease6 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
+= 0.2.0-prerelease6 | 31.12.2026 | 1.21.1
+> Neu meldet sich AFK-Mining auf deinem Handy, über Discord oder die App ntfy.
 > Der Werkzeug-Nachschub ersetzt auch das Schwert, und die Figur bleibt nicht mehr in einem Bunker, durch den ein Gegner trifft.
-~ Werkzeug-Nachschub: Ein abgenutztes Eisenschwert wird ab Werk nachgecraftet. Hast du die Liste schon gespeichert, füge es dort selbst hinzu (nicht in 1.12.2).
-* AutoFight: Traf ein Gegner durch die Wände des Bunkers, blieb die Figur darin stehen, bis sie starb. Neu verlässt sie ihn (nicht in 1.12.2).
-* RLCraft: Baritone liess das Spiel abstürzen, wenn es einen gerade gesetzten Block ansah. Kyrox schaltet dafür die Platzier-Animation von Fancy Block Particles aus.
-* RLCraft: Baritone blieb beim Überbrücken an der Kante stehen, statt Blöcke zu setzen. Das Pack senkt den Blick beim Schleichen, Kyrox gleicht das für Baritone aus.
++ Handy-Nachricht (bei Baritone, ab Werk aus): Trag einen Discord-Webhook oder ein ntfy-Thema ein. Mit «Testnachricht» prüfst du, ob es klappt.
++ Handy-Nachricht: Kyrox meldet sich, wenn AFK-Mining stoppt, die Verbindung abbricht, die Figur stirbt, wenig Leben hat, das Inventar voll ist oder nichts mehr abzubauen ist. Unter «Erweitert» schaltest du jede Meldung einzeln aus.
++ Handy-Nachricht: Koordinaten und Servername stehen nur darin, wenn du sie einschaltest. Behandle die Adresse wie ein Passwort: Wer sie kennt, kann dir schreiben oder bei ntfy mitlesen.
+~ Werkzeug-Nachschub: Ein abgenutztes Eisenschwert wird ab Werk nachgecraftet. Hast du die Liste schon gespeichert, füge es dort selbst hinzu.
+* AutoFight: Traf ein Gegner durch die Wände des Bunkers, blieb die Figur darin stehen, bis sie starb. Neu verlässt sie ihn.
 ! AFK-Mining: Für unbeaufsichtigtes Spielen ist es noch nicht genug geprüft. Auf Schwer stoppte es in langen Läufen bisher zu früh.
+! Handy-Nachricht: Stürzt das Spiel oder der PC ab, kommt keine Nachricht.
 % Notbunker | So viel Leben kostet ein undichter Bunker, bevor sie ihn verlässt | – | 4 | Shelter#LEAKED=4
 % Notbunker | Danach kein neuer Bunker für | – | 5 s | Shelter#BARRED=100/20
+% Handy-Nachricht | Höchstens eine Nachricht pro Ereignis alle | – | 30 s | Phone#PAUSE=30000/1000
+// Beim Nachziehen von 1.12.2 eintragen:
+// * RLCraft: Baritone liess das Spiel abstürzen, wenn es einen gerade gesetzten Block ansah. Kyrox schaltet dafür die Platzier-Animation von Fancy Block Particles aus.
+// * RLCraft: Baritone blieb beim Überbrücken an der Kante stehen, statt Blöcke zu setzen. Das Pack senkt den Blick beim Schleichen, Kyrox gleicht das für Baritone aus.
 
 = 0.2.0-prerelease5 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
 > AutoFight rechnet Strom und Schild der Rüstung mit: MekaSuit und Draconic Evolution (nur 1.21.1).

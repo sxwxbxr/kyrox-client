@@ -144,6 +144,7 @@ public final class SelfTest {
             part(parts, "leak", this::leak);
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
+            part(parts, "phone", this::phone);
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
             part(parts, "flooded", this::flooded);
@@ -2175,6 +2176,62 @@ public final class SelfTest {
 
     private static String leftBecause() {
         return get(() -> MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen d ? d.getNarrationMessage().getString().replaceAll("\\s+", " ") : String.valueOf(MC().screen));
+    }
+
+    /** Nothing leaves this computer: the address has no topic, so it is refused before anything is sent. */
+    private void phone() throws Exception {
+        set("handy", "adresse", "https://geheim.invalid/");
+        MenuScreen[] screen = new MenuScreen[1];
+        on(() -> {
+            MC().setScreen(screen[0] = new MenuScreen());
+            screen[0].show(Module.Category.BARITONE, m("handy"));
+        });
+        sleep(6);
+        click("set.test");
+        sleep(6);
+        shot("panel-phone");
+        check("the button tells what is wrong", "ADRESSE FALSCH".equals(get(() -> m("handy").settings.stream().filter(v -> v.key.equals("test")).findFirst().orElseThrow().value)), "");
+        on(() -> MC().setScreen(null));
+        set("afkmining", "verlassen", false);
+        for (String event : List.of("DONE", "FULL", "LOW", "DEATH", "DISCONNECTED")) {
+            String[] fill = new String[36];
+            java.util.Arrays.fill(fill, "give @p raw_iron 64");
+            mineNothing(event.equals("FULL") ? fill : new String[0]);
+            // Everything was switched off for the new round.
+            turn("handy", true);
+            told().clear();
+            if (event.equals("LOW")) cmd("damage @p 15 minecraft:magic");
+            if (event.equals("DEATH")) cmd("kill @p");
+            if (event.equals("DISCONNECTED")) on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("phone test")));
+            boolean told = until(() -> told0().keySet().stream().anyMatch(e -> e.toString().equals(event)), 60);
+            check("tells the phone: " + event, told, told().keySet().toString());
+            if (event.equals("DISCONNECTED")) {
+                sleep(40);
+                rejoin();
+            }
+            turn("afkmining", false);
+            sleep(20);
+            if (get(() -> p() != null && !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+        }
+        set("afkmining", "verlassen", true);
+        turn("handy", false);
+        set("handy", "adresse", "");
+    }
+
+    private static java.util.Map<?, ?> told() throws Exception {
+        return get(SelfTest::told0);
+    }
+
+    private static java.util.Map<?, ?> told0() {
+        try {
+            var phone = com.sxwxbxr.kyrox.modules.Message.class.getDeclaredField("phone");
+            phone.setAccessible(true);
+            var last = com.sxwxbxr.kyrox.core.Phone.class.getDeclaredField("last");
+            last.setAccessible(true);
+            return (java.util.Map<?, ?>) last.get(phone.get(Modules.MESSAGE));
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private void park() throws Exception {

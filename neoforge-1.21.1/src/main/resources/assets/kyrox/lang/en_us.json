@@ -82,5 +82,7 @@
   "key.kyrox.stopp": "Kyrox Client: Stopp",
   "kyrox.info.stopp": "Bricht den laufenden Baritone-Auftrag ab.",
   "key.kyrox.afkmining": "Kyrox Client: AFK-Mining",
-  "kyrox.info.afkmining": "Baut allein ab, verteidigt sich und trennt, bevor es tödlich wird."
+  "key.kyrox.handy": "Kyrox Client: Handy-Nachricht",
+  "kyrox.info.afkmining": "Baut allein ab, verteidigt sich und trennt, bevor es tödlich wird.",
+  "kyrox.info.handy": "Meldet dir über Discord oder ntfy, was beim AFK-Mining passiert."
 }

@@ -37,7 +37,11 @@ final class MenuScreen extends Screen {
         }
     }
 
-    private record Field(String id, Supplier<String> get, Consumer<String> set) {}
+    private record Field(String id, Supplier<String> get, Consumer<String> set, boolean secret) {
+        Field(String id, Supplier<String> get, Consumer<String> set) {
+            this(id, get, set, false);
+        }
+    }
 
     private static Module.Category category = Module.Category.SEHEN;
 
@@ -467,7 +471,11 @@ final class MenuScreen extends Screen {
                 }
                 case Setting.Text t -> {
                     ui.text(Type.BODY, s.label, x, y, 0, row, 0, Ui.TEXT);
-                    field(ui, new Field(id, () -> t.value, v -> t.value = v), "", x + w - ui.px(260), y + ui.px(4), ui.px(260), ui.px(34));
+                    field(ui, new Field(id, () -> t.value, v -> t.value = v, t.secret), "", x + w - ui.px(260), y + ui.px(4), ui.px(260), ui.px(34));
+                }
+                case Setting.Press b -> {
+                    int bw = ui.px(220);
+                    button(ui, id, b.value, x + w - bw, y + ui.px(4), bw, ui.px(34), true, b.run);
                 }
                 case Setting.Tool t -> {
                     int bw = ui.px(220);
@@ -644,7 +652,7 @@ final class MenuScreen extends Screen {
         zone(f.id, x, y, w, h, () -> editing = f);
         float a = ui.animate(f.id, active || on(f.id, x, y, w, h), 0.083);
         ui.box(x, y, w, h, Ui.SUNKEN, Ui.mix(Ui.BORDER, Ui.BORDER_STRONG, a));
-        String text = f.get.get();
+        String text = f.secret ? "\u2022".repeat(f.get.get().length()) : f.get.get();
         int pad = ui.px(12);
         if (text.isEmpty() && !active) {
             ui.text(Type.BODY, ui.shorten(Type.BODY, hint, w - 2 * pad), x + pad, y, 0, h, 0, Ui.MUTED);
