@@ -40,6 +40,8 @@ import net.minecraftforge.common.Tags;
 public final class Shelter extends Module {
     private enum Phase { OFF, CLOSE, INSIDE, OPEN, COLLECT }
 
+    /** Ticks with somebody in the way before it fights on instead. */
+    private static final int IN_THE_WAY = 5;
     private static final int GIVE_UP = 100, LONGEST_STAY = 1200, CONFIRMED = 5;
 
     private final Setting.Ids blocks = ids("bloecke", "Erlaubte Blöcke", true, "minecraft:cobblestone", "minecraft:cobbled_deepslate",
@@ -53,7 +55,7 @@ public final class Shelter extends Module {
     private boolean byKey;
     /** Nobody is there: it stays shut until the player opens it. */
     private boolean staying;
-    private int age, closed;
+    private int age, closed, blocked;
     private double lastHealth;
     /** Something hit through the closed walls. */
     private boolean leaky;
@@ -69,7 +71,7 @@ public final class Shelter extends Module {
             open();
         } else if (!usable()) {
             Modules.message(name + ": " + broken);
-        } else if (!canBuild(p)) {
+        } else if (!hasBlocks(p)) {
             Modules.message("Zu wenig erlaubte Blöcke für den Bunker");
         } else {
             Vec3 look = p.getLookAngle();
@@ -99,7 +101,7 @@ public final class Shelter extends Module {
         dz = threatZ;
         byKey = key;
         staying = false;
-        age = closed = 0;
+        age = closed = blocked = 0;
         leaky = false;
         lastHealth = p.getHealth();
         placed.clear();
@@ -178,7 +180,21 @@ public final class Shelter extends Module {
     }
 
     public boolean canBuild(LocalPlayer p) {
+        return hasBlocks(p) && room(p);
+    }
+
+    private boolean hasBlocks(LocalPlayer p) {
         return broken == null && !failed && p.onGround() && stock(p) >= plan(p, p.blockPosition(), 1, 0).size();
+    }
+
+    /** Whoever stands where a wall belongs keeps it open, and waiting in there costs more than fighting on. */
+    private static boolean room(LocalPlayer p) {
+        BlockPos at = p.blockPosition();
+        return plan(p, at, 1, 0).stream().noneMatch(b -> taken(p, at.offset(b.x(), b.y(), b.z())));
+    }
+
+    private static boolean taken(LocalPlayer p, BlockPos pos) {
+        return !p.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty();
     }
 
     private static List<Bunker.Pos> plan(LocalPlayer p, BlockPos feet, double dx, double dz) {
@@ -238,7 +254,13 @@ public final class Shelter extends Module {
             if (place(p, feet.offset(at.x(), at.y(), at.z()))) left--;
         }
         // Nothing could be placed: a mob stands in the way.
-        if (left == rate.asInt()) strike(p, Targets.near(p, 3, false, true, false));
+        if (left < rate.asInt()) {
+            blocked = 0;
+        } else if (!byKey && !staying && ++blocked > IN_THE_WAY) {
+            reset();
+        } else {
+            strike(p, Targets.near(p, 3, false, true, false));
+        }
     }
 
     private static void strike(LocalPlayer p, List<LivingEntity> near) {
@@ -259,7 +281,7 @@ public final class Shelter extends Module {
             return false;
         }
         // Asked before the block is taken in hand, or the weapon would never charge.
-        if (!p.level().getEntitiesOfClass(LivingEntity.class, new AABB(pos), LivingEntity::isAlive).isEmpty()) return false;
+        if (taken(p, pos)) return false;
         List<Integer> slots = materials(p);
         if (slots.isEmpty() || !put(p, pos, slots)) return false;
         Block block = p.level().getBlockState(pos).getBlock();
@@ -290,7 +312,7 @@ public final class Shelter extends Module {
         Control.stand(false);
         if (!plan(p, feet, dx, dz).isEmpty()) {
             phase = Phase.CLOSE;
-            age = closed = 0;
+            age = closed = blocked = 0;
             return;
         }
         boolean healthy = p.getHealth() >= p.getMaxHealth() * 0.9;
@@ -345,7 +367,7 @@ public final class Shelter extends Module {
             if (near.stream().anyMatch(e -> e instanceof Creeper c && c.getSwellDir() > 0)) {
                 MC.gameMode.stopDestroyBlock();
                 phase = Phase.CLOSE;
-                age = closed = 0;
+                age = closed = blocked = 0;
                 return;
             }
             if (Targets.distance(p, near.get(0)) <= 3) {

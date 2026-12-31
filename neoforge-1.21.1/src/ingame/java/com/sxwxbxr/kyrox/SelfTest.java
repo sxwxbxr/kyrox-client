@@ -134,6 +134,7 @@ public final class SelfTest {
             part(parts, "antifall", this::antifall);
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
+            part(parts, "crowd", this::crowd);
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
             part(parts, "arm", this::arm);
@@ -1896,6 +1897,70 @@ public final class SelfTest {
     }
 
     /** A witch, a creeper and a skeleton around somebody who is hurt already. */
+    /** Four zombies on both sides and partly inside the player with little health left, in a tunnel, on a step and in the open. */
+    private void crowd() throws Exception {
+        cmd("difficulty hard");
+        cmd("gamerule doMobSpawning false");
+        int rounds = Integer.getInteger("kyrox.selftest.rounds", 9), died = 0, left = 0, cleared = 0;
+        double sum = 0;
+        for (int round = 0; round < rounds; round++) {
+            int kind = round % 3;
+            String where = List.of("tunnel", "step", "open").get(kind);
+            reset();
+            for (String part : List.of("head", "chest", "legs", "feet"))
+                cmd("item replace entity @p armor." + part + " with iron_" + (part.equals("head") ? "helmet" : part.equals("chest") ? "chestplate" : part.equals("legs") ? "leggings" : "boots"));
+            cmd("item replace entity @p hotbar.0 with iron_sword");
+            cmd("item replace entity @p hotbar.1 with iron_pickaxe");
+            cmd("item replace entity @p inventory.0 with cobblestone 64");
+            cmd("item replace entity @p inventory.1 with cooked_beef 64");
+            cmd("item replace entity @p weapon.offhand with shield");
+            if (kind < 2) {
+                cmd("fill -4 -60 -12 4 -56 12 stone");
+                cmd("fill -1 -60 -10 1 -58 10 air");
+            }
+            if (kind == 1) {
+                // Stands on the edge of a step, with zombies above and below.
+                cmd("fill -1 -60 -10 1 -60 0 stone");
+                cmd("tp @p 0.5 -59 0.8 0 0");
+                sleep(10);
+            }
+            cmd("damage @p 6.5 minecraft:generic_kill");
+            // Until it no longer counts as lost lately.
+            cmd("gamerule naturalRegeneration false");
+            sleep(70);
+            cmd("gamerule naturalRegeneration true");
+            for (String at : List.of("0.5 ~ 0.9", "0.9 ~ -0.2", "0.1 -60 1.9", "0.9 ~ -1.4")) cmd("execute at @p run summon zombie " + at + " {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+            float[] low = {20};
+            int[] built = {0, 0};
+            boolean[] gone = new boolean[1];
+            java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+            int before = deaths;
+            long start = System.currentTimeMillis();
+            turn("autofight", true);
+            boolean over = until(() -> {
+                low[0] = Math.min(low[0], p().getHealth());
+                // The rule by which unattended mining leaves the world.
+                double losing = Modules.AUTO_FIGHT.losing();
+                gone[0] |= !Modules.SHELTER.closed() && losing > 0 && p().getHealth() - losing <= 4;
+                if (Modules.SHELTER.running() && !Modules.SHELTER.closed()) built[0]++;
+                if (Modules.SHELTER.closed()) built[1] = 1;
+                seen.add(Modules.AUTO_FIGHT.status().replaceAll("  .*", "") + (Modules.SHELTER.running() ? Modules.SHELTER.closed() ? " [closed]" : " [building]" : ""));
+                return deaths > before || alive0("zombie") == 0;
+            }, 30);
+            boolean dead = deaths > before;
+            if (dead) died++;
+            else if (gone[0]) left++;
+            if (over && !dead) cleared++;
+            sum += dead ? 0 : low[0];
+            LOG.info("SELFTEST crowd {} {}: died {}, would leave {}, lowest {}, {} s, zombies left {}, open walls for {} looks, closed {}, {}", round, where, dead, gone[0], low[0], (System.currentTimeMillis() - start) / 1000, alive("zombie"), built[0], built[1], seen);
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+            if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+        }
+        LOG.info("SELFTEST crowd sum: of {} died {}, would leave {}, all killed {}, lowest health on average {}", rounds, died, left, cleared, sum / rounds);
+        check("survives four at arm's length", died == 0 && left == 0, "died " + died + ", would leave " + left);
+    }
+
     private void siege() throws Exception {
         cmd("time set midnight");
         for (int run = 1; run <= 5; run++) {

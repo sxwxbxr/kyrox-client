@@ -20,6 +20,7 @@
 ~ AFK-Mining: Hat es die Welt wegen Gefahr verlassen, geht es nach dem Beitreten zuerst in Deckung.
 ~ AutoFight: Schwäche und Gift zählen mit, wenn es Angriff und Rückzug abwägt.
 ~ Benennung: Vorabversionen heissen neu «Prerelease».
+* AutoFight: Standen Gegner genau dort, wo die Bunkerwände hinsollen, blieb der Bunker offen und die Figur stand ungeschützt darin. Neu kämpft sie weiter und baut erst, wenn Platz ist.
 * AFK-Mining: Das Schwert blieb nicht in der Hotbar, wenn Baritone eine Spitzhacke holte.
 * AFK-Mining: Verliess die Welt, obwohl die Deckung schon im Bau war.
 * AutoFight: Auf dem Weg nach unten zu einer Hexe blieb die Figur an der Kante stehen und steckte Tränke ein.
