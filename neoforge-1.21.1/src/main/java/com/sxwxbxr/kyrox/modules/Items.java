@@ -213,7 +213,8 @@ public final class Items {
         }
 
         @Override protected void run(LocalPlayer p) {
-            if (!Hands.inventoryFree(p)) return;
+            // While eating, the tool lies in the slot of the food and has to be found there again.
+            if (!Hands.inventoryFree(p) || Hands.using()) return;
             for (int i = 9; i < 36; i++) for (int j = i + 1; j < 36; j++) {
                 ItemStack a = p.getInventory().getItem(i), b = p.getInventory().getItem(j);
                 if (a.isEmpty() || a.getCount() >= a.getMaxStackSize() || !ItemStack.isSameItemSameComponents(a, b)) continue;
@@ -246,7 +247,8 @@ public final class Items {
         }
 
         @Override protected void run(LocalPlayer p) {
-            if (!Hands.inventoryFree(p)) return;
+            // While eating, the tool lies in the slot of the food and has to be found there again.
+            if (!Hands.inventoryFree(p) || Hands.using()) return;
             int thrown = 0, keep = Modules.SHELTER.largest(p);
             for (int i = 0; i < 36; i++) {
                 ItemStack s = p.getInventory().getItem(i);
@@ -308,8 +310,15 @@ public final class Items {
     public static final class AutoFarm extends Module {
         private static final int RADIUS = 4;
 
+        /** What was harvested and is not planted again yet. */
+        private final Map<BlockPos, Item> grew = new HashMap<>();
+
         public AutoFarm() {
             super(Category.ALLTAG, "autofarm", "AutoFarm");
+        }
+
+        @Override protected void onEnable(LocalPlayer p) {
+            grew.clear();
         }
 
         @Override protected void tick(LocalPlayer p) {
@@ -321,6 +330,7 @@ public final class Items {
                 boolean ripe = s.getBlock() instanceof CropBlock c ? c.isMaxAge(s) : s.getBlock() instanceof NetherWartBlock && s.getValue(NetherWartBlock.AGE) == 3;
                 if (ripe) {
                     if (!Hands.claim(this)) return;
+                    grew.put(pos.immutable(), s.getBlock().asItem());
                     MC.gameMode.startDestroyBlock(pos.immutable(), Direction.UP);
                     p.swing(InteractionHand.MAIN_HAND);
                     return;
@@ -332,12 +342,15 @@ public final class Items {
             if (!Hands.select(p, slot)) return;
             BlockPos soil = plant.below();
             MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(soil).add(0, 0.45, 0), Direction.UP, soil, false));
+            grew.remove(plant);
         }
 
-        private static int seed(LocalPlayer p, BlockPos pos) {
+        /** The same as before, so that a field with several sorts stays as it was; elsewhere any seed. */
+        private int seed(LocalPlayer p, BlockPos pos) {
+            Item same = grew.get(pos);
             var soil = p.level().getBlockState(pos.below()).getBlock();
-            if (soil instanceof FarmBlock) return Use.find(p, s -> s.getItem() instanceof BlockItem b && b.getBlock() instanceof CropBlock ? 1 : 0);
-            if (soil instanceof SoulSandBlock) return Use.find(p, s -> s.getItem() instanceof BlockItem b && b.getBlock() instanceof NetherWartBlock ? 1 : 0);
+            if (soil instanceof FarmBlock) return Use.find(p, s -> s.getItem() instanceof BlockItem b && b.getBlock() instanceof CropBlock && (same == null || s.is(same)) ? 1 : 0);
+            if (soil instanceof SoulSandBlock) return Use.find(p, s -> s.getItem() instanceof BlockItem b && b.getBlock() instanceof NetherWartBlock && (same == null || s.is(same)) ? 1 : 0);
             return -1;
         }
     }
