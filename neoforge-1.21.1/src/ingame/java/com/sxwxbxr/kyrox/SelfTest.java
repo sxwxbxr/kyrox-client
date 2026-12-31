@@ -141,6 +141,8 @@ public final class SelfTest {
             part(parts, "siege", this::siege);
             part(parts, "guest", this::guest);
             part(parts, "crowd", this::crowd);
+            part(parts, "crowdfull", () -> crowd(100));
+            part(parts, "crowdempty", () -> crowd(0));
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
             part(parts, "flooded", this::flooded);
@@ -2026,6 +2028,11 @@ public final class SelfTest {
     }
 
     private void crowd() throws Exception {
+        crowd(-1);
+    }
+
+    /** The same in the MekaSuit. @param charge percent, or -1 for iron */
+    private void crowd(double charge) throws Exception {
         cmd("difficulty hard");
         cmd("gamerule doMobSpawning false");
         int rounds = Integer.getInteger("kyrox.selftest.rounds", 9), died = 0, left = 0, cleared = 0;
@@ -2036,6 +2043,7 @@ public final class SelfTest {
             reset();
             for (String part : List.of("head", "chest", "legs", "feet"))
                 cmd("item replace entity @p armor." + part + " with iron_" + (part.equals("head") ? "helmet" : part.equals("chest") ? "chestplate" : part.equals("legs") ? "leggings" : "boots"));
+            if (charge >= 0) suit(charge);
             cmd("item replace entity @p hotbar.0 with iron_sword");
             cmd("item replace entity @p hotbar.1 with iron_pickaxe");
             cmd("item replace entity @p inventory.0 with cobblestone 64");
@@ -2084,7 +2092,7 @@ public final class SelfTest {
             on(Modules.SHELTER::reset);
             if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
         }
-        LOG.info("SELFTEST crowd sum: of {} died {}, would leave {}, all killed {}, lowest health on average {}", rounds, died, left, cleared, sum / rounds);
+        LOG.info("SELFTEST crowd sum, charge " + charge + ": of {} died {}, would leave {}, all killed {}, lowest health on average {}", rounds, died, left, cleared, sum / rounds);
         check("survives four at arm's length", died == 0 && left == 0, "died " + died + ", would leave " + left);
     }
 
