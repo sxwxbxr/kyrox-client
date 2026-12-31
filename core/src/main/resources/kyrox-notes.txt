@@ -4,6 +4,19 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.4.0-prerelease1 | 31.12.2026 | 1.21.1
+> Zeigt dir für jedes Item, was da ist, was fehlt und welche Schritte nötig sind. Es ist nur der Plan, Kyrox holt und craftet dafür noch nichts.
++ Item Beschaffen (bei Alltag): Such ein Item, stell die Menge ein und sieh «Fehlt», «Aus dem Bestand» und «Schritte». Der Plan nimmt zuerst Vorhandenes und Maschinen, die schon stehen.
++ Item Beschaffen: Leg im Menü eine Taste fest und drück sie in JEI über einem Item. Dann öffnet sich der Plan dafür.
++ Item Beschaffen: Oft gebrauchte Items merkst du dir als Favorit.
++ Item Beschaffen: Als Bestand zählen Inventar, Rucksack, Kistenraum, Refined Storage und AE2. Kisten und Lager zählen mit dem Stand, den du zuletzt offen gesehen hast.
++ Item Beschaffen: Verzauberte, benannte, beschädigte und gefüllte Items rührt der Plan nie an.
+! Item Beschaffen: Maschinen erkennt es in der markierten Basis, ohne Basis im Umkreis von 24 Blöcken. Ob sie Strom haben, prüft es nicht.
+! Item Beschaffen: Werkzeuge, die beim Craften nicht verbraucht werden, zählt der Plan als verbraucht. Flüssigkeiten in Rezepten zeigt er nicht.
+# Item Beschaffen | Im Lager übrig lassen | – | 20 % | Procure.rest=20
+# Item Beschaffen | Menge | – | 1 | Procure.menge=1
+% Item Beschaffen | Maschinen ohne markierte Basis im Umkreis von | – | 24 Blöcken | Procure#NEAR=24
+
 = 0.3.0-prerelease1 | 31.12.2026 | 1.21.1
 > Die Figur geht beim AFK-Mining selbst heim, lagert ein, holt Essen und Werkzeug und baut weiter ab. Immer zu Fuss.
 + Heimkehren (bei Baritone, ab Werk aus): Markiere Basis, Startpunkt und Kistenraum. Sie geht heim bei vollem Inventar, wenig Essen, ohne Werkzeug, nach der eingestellten Dauer oder wenn nichts mehr abzubauen ist.
