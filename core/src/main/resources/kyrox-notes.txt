@@ -4,6 +4,20 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.3.0-prerelease1 | 31.12.2026 | 1.21.1
+> Die Figur geht beim AFK-Mining selbst heim, lagert ein, holt Essen und Werkzeug und baut weiter ab. Immer zu Fuss.
++ Heimkehren (bei Baritone, ab Werk aus): Markiere Basis, Startpunkt und Kistenraum. Sie geht heim bei vollem Inventar, wenig Essen, ohne Werkzeug, nach der eingestellten Dauer oder wenn nichts mehr abzubauen ist.
++ Heimkehren: Als Ziel gilt dein Standort, eingetippte Koordinaten oder ein Wegpunkt aus JourneyMap. Ohne markierte Basis geht sie nur dorthin, mauert sich ein und wartet.
++ Basisschutz: In der markierten Basis bauen Kyrox und Baritone nichts ab und setzen nichts. Findet die Figur ohne Abbauen keinen Weg, bleibt sie stehen und meldet es. Von Hand kannst du dort weiterhin alles tun.
++ Lager durchsuchen: Zeigt, in welcher Kiste oder welchem Refined-Storage-Gitter im Kistenraum etwas liegt, Stand des letzten Besuchs.
+~ Baritone: In der markierten Basis gräbt es auch bei eigenen Aufträgen nichts ab.
+! Heimkehren: Das Ziel muss in derselben Dimension liegen wie die Mine.
+! Basisschutz: Zertrampelte Felder und Explosionen verhindert er nicht.
+! Heimkehren: Ohne markierte Basis sucht sie zuerst einen Weg ohne Abbauen. Gibt es keinen, gräbt sie, auch durch deine Gebäude.
+# Heimkehren | Essen mitnehmen | – | 32 | Home.essen=32
+% Heimkehren | Kein Schritt weiter, dann neuer Weg nach | – | 10 s | Home#STUCK=200/20
+% Heimkehren | Versuche, bevor es aufgibt | – | 4 | Home#TRIES=4
+
 = 0.2.0 | 31.12.2026 | 1.21.1
 > Erste fertige Version für ATM10. Sie fasst Vorab 1 bis 3 und Prerelease 4 bis 7 zusammen, die Einzelheiten stehen dort.
 > AFK-Mining arbeitet nach einer eingestellten Zeit, besorgt sich neues Werkzeug, mauert sich am Ende ein und meldet sich auf deinem Handy.

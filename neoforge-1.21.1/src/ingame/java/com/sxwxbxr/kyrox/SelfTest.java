@@ -144,7 +144,8 @@ public final class SelfTest {
             part(parts, "leak", this::leak);
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
-            part(parts, "home", () -> home(parts.contains("long") ? 21 : 7));
+            part(parts, "waypoint", this::waypoint);
+            part(parts, "home", () -> home(parts.contains("long") ? 24 : 8));
             part(parts, "park", this::park);
             part(parts, "phone", this::phone);
             part(parts, "dive", this::dive);
@@ -2171,10 +2172,10 @@ public final class SelfTest {
     /** The base stands between the mine and the start point: the straight way home would go through its walls. */
     private void home(int rounds) throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
-        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid", "time", "typed");
+        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid", "time", "typed", "buried");
         int good = 0;
         for (int round = 0; round < rounds; round++) {
-            String kind = cases.get(round % 7);
+            String kind = cases.get(round % 8);
             reset();
             equip(true);
             cmd("gamerule doMobSpawning false");
@@ -2205,8 +2206,9 @@ public final class SelfTest {
             turn("afkmining", true);
             sleep(60);
             boolean started = get(() -> m("afkmining").enabled.value);
+            if (kind.equals("buried")) cmd("fill 18 -60 -4 18 -56 4 stone");
             if (kind.equals("time")) cmd("give @p raw_iron 320");
-            if (kind.equals("full") || kind.equals("shut") || kind.equals("typed")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
+            if (kind.equals("full") || kind.equals("shut") || kind.equals("typed") || kind.equals("buried")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
             if (kind.equals("hungry")) { cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("grid")) { cmd("give @p raw_iron 320"); cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("toolless")) cmd("clear @p diamond_pickaxe");
@@ -2216,7 +2218,7 @@ public final class SelfTest {
             sleep(20);
             String end = parked();
             boolean fine = switch (kind) {
-                case "full" -> count("raw_iron") == 0 && end.equals("null");
+                case "full", "buried" -> count("raw_iron") == 0 && end.equals("null");
                 case "grid" -> count("bread") >= 32 && count("raw_iron") == 0 && end.equals("null");
                 case "hungry" -> count("bread") >= 32 && end.equals("null");
                 case "toolless" -> count("diamond_pickaxe") == 1 && end.equals("null");
@@ -2235,7 +2237,7 @@ public final class SelfTest {
                 List<?> found = get(() -> (List<?>) m("heimkehr").settings.stream().filter(v -> v.key.equals("funde")).findFirst().orElseThrow().value);
                 BlockPos box = kind.equals("grid") ? new BlockPos(15, -60, 3) : new BlockPos(14, -60, -2);
                 int bread = MC().getSingleplayerServer() == null ? -1 : MC().getSingleplayerServer().submit(() -> ((net.minecraft.world.Container) MC().getSingleplayerServer().overworld().getBlockEntity(box)).countItem(net.minecraft.world.item.Items.BREAD)).join();
-                check("finds the bread in the storage", found.size() == 1 && found.get(0).toString().contains(" " + bread + " "), found + ", in the chest " + bread);
+                check("finds the bread in the storage", found.size() == 1 && found.get(0).toString().contains(bread < 0 ? " Bread" : " " + bread + " "), found + ", in the chest " + bread);
                 if (kind.equals("hungry")) {
                     MenuScreen[] screen = new MenuScreen[1];
                     on(() -> {
@@ -2251,6 +2253,35 @@ public final class SelfTest {
             turn("heimkehr", false);
         }
         LOG.info("SELFTEST ways home {} of {}, mixins {}", good, rounds, System.getProperty("kyrox.mixins"));
+    }
+
+    /** Set by the probe when JourneyMap is there. */
+    static java.util.function.BiConsumer<String, BlockPos> waypoint;
+
+    private void waypoint() throws Exception {
+        reset();
+        check("JourneyMap is there", waypoint != null, "");
+        if (waypoint == null) return;
+        BlockPos at = get(() -> p().blockPosition().offset(12, 3, 0));
+        on(() -> waypoint.accept("Heim · Test", at));
+        turn("heimkehr", true);
+        sleep(40);
+        List<?> list = get(() -> (List<?>) m("heimkehr").settings.stream().filter(v -> v.key.equals("wegpunkte")).findFirst().orElseThrow().value);
+        String want = "Heim · Test · " + at.getX() + " " + at.getY() + " " + at.getZ() + " overworld";
+        check("lists the waypoint", list.contains(want), list.toString());
+        MenuScreen[] screen = new MenuScreen[1];
+        on(() -> {
+            MC().setScreen(screen[0] = new MenuScreen());
+            screen[0].show(Module.Category.BARITONE, m("heimkehr"));
+        });
+        sleep(6);
+        shot("panel-waypoint");
+        click("set.wegpunkte." + want);
+        sleep(4);
+        check("a click takes it", (at.getX() + " " + at.getY() + " " + at.getZ() + " overworld").equals(get(() -> m("heimkehr").settings.stream().filter(v -> v.key.equals("koordinaten")).findFirst().orElseThrow().value)), "");
+        on(() -> MC().setScreen(null));
+        set("heimkehr", "koordinaten", "");
+        turn("heimkehr", false);
     }
 
     private static Map<BlockPos, net.minecraft.world.level.block.Block> house() {
