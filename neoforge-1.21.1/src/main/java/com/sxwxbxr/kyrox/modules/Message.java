@@ -43,6 +43,7 @@ public final class Message extends Module {
         wanted.put(Phone.Event.DONE, bool("fertig", "Nichts mehr abzubauen", true));
         where = bool("ort", "Koordinaten mitschicken", false);
         server = bool("server", "Servername mitschicken", false);
+        where.byHand = server.byHand = true;
     }
 
     /** A new run: everything that is counted starts again. */
