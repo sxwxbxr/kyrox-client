@@ -12,6 +12,7 @@
 + Item Beschaffen: Endet die Arbeit vorzeitig, holt es das Material wieder aus der Maschine. Geht das nicht, steht im Hinweis, in welcher es liegt.
 * Item Beschaffen: Gab es eine Bestellung in Refined Storage nach 60 Sekunden auf und du hast das Item neu gewählt, konnte es doppelt bestellen. Jetzt ist das Item dafür bis zur Lieferung gesperrt, höchstens 5 Minuten.
 ! Item Beschaffen: Schiebt eine Maschine ihr Ergebnis automatisch weiter, kommt es nicht bei der Figur an und die Arbeit endet nach einer Minute.
+! Item Beschaffen: Maschinen, die dein Lager automatisch befüllt, gehören nicht in die markierte Basis. Gleiches Material kann Kyrox nicht von seinem eigenen unterscheiden.
 ! Item Beschaffen: Den Metallurgic Infuser und andere Maschinen bedient es noch nicht.
 % Item Beschaffen | Eine Maschine gilt als stehengeblieben nach | – | 60 Sekunden ohne neues Ergebnis | Home#IDLE=1200/20
 
