@@ -9,6 +9,7 @@ import com.sxwxbxr.kyrox.modules.AntiFall;
 import com.sxwxbxr.kyrox.modules.AutoFight;
 import com.sxwxbxr.kyrox.modules.Combat;
 import com.sxwxbxr.kyrox.modules.Criticals;
+import com.sxwxbxr.kyrox.modules.DeathPoint;
 import com.sxwxbxr.kyrox.modules.Home;
 import com.sxwxbxr.kyrox.modules.Items;
 import com.sxwxbxr.kyrox.modules.Jobs;
@@ -57,6 +58,7 @@ public final class Modules {
     public static final Items.AutoTool AUTO_TOOL = new Items.AutoTool();
     public static final Restock RESTOCK = new Restock();
     public static final Message MESSAGE = new Message();
+    public static final DeathPoint DEATH_POINT = new DeathPoint();
     public static final Home HOME = new Home();
     public static final AfkMining AFK_MINING = new AfkMining();
 
@@ -64,7 +66,7 @@ public final class Modules {
             XRAY, ESP, FULLBRIGHT,
             new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, KILLAURA, new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
-            new Items.AutoEat(), AUTO_TOOL, new Items.Sort(), new Items.Trash(), new Items.Refill(), RESTOCK, new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
+            new Items.AutoEat(), AUTO_TOOL, new Items.Sort(), new Items.Trash(), new Items.Refill(), RESTOCK, new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(), DEATH_POINT,
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
             HOME, AFK_MINING, MESSAGE, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop(),
             // Last: its steering in the air has to win over everything else.
