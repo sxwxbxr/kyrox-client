@@ -2295,6 +2295,15 @@ public final class SelfTest {
         on(Modules::load);
         on(Modules::save);
         check("the old list of chests waits for a world", java.nio.file.Files.readString(Modules.FILE).contains("afkmining.kistenorte=1 2 3 overworld"), "");
+        // A folder in its place, so the file of this world cannot be written.
+        java.nio.file.Path blocked = Modules.FILE.resolveSibling("kyrox-welt-00000000000000a0.properties");
+        java.nio.file.Files.createDirectories(blocked.resolve("x"));
+        on(() -> Modules.enter("00000000000000a0"));
+        check("a world that cannot be written does not take it", java.nio.file.Files.readString(Modules.FILE).contains("afkmining.kistenorte=1 2 3 overworld"), get(() -> oreChests()));
+        on(() -> Modules.enter(null));
+        java.nio.file.Files.delete(blocked.resolve("x"));
+        java.nio.file.Files.delete(blocked);
+        java.nio.file.Files.deleteIfExists(blocked.resolveSibling(blocked.getFileName() + ".bak"));
         on(() -> Modules.enter("00000000000000a1"));
         String first = get(() -> oreChests());
         on(() -> Modules.enter("00000000000000a2"));
