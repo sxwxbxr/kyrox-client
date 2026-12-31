@@ -532,10 +532,7 @@ public final class Procure extends Module {
             if (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE) {
                 Modules.HOME.stop(p);
                 BaritoneLink.stop();
-            } else if (Modules.RESTOCK.running()) {
-                Modules.RESTOCK.lost(why);
-                Modules.RESTOCK.done();
-            }
+            } else Modules.RESTOCK.quit(p);
             end(why);
             return;
         }

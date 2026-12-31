@@ -2497,6 +2497,29 @@ public final class SelfTest {
         }
     }
 
+    /** Into another dimension with material in the crafting field: the order ends and nothing stays in the field. */
+    private void away() throws Exception {
+        reset();
+        cmd("clear @p");
+        cmd("give @p oak_log 4");
+        cmd("give @p raw_iron 9");
+        cmd("give @p coal 8");
+        cmd("give @p cobblestone 20");
+        sleep(10);
+        boolean began = order("minecraft:iron_pickaxe", 1, 2), field = until(() -> java.util.stream.IntStream.rangeClosed(1, 4).anyMatch(i -> p().inventoryMenu.getSlot(i).hasItem()), 30);
+        cmd("execute in minecraft:the_nether run tp @p 0 100 0");
+        until(() -> MC().level.dimension() == net.minecraft.world.level.Level.NETHER, 60);
+        String text = told("anderen Dimension");
+        sleep(60);
+        boolean clean = get(() -> !Modules.PROCURE.running() && !Modules.RESTOCK.running() && java.util.stream.IntStream.rangeClosed(1, 4).noneMatch(i -> p().inventoryMenu.getSlot(i).hasItem()));
+        // In halves of a plank.
+        int wood = count("oak_log") * 8 + count("oak_planks") * 2 + count("crafting_table") * 8 + count("stick");
+        check("ends in another dimension with nothing left in the crafting field", began && field && clean && wood == 32 && text.contains("anderen Dimension"), began + " " + field + " " + clean + ", wood " + wood + ", " + text);
+        cmd("execute in minecraft:overworld run tp @p 0.5 -60 0.5");
+        until(() -> MC().level.dimension() == net.minecraft.world.level.Level.OVERWORLD, 60);
+        sleep(40);
+    }
+
     /** With a wireless grid: the window closes for an enemy, an order that goes on is told and not given twice. */
     private void wireless() throws Exception {
         String grid = "refinedstorage:creative_wireless_grid";
@@ -2593,6 +2616,7 @@ public final class SelfTest {
         check("a full inventory at the oven loses nothing", smelts && gaveUp && !lies && (stands || iron() == 9), smelts + " " + gaveUp + ", oven stands " + stands + ", on the ground " + lies + ", iron " + iron());
 
         cutShort();
+        away();
         for (String kind : List.of("chests", "full", "stale", "shrunk", "grid", "ordered", "refused", "forgotten", "both", "wireless", "mine", "barehanded")) {
             boolean orders = kind.equals("ordered") || kind.equals("refused") || kind.equals("forgotten") || kind.equals("wireless") || kind.equals("both"), grid = kind.equals("grid") || orders;
             if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
