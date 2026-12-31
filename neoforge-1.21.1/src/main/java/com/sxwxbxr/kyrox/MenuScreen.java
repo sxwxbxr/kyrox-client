@@ -5,6 +5,7 @@ import com.sxwxbxr.kyrox.Ui.Area;
 import com.sxwxbxr.kyrox.Ui.Type;
 import com.sxwxbxr.kyrox.core.Setting;
 import com.sxwxbxr.kyrox.core.Advanced;
+import com.sxwxbxr.kyrox.core.Find;
 import com.sxwxbxr.kyrox.core.Notes;
 import com.sxwxbxr.kyrox.core.ToolChoice;
 import com.sxwxbxr.kyrox.modules.Items;
@@ -52,6 +53,8 @@ final class MenuScreen extends Screen {
     private Setting.Tool choosing;
     /** Whether «Erweitert» is unfolded in the open panel. */
     private boolean advanced;
+    /** The setting of the open panel that the search was about, or null. */
+    private Setting<?> found;
     private Module waitingForKey;
     private Field editing;
     private String focus;
@@ -153,10 +156,8 @@ final class MenuScreen extends Screen {
     }
 
     private void cards(Ui ui, int top, int bottom) {
-        String text = search.trim().toLowerCase(Locale.GERMAN);
         // The search looks through all areas.
-        List<Module> shown = Modules.ALL.stream().filter(m -> text.isEmpty() ? m.category == category
-                : (m.name + " " + info(m)).toLowerCase(Locale.GERMAN).contains(text)).toList();
+        List<Module> shown = Modules.ALL.stream().filter(m -> search.isBlank() ? m.category == category : Find.matches(search, about(m)) || hit(m) != null).toList();
         int pad = ui.px(20), room = ui.width - 2 * pad, columns = Math.max(1, room / ui.px(320)), h = ui.px(150), l = ui.line();
         clipTop = top;
         clipBottom = bottom;
@@ -175,10 +176,21 @@ final class MenuScreen extends Screen {
         clipBottom = ui.height;
     }
 
+    private static String about(Module m) {
+        return m.name + " " + info(m);
+    }
+
+    /** The first setting that the search is about, null when the function itself fits already. */
+    private Setting<?> hit(Module m) {
+        if (search.isBlank() || Find.matches(search, about(m))) return null;
+        return m.settings.stream().filter(s -> Find.matches(search, about(m) + " " + s.label)).findFirst().orElse(null);
+    }
+
     private Runnable openAction(Module m) {
         return () -> {
             open = m;
-            advanced = false;
+            found = hit(m);
+            advanced = found != null && Advanced.is(m.id, found.key);
             picking = null;
             panelScroll = 0;
             focus = null;
@@ -209,6 +221,8 @@ final class MenuScreen extends Screen {
         if (m.action) button(ui, "run." + m.id, "START", x + w - pad - ui.px(74), y + head + ui.px(12), ui.px(74), ui.px(28), true, () -> run(m));
         else toggle(ui, "on." + m.id, x + w - pad - ui.px(36), y + head + pad - ui.px(1), m.enabled.value, m.broken == null, area, () -> m.enabled.value = !m.enabled.value);
         String info = m == Modules.AUTO_FIGHT && m.active() ? Modules.AUTO_FIGHT.status() : info(m);
+        Setting<?> hit = hit(m);
+        if (hit != null) info = "Einstellung: " + hit.label;
         ui.paragraph(Type.BODY, info, x + pad, baseline + ui.px(27), w - 2 * pad, 2, ui.px(18), Ui.MUTED);
     }
 
@@ -455,7 +469,7 @@ final class MenuScreen extends Screen {
                 continue;
             }
             String id = "set." + s.key;
-            if (!(s instanceof Setting.Text)) ui.text(Type.BODY, s.label, x, y, 0, row, 0, Ui.TEXT);
+            ui.text(Type.BODY, s.label, x, y, 0, row, 0, s == found ? area.text : Ui.TEXT);
             switch (s) {
                 case Setting.Bool b -> toggle(ui, id, x + w - ui.px(36), y + ui.px(11), b.value, true, area, () -> b.value = !b.value);
                 case Setting.Num n -> slider(ui, id, n, area, x + w - ui.px(260), y, ui.px(260), row);
@@ -469,10 +483,7 @@ final class MenuScreen extends Screen {
                         editing = null;
                     });
                 }
-                case Setting.Text t -> {
-                    ui.text(Type.BODY, s.label, x, y, 0, row, 0, Ui.TEXT);
-                    field(ui, new Field(id, () -> t.value, v -> t.value = v, t.secret), "", x + w - ui.px(260), y + ui.px(4), ui.px(260), ui.px(34));
-                }
+                case Setting.Text t -> field(ui, new Field(id, () -> t.value, v -> t.value = v, t.secret), "", x + w - ui.px(260), y + ui.px(4), ui.px(260), ui.px(34));
                 case Setting.Press b -> {
                     int bw = ui.px(220);
                     button(ui, id, b.value, x + w - bw, y + ui.px(4), bw, ui.px(34), true, b.run);
