@@ -2455,7 +2455,7 @@ public final class SelfTest {
 
     /** An error, and a lost connection: the work ends, says where the oven stands, and does not go on by itself. */
     private void cutShort() throws Exception {
-        for (String kind : SERVER == null ? new String[] {"error", "gone"} : new String[] {"error", "gone", "rejoined"}) {
+        for (String kind : SERVER == null ? new String[] {"error", "gone", "dead"} : new String[] {"error", "gone", "dead", "rejoined"}) {
             reset();
             cmd("clear @p");
             cmd("give @p oak_log 4");
@@ -2481,6 +2481,7 @@ public final class SelfTest {
                 }
             });
             else if (kind.equals("gone")) on(() -> Modules.tick(null));
+            else if (kind.equals("dead")) cmd("kill @p");
             else {
                 on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("making test")));
                 until(() -> MC().player == null, 10);
@@ -2491,7 +2492,7 @@ public final class SelfTest {
             String text = told("Beschaffen beendet");
             sleep(100);
             boolean idle = get(() -> !Modules.PROCURE.running() && !Modules.RESTOCK.running() && !Modules.HOME.running()), stands = get(() -> ovenNear());
-            check("ends for good and tells where the oven is, " + kind, began && oven && idle && stands && text.contains("Der Ofen") && text.contains("steht noch bei"), began + " " + oven + " " + idle + " " + stands + ", " + text);
+            check("ends for good and tells where the oven is, " + kind, began && oven && idle && stands && text.contains("Der Ofen") && text.contains("steht noch bei") && (!kind.equals("dead") || text.contains("gestorben")), began + " " + oven + " " + idle + " " + stands + ", " + text);
             on(() -> Modules.PROCURE.failed = false);
         }
     }
