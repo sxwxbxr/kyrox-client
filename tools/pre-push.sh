@@ -11,6 +11,10 @@ paths='([A-Za-z]:[\\/]+[Uu]sers[\\/]+[A-Za-z0-9]|/(home|Users)/[a-z][A-Za-z0-9._
 mail='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
 files='(^|/)kyrox[^/]*\.properties$|\.log(\.[a-z]+)?$|(^|/)logs?/|(^|/)crash-reports/|\.env$|\.(pem|key|p12|jks)$'
 
+# Names that must not get out, one per line. The list itself stays on this computer, in the folder of Git.
+words=$(git rev-parse --path-format=absolute --git-common-dir)/info/private-words
+[ -s "$words" ] || { echo "pre-push: $words is missing, write private names into it, one per line" >&2; exit 1; }
+
 mails() { grep -aoE "$mail" | grep -viE '(^|[.+-])noreply@|@users\.noreply\.github\.com$|@example\.(com|org|net)$'; }
 # Private IPv4 and every IPv6 except loopback and the documentation range, also written as bytes. A version of Mekanism looks like an IPv4.
 addresses() {
@@ -37,6 +41,7 @@ check() { # text on stdin, place
     grep -aqE -e "$paths" "$tmp" && report "$1: path of a user"
     mails < "$tmp" | grep -q . && report "$1: e-mail address"
     addresses < "$tmp" && report "$1: private IPv4 or IPv6 address"
+    grep -aqiF -f "$words" "$tmp" && report "$1: private name"
 }
 
 tmp=$(mktemp) || exit 1
@@ -44,6 +49,7 @@ trap 'rm -f "$tmp" "$tmp.m"' EXIT
 command -v perl > /dev/null || { echo "pre-push: perl is missing" >&2; exit 1; }
 while read -r ref new remote old; do
     [ "$new" = $null ] && continue
+    printf '%s\n' "$remote" | grep -qiF -f "$words" && report "private name in the name of a branch or tag"
     commits=$(git rev-list "$new" --not --remotes="$1") || exit 1
     for c in $commits; do
         at=$(git rev-parse --short "$c")
@@ -51,6 +57,7 @@ while read -r ref new remote old; do
         base=$(git rev-parse -q --verify "$c^") || base=$empty
         names=$(git diff-tree -r --no-commit-id --name-only --diff-filter=d "$base" "$c")
         hit=$(printf '%s\n' "$names" | grep -E "$files") && report "$at: private file $hit"
+        printf '%s\n' "$names" | grep -qiF -f "$words" && report "$at: private name in the path of a file"
         # The wrapper of Gradle is the only foreign jar that belongs here.
         hit=$(printf '%s\n' "$names" | grep -E '\.jar$' | grep -v '^gradle/wrapper/gradle-wrapper\.jar$\|/gradle/wrapper/gradle-wrapper\.jar$') && report "$at: jar $hit"
         git diff-tree -p -r --no-commit-id --no-color "$base" "$c" | grep -aE '^\+' | grep -avE '^\+\+\+ ' | cut -c2- > "$tmp.m"
