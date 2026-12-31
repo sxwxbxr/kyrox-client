@@ -17,7 +17,10 @@
 * AFK-Mining: In gefluteten Höhlen blieb die Figur im Wasser stecken und stoppte. Neu geht sie zuerst auf trockenen Boden und baut sich notfalls Stufen nach oben. Erst danach folgt der Notbunker.
 * AFK-Mining: Waren nach einem Kampf die Spitzhacken abgenutzt, stoppte es, bevor der Werkzeug-Nachschub neue herstellen konnte.
 * AutoFight: Vor einer Gruppe lief die Figur mit vollem Leben über 100 Blöcke weit weg, weil die Fluchtzeit immer wieder von vorn zählte.
-! Andere Rüstungen mit Strom sind nicht angebunden.
+! Strom und Schild sind nur mit der MekaSuit und dem Bruststück von Draconic Evolution geprüft. Andere Rüstungen mit Strom sind nicht angebunden.
+! AutoFight: Gegen vier Zombies auf Armlänge starb die Figur in Eisenrüstung auf Schwer in 1 von 90 Runden. Die Ursache ist nicht geklärt.
+! AFK-Mining: Für unbeaufsichtigtes Spielen ist es noch nicht genug geprüft. Auf Schwer stoppte es in langen Läufen bisher zu früh.
+! AFK-Mining: Geflutete Höhlen sind nur in 1.21.1 in echten Welten geprüft.
 # AutoFight | Strom und Schild der Rüstung mitrechnen (nur 1.21.1) | – | an | AutoFight.ladung=true
 # AutoFight | Reserve der Rüstung (nur 1.21.1) | – | 25 % | AutoFight.reserve=25
 # AutoFight | In Deckung unter so viel Ladung (nur 1.21.1) | – | 10 % | AutoFight.deckung=10
