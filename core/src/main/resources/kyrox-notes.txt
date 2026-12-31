@@ -17,7 +17,7 @@
 ~ AFK-Mining: Wege führen nicht mehr durch Wasser. Erze, die nur so erreichbar sind, lässt es liegen.
 * AutoFight: Kein Zittern mehr zwischen Gegnern und Blöcken, kein Essen mitten unter Gegnern, kein Ausharren in einem undichten Bunker.
 * Baritone: Der erste Abbau-Auftrag konnte das Spiel einfrieren.
-! AFK-Mining: Auf Schwer hat in ATM10 kein Testlauf die geplanten 65 Minuten geschafft, der längste kam auf 59. Die Figur starb dabei nicht bei der Arbeit, sie verliess die Welt oder wartete im Notbunker. Verbesserungen folgen mit 1.0.0.
+! AFK-Mining: Auf Schwer und in Eisenausrüstung hat in ATM10 kein Testlauf die geplanten 65 Minuten geschafft, der längste kam auf 59. Die Figur starb dabei nicht bei der Arbeit, sie verliess die Welt oder wartete im Notbunker. Verbesserungen folgen mit 1.0.0.
 ! AutoFight: Gegen vier Zombies auf Armlänge starb die Figur in Eisenrüstung auf Schwer in 1 von 90 Runden.
 ! Beim Beitreten steht die Figur in ATM10 rund eine Minute ungeschützt da, während dein Spiel noch lädt.
 ! Nicht geprüft sind Nether und End mit AFK-Mining, fremde Server und andere Stromrüstungen als MekaSuit und Draconic Evolution.
