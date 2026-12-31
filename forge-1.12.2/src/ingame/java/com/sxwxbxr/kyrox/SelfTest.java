@@ -228,8 +228,23 @@ public final class SelfTest {
         server(s -> {
             EntityPlayerMP player = s.getPlayerList().getPlayers().get(0);
             player.hurtResistantTime = 0;
-            player.attackEntityFrom(source.of(player), amount);
+            // First Aid sends magic to random parts, and an empty head kills. So every part loses the same share first.
+            boolean parts = amount > 6 && net.minecraftforge.fml.common.Loader.isModLoaded("firstaid");
+            if (parts) share(player, (player.getHealth() - amount) / player.getMaxHealth());
+            player.attackEntityFrom(source.of(player), parts ? 0.1f : amount);
         });
+    }
+
+    private static void share(EntityPlayerMP player, float left) {
+        try {
+            Object capability = Class.forName("ichttt.mods.firstaid.api.CapabilityExtendedHealthSystem").getField("INSTANCE").get(null);
+            Object model = player.getCapability((net.minecraftforge.common.capabilities.Capability<?>) capability, null);
+            Class<?> part = Class.forName("ichttt.mods.firstaid.api.damagesystem.AbstractDamageablePart");
+            for (Object o : (Iterable<?>) model) part.getField("currentHealth").setFloat(o, (int) part.getMethod("getMaxHealth").invoke(o) * left);
+            Class.forName("ichttt.mods.firstaid.api.damagesystem.AbstractPlayerDamageModel").getMethod("scheduleResync").invoke(model);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private interface Function { DamageSource of(EntityPlayerMP player); }
@@ -1694,8 +1709,10 @@ public final class SelfTest {
             if (way.equals("drop")) cmd("fill 0 0 4 0 3 5 air");
             cmd("tp @p 0.5 4 0.5");
             sleep(20);
+            int fit = deaths;
             hurt(player -> DamageSource.MAGIC, 11);
-            sleep(3);
+            sleep(5);
+            if (deaths > fit) { LOG.info("SELFTEST flee, way {} does not count, the scene itself killed the player", way); sleep(40); continue; }
             set("autofight", "weglaufen", true);
             int before = deaths;
             float start = get(() -> p().getHealth());
@@ -1774,7 +1791,10 @@ public final class SelfTest {
             equip(true);
             cmd("fill -5 4 -5 5 7 5 stone 0 outline");
             cmd("fill -4 4 -4 4 7 4 air");
+            int fit = deaths;
             hurt(player -> DamageSource.MAGIC, 13);
+            sleep(5);
+            if (deaths > fit) { LOG.info("SELFTEST siege, run {} does not count, the scene itself killed the player", run); sleep(40); continue; }
             for (String e : Arrays.asList("witch 3 4 3 {PersistenceRequired:1b}", "creeper -4 4 3 {PersistenceRequired:1b}",
                     "skeleton 3 4 -4 {PersistenceRequired:1b," + String.format(HEAD, "iron_helmet") + BOW + "}")) cmd("summon " + e);
             float[] low = {20};
@@ -1789,6 +1809,11 @@ public final class SelfTest {
                 return deaths > before || alive0("witch") + alive0("creeper") + alive0("skeleton") == 0;
             // One stay in the shelter alone may take a minute.
             }, 180);
+            if (!won) on(() -> {
+                for (Entity e : MC().world.loadedEntityList) if (e instanceof net.minecraft.entity.monster.IMob)
+                    LOG.info("SELFTEST left over: {} at {}, {} away, seen {}, player at {}, shelter {} closed {}, {}", e.getName(), e.getPosition(), p().getDistance(e), p().canEntityBeSeen(e), p().getPosition(),
+                            Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status());
+            });
             check("siege, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
                     deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);

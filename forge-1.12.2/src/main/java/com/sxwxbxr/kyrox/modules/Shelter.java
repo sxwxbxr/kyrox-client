@@ -39,6 +39,8 @@ import net.minecraftforge.oredict.OreDictionary;
 public final class Shelter extends Module {
     private enum Phase { OFF, CLOSE, INSIDE, OPEN, COLLECT }
 
+    /** Ticks with somebody in the way before it fights on instead. */
+    private static final int IN_THE_WAY = 5;
     private static final int GIVE_UP = 100, LONGEST_STAY = 1200, CONFIRMED = 5;
 
     private final Setting.Ids blocks = ids("bloecke", "Erlaubte Blöcke", true, "minecraft:cobblestone", "minecraft:dirt", "minecraft:stone",
@@ -52,7 +54,7 @@ public final class Shelter extends Module {
     private boolean byKey, breached;
     /** Nobody is there: it stays shut until the player opens it. */
     private boolean staying;
-    private int age, closed, dug;
+    private int age, closed, blocked, dug;
     private final Map<BlockPos, Block> placed = new LinkedHashMap<>();
     private final Set<Block> used = new HashSet<>();
 
@@ -64,7 +66,7 @@ public final class Shelter extends Module {
         failed = false;
         if (running()) {
             open();
-        } else if (!canBuild(p)) {
+        } else if (!hasBlocks(p)) {
             Modules.message("Zu wenig erlaubte Blöcke für den Bunker");
         } else {
             Vec3d look = p.getLookVec();
@@ -83,7 +85,7 @@ public final class Shelter extends Module {
         dz = threatZ;
         byKey = key;
         staying = false;
-        age = closed = 0;
+        age = closed = blocked = 0;
         digging = null;
         breached = false;
         placed.clear();
@@ -172,7 +174,21 @@ public final class Shelter extends Module {
     }
 
     public boolean canBuild(EntityPlayerSP p) {
+        return hasBlocks(p) && room(p);
+    }
+
+    private boolean hasBlocks(EntityPlayerSP p) {
         return !failed && p.onGround && stock(p) >= plan(p, new BlockPos(p), 1, 0).size();
+    }
+
+    /**
+     * Whoever stands where a wall belongs keeps it open, and waiting in there costs more than fighting on.
+     * Not so with creepers: half the walls are better than none, and they go out once they do not see anybody.
+     */
+    private static boolean room(EntityPlayerSP p) {
+        BlockPos at = new BlockPos(p);
+        return plan(p, at, 1, 0).stream().allMatch(b -> p.world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(at.add(b.x(), b.y(), b.z())),
+                e -> e != p && e.isEntityAlive() && !(e instanceof EntityCreeper)).isEmpty());
     }
 
     private static List<Bunker.Pos> plan(EntityPlayerSP p, BlockPos feet, double dx, double dz) {
@@ -228,7 +244,13 @@ public final class Shelter extends Module {
             if (place(p, feet.add(at.x(), at.y(), at.z()))) left--;
         }
         // Nothing could be placed: a mob stands in the way.
-        if (left == rate.asInt()) strike(p, Targets.near(p, 3, false, true, false));
+        if (left < rate.asInt()) {
+            blocked = 0;
+        } else if (!byKey && !staying && ++blocked > IN_THE_WAY && !room(p)) {
+            reset();
+        } else {
+            strike(p, Targets.near(p, 3, false, true, false));
+        }
     }
 
     private static void strike(EntityPlayerSP p, List<EntityLivingBase> near) {
@@ -288,7 +310,7 @@ public final class Shelter extends Module {
         Control.stand(false);
         if (!plan(p, feet, dx, dz).isEmpty()) {
             phase = Phase.CLOSE;
-            age = closed = 0;
+            age = closed = blocked = 0;
             return;
         }
         // The player needs no line of sight either, so whoever waits outside is beaten through the wall.
@@ -345,7 +367,7 @@ public final class Shelter extends Module {
             if (near.stream().anyMatch(e -> e instanceof EntityCreeper c && c.getCreeperState() > 0)) {
                 digging = null;
                 phase = Phase.CLOSE;
-                age = closed = 0;
+                age = closed = blocked = 0;
                 return;
             }
             if (Targets.distance(p, near.get(0)) <= 3) {
