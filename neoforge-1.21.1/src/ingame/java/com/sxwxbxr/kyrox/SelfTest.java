@@ -2592,8 +2592,8 @@ public final class SelfTest {
         check("a full inventory at the oven loses nothing", smelts && gaveUp && !lies && (stands || iron() == 9), smelts + " " + gaveUp + ", oven stands " + stands + ", on the ground " + lies + ", iron " + iron());
 
         cutShort();
-        for (String kind : List.of("chests", "full", "stale", "shrunk", "grid", "ordered", "refused", "forgotten", "wireless", "mine", "barehanded")) {
-            boolean orders = kind.equals("ordered") || kind.equals("refused") || kind.equals("forgotten") || kind.equals("wireless"), grid = kind.equals("grid") || orders;
+        for (String kind : List.of("chests", "full", "stale", "shrunk", "grid", "ordered", "refused", "forgotten", "both", "wireless", "mine", "barehanded")) {
+            boolean orders = kind.equals("ordered") || kind.equals("refused") || kind.equals("forgotten") || kind.equals("wireless") || kind.equals("both"), grid = kind.equals("grid") || orders;
             if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
             reset();
             cmd("clear @p");
@@ -2613,6 +2613,7 @@ public final class SelfTest {
                 cmd("setblock 13 -60 3 refinedstorage:creative_controller");
                 cmd("setblock 14 -60 3 refinedstorage:external_storage[direction=east]");
                 cmd("setblock 12 -60 3 refinedstorage:grid");
+                if (kind.equals("both")) cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:oak_planks\",count:20}]}");
                 if (orders) {
                     var server = MC().getSingleplayerServer();
                     if (server == null) continue;
@@ -2637,6 +2638,7 @@ public final class SelfTest {
                 Map<String, Integer> all = Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20, "minecraft:oak_log", 20, "minecraft:cobblestone", 64);
                 if (grid) network.put(Stores.REFINED.label, all);
                 if (orders) network.put("Muster in Refined Storage", Map.of("minecraft:oak_planks", 1));
+                if (kind.equals("both")) chests.put("14 -60 -2 overworld", Map.of("minecraft:oak_planks", 20));
                 if (!grid) {
                     chests.put("14 -60 -2 overworld", mine || bare ? Map.of("minecraft:coal", 20) : Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20));
                     chests.put("14 -60 2 overworld", Map.of("minecraft:oak_log", 20, "minecraft:cobblestone", 64));
@@ -2655,6 +2657,14 @@ public final class SelfTest {
                 order("minecraft:iron_pickaxe", 6, 0);
                 var much = get(() -> Modules.PROCURE.last());
                 check("leaves a fifth in the storage", much.taken().getOrDefault("minecraft:raw_iron", 0L) == 16 && !much.missing().isEmpty(), much.toString());
+            }
+            if (kind.equals("both")) {
+                // 16 of the 20 planks in the chest and 4 ordered ones; the chest comes first.
+                boolean tableBegan = order("minecraft:crafting_table", 5, 2), tableOver = until(() -> !Modules.PROCURE.running(), 120);
+                sleep(20);
+                int planks = inBox(new BlockPos(14, -60, -2), "oak_planks");
+                check("orders the rest instead of taking the part that stays", tableBegan && tableOver && planks == 4 && count("crafting_table") == 5, tableBegan + " " + tableOver + ", planks in the chest " + planks + ", tables " + count("crafting_table") + ", " + notice());
+                continue;
             }
             if (kind.equals("wireless")) {
                 wireless();

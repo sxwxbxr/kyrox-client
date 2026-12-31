@@ -390,7 +390,8 @@ public final class Procure extends Module {
     int allow(String id, int n) {
         int there = Modules.HOME.chests().getOrDefault(id, 0) + unpacked.getOrDefault(id, 0);
         for (Map<String, Integer> m : shelf.values()) there += m.getOrDefault(id, 0);
-        int may = Math.max(0, Order.usable(there, rest.asInt()) + ordered.getOrDefault(id, 0) - gone.getOrDefault(id, 0));
+        // What is ordered counts only once the order is out, or a chest on the way would give its part as well.
+        int may = Math.max(0, Order.usable(there, rest.asInt()) + (before == null ? 0 : ordered.getOrDefault(id, 0)) - gone.getOrDefault(id, 0));
         if (may < n) tight = true;
         return Math.min(n, may);
     }
