@@ -138,7 +138,6 @@ public final class Restock extends Module {
 
     /** @param from what to take out of carried storages first @param planned what the steps may use up */
     void order(LocalPlayer p, Map<Stores, Map<String, Integer>> from, List<Order.Step> steps, Map<String, Long> planned) {
-        fresh();
         order = new ArrayDeque<>(steps);
         now = null;
         target = null;
@@ -978,6 +977,7 @@ public final class Restock extends Module {
             p.closeContainer();
             return;
         }
+        if (!p.isAlive()) return;
         AbstractContainerMenu m = p.inventoryMenu;
         if (!m.getCarried().isEmpty()) for (int i = 9; i < 45; i++) if (!m.getSlot(i).hasItem()) {
             click(p, i, 0, ClickType.PICKUP);

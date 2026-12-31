@@ -2679,7 +2679,10 @@ public final class SelfTest {
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
             String state = started + " " + finished + ", pickaxes " + count("iron_pickaxe") + ", raw iron in the chest " + inBox(first, "raw_iron") + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
             if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && count("raw_iron") >= 3 && tidy() && !get(() -> m("afkmining").enabled.value), state + ", named iron " + count("raw_iron"));
-            else if (kind.equals("refused") || kind.equals("forgotten")) check("gives up when the network cannot make it, " + kind, started && finished && whole && count("iron_pickaxe") == 0, state);
+            else if (kind.equals("refused") || kind.equals("forgotten")) {
+                check("gives up when the network cannot make it, " + kind, started && finished && whole && count("iron_pickaxe") == 0, state);
+                if (kind.equals("refused")) check("does not order again right after giving up", !order("minecraft:iron_pickaxe", 2, 2) && told("schon bestellt").contains("schon bestellt"), notice());
+            }
             else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
             else if (kind.equals("full")) check("ends with a full inventory, all stays in the chest", started && finished && whole && count("iron_pickaxe") == 0 && tidy() && (inBox(first, "raw_iron") == 20 || inBox(first, "raw_iron") == -1), state);
             else if (kind.equals("shrunk")) check("leaves a fifth of what is really there", started && finished && whole && count("iron_pickaxe") == 0 && count("raw_iron") == 5 && notice().contains("Reserve"), state + ", " + notice());
@@ -2724,10 +2727,13 @@ public final class SelfTest {
         // ATM10 lets every crusher make the dust of All The Ores.
         String dust = net.neoforged.fml.ModList.get().isLoaded("alltheores") ? "alltheores:gold_dust" : "mekanism:dust_gold";
         String[][] all = {{"mekanism:enriched_redstone", "redstone"}, {dust, "gold_ingot"}, {"minecraft:iron_ingot", "raw_iron"}, {"mekanism:enriched_redstone", null}};
-        for (String[] one : all) {
+        // Neither a block in the hand nor what works on a machine may change it or keep it from opening.
+        String[] hands = {"mekanism:configurator", "mekanism:upgrade_speed", "mekanism:basic_tier_installer", "minecraft:cobblestone"};
+        for (int k = 0; k < all.length; k++) {
+            String[] one = all[k];
+            String hand = hands[k];
             cmd("clear @p");
-            // A block in the hand must not keep the machine from opening.
-            cmd("item replace entity @p hotbar.0 with cobblestone 8");
+            cmd("item replace entity @p hotbar.0 with " + hand);
             on(() -> p().getInventory().selected = 0);
             boolean power = one[1] != null;
             var house = get(SelfTest::house);
@@ -2735,24 +2741,80 @@ public final class SelfTest {
             boolean finished = false;
             long since = System.currentTimeMillis();
             for (int i = 0; i < 200 && !finished; i++) {
-                if (power && server == null) for (int x : new int[] {9, 11, 13}) cmd("data merge block " + x + " -60 4 {energy_containers:[{container:0b,stored:20000L}]}");
-                else if (power) server.submit(() -> {
-                    for (int x : new int[] {9, 11, 13}) MachinePower.fill(server.overworld(), new BlockPos(x, -60, 4));
-                }).join();
+                if (power) charge();
                 sleep(20);
                 finished = !get(() -> Modules.PROCURE.running());
             }
             var now = get(SelfTest::house);
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
-            String state = started + " " + finished + ", made " + count(one[0]) + ", redstone " + count("redstone") + ", furnace " + count("furnace") + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
+            String state = started + " " + finished + ", made " + count(one[0]) + ", redstone " + count("redstone") + ", furnace " + count("furnace") + ", " + hand + " " + count(hand) + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
+            whole &= count(hand) == 1;
             if (power) check("makes six by machine: " + one[0], started && finished && whole && count(one[0]) == 6 && count("furnace") == 0 && get(() -> p().getX() < 6), state);
             else check("takes the material back from a machine without power", started && finished && whole && System.currentTimeMillis() - since > 60000 && count(one[0]) + count("redstone") == 6, state);
             // What is left of the power is gone with a new block.
             if (one[0].equals("minecraft:iron_ingot")) cmd("setblock 9 -60 4 air");
             if (one[0].equals("minecraft:iron_ingot")) cmd("setblock 9 -60 4 mekanism:enrichment_chamber");
         }
+        for (String kind : List.of("full", "dead", "foreign", "window", "refuses")) jammed(kind);
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
+    }
+
+    private static void charge() {
+        var server = MC().getSingleplayerServer();
+        if (server == null) for (int x : new int[] {9, 11, 13}) cmd("data merge block " + x + " -60 4 {energy_containers:[{container:0b,stored:20000L}]}");
+        else server.submit(() -> {
+            for (int x : new int[] {9, 11, 13}) MachinePower.fill(server.overworld(), new BlockPos(x, -60, 4));
+        }).join();
+    }
+
+    /** Something goes wrong while the material lies in the chamber: the work ends soon and says where it is, and nothing is lost. */
+    private void jammed(String kind) throws Exception {
+        var server = MC().getSingleplayerServer();
+        BlockPos at = new BlockPos(9, -60, 4);
+        if (server == null && !kind.equals("full") && !kind.equals("dead")) return;
+        cmd("clear @p");
+        cmd("setblock 9 -60 4 air");
+        cmd("kill @e[type=item]");
+        cmd("setblock 9 -60 4 mekanism:enrichment_chamber");
+        cmd("tp @p 1.5 -60 6.5");
+        sleep(20);
+        charge();
+        String want;
+        boolean loaded = true;
+        if (kind.equals("refuses")) {
+            // No plan asks for this, so the step is put in from outside.
+            cmd("give @p dirt 4");
+            sleep(10);
+            on(() -> MachinePower.refused());
+            want = "nimmt das Material nicht an";
+        } else {
+            boolean began = order("mekanism:enriched_redstone", 6, 2);
+            loaded = began && until(() -> p().containerMenu != p().inventoryMenu && !com.sxwxbxr.kyrox.Machines.inputs(p().containerMenu).isEmpty() && com.sxwxbxr.kyrox.Machines.inputs(p().containerMenu).get(0).getItem().getCount() == 6, 60);
+            want = switch (kind) {
+                case "full" -> "Das Inventar ist voll";
+                case "dead" -> "gestorben";
+                case "foreign" -> "liegt etwas anderes";
+                default -> "anderes Fenster";
+            };
+            if (kind.equals("full")) stuff();
+            if (kind.equals("dead")) cmd("kill @p");
+            if (kind.equals("foreign")) server.submit(() -> MachinePower.put(server.overworld(), at, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIRT))).join();
+            if (kind.equals("window")) server.submit(() -> server.getPlayerList().getPlayers().get(0).openMenu(new net.minecraft.world.SimpleMenuProvider((id, inv, who) -> net.minecraft.world.inventory.ChestMenu.threeRows(id, inv), net.minecraft.network.chat.Component.literal("test")))).join();
+        }
+        boolean over = until(() -> !Modules.PROCURE.running(), 40);
+        String text = told(want);
+        sleep(20);
+        int in = server == null ? -1 : server.submit(() -> MachinePower.count(server.overworld(), at)).join();
+        int own = count("redstone") + count("mekanism:enriched_redstone"), dirt = count("dirt");
+        boolean kept = switch (kind) {
+            case "foreign" -> in == 0 && own == 6 && dirt == 0;
+            case "refuses" -> in == 0 && dirt == 4 && text.contains("Das Material ist im Inventar");
+            default -> (server == null || in + own == 6 && in > 0) && text.contains("In der Maschine bei 9, -60, 4 liegt noch Material") && !text.contains("Das Material ist im Inventar");
+        };
+        check("a machine that goes wrong loses nothing, " + kind, loaded && over && kept && text.contains(want), loaded + " " + over + ", in the machine " + in + ", own " + own + ", dirt " + dirt + ", " + text);
+        until(() -> p().isAlive(), 10);
+        on(() -> { if (p().containerMenu != p().inventoryMenu) p().closeContainer(); });
     }
 
     /** The key over an item in the list of JEI; the mouse only moves inside the game. */

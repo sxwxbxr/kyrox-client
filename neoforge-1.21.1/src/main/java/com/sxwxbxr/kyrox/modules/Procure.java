@@ -109,9 +109,9 @@ public final class Procure extends Module {
     /** Items the network could not make; the next plan goes another way. */
     private final Set<String> refused = new HashSet<>();
     private int looked = -1;
-    /** What is left of the job's steps. */
     /** In the inventory when the first step began. */
     private Map<String, Integer> ready = Map.of();
+    /** What is left of the job's steps. */
     private final java.util.ArrayDeque<Order.Step> todo = new java.util.ArrayDeque<>();
     /** Machines of the base with one kind of input. */
     private static final Map<String, Pattern> OPERATED = Map.of(
@@ -426,6 +426,7 @@ public final class Procure extends Module {
         if (++waited > PATIENCE) {
             Kyrox.LOG.info("Refined Storage did not make {}", orders);
             refused.addAll(orders.keySet());
+            later();
             orders.keySet().forEach(id -> ordered.put(id, Math.max(0, there.getOrDefault(id, 0) - before.getOrDefault(id, 0))));
             orders.clear();
         }
@@ -497,6 +498,11 @@ public final class Procure extends Module {
         end(why);
     }
 
+    /** The network may still make what was ordered, so it is not ordered again soon. */
+    private void later() {
+        orders.forEach((id, n) -> going.put(id, new Running(before.getOrDefault(id, 0) + n, System.currentTimeMillis() + ORDERED)));
+    }
+
     private void end(String trouble) {
         phase = Phase.IDLE;
         make.value = START;
@@ -506,7 +512,7 @@ public final class Procure extends Module {
         text += Modules.RESTOCK.left() + Modules.HOME.left();
         if (before != null && !orders.isEmpty()) {
             text += " Refined Storage stellt weiter her: " + String.join(", ", orders.entrySet().stream().map(e -> e.getValue() + " " + name(e.getKey())).toList()) + ".";
-            orders.forEach((id, n) -> going.put(id, new Running(before.getOrDefault(id, 0) + n, System.currentTimeMillis() + ORDERED)));
+            later();
         }
         orders.clear();
         before = null;

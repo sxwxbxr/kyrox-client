@@ -96,6 +96,8 @@ public final class Home extends Module {
     /** Ticks without a new result after which a machine counts as standing still. */
     static final int IDLE = 1200;
     private int waiting, seen;
+    /** Ticks in which a click on the machine moved nothing. */
+    private int stuck;
 
     public Home() {
         super(Category.BARITONE, "heimkehr", "Heimkehren");
@@ -224,7 +226,8 @@ public final class Home extends Module {
 
     void stop(LocalPlayer p) {
         if (leg == Leg.WORK && p != null) {
-            if (work != null) empty(p);
+            // What a dead player takes out is lost.
+            if (work != null && p.isAlive()) empty(p);
             p.closeContainer();
         }
         leg = Leg.OFF;
@@ -433,6 +436,11 @@ public final class Home extends Module {
         if (age < CONTENT) return Result.GOING;
         Order.Step s = work.peek();
         List<Slot> in = Machines.inputs(m), out = Machines.outputs(m);
+        if (loaded && (in.isEmpty() || out.isEmpty())) {
+            // Not the window of this machine; on to another one would leave the material behind.
+            p.closeContainer();
+            return fail(p, "Ein anderes Fenster ging auf");
+        }
         if (in.isEmpty() || out.isEmpty() || !loaded && (in.stream().anyMatch(Slot::hasItem) || out.stream().anyMatch(Slot::hasItem))) {
             Kyrox.LOG.info("Machine in use: {}", chest.toShortString());
             p.closeContainer();
@@ -440,39 +448,67 @@ public final class Home extends Module {
         }
         int have = p.getInventory().countItem(item(s.result()));
         if (!loaded || have != seen) waiting = 0;
+        if (have != seen) stuck = 0;
         seen = have;
         if (have >= enough) {
             p.closeContainer();
             work.poll();
             return machine(p);
         }
+        String id = s.uses().keySet().iterator().next();
+        for (List<Slot> all : List.of(in, out)) for (Slot o : all) if (o.hasItem() && !ours(o, s)) {
+            empty(p);
+            p.closeContainer();
+            return fail(p, "In der Maschine bei " + chest.toShortString() + " liegt etwas anderes");
+        }
         for (Slot o : out) if (o.hasItem()) {
-            MC.gameMode.handleInventoryMouseClick(m.containerId, o.index, 0, ClickType.QUICK_MOVE, p);
+            if (++stuck > ANSWER) {
+                empty(p);
+                p.closeContainer();
+                return fail(p, "Das Inventar ist voll");
+            }
+            if (stuck % 10 == 1) MC.gameMode.handleInventoryMouseClick(m.containerId, o.index, 0, ClickType.QUICK_MOVE, p);
             return Result.GOING;
         }
-        String id = s.uses().keySet().iterator().next();
         for (Slot to : in) if (input > 0 && (!to.hasItem() || Recipes.id(to.getItem()).equals(id) && to.getItem().getCount() < to.getItem().getMaxStackSize()))
             for (Slot from : m.slots) if (from.container == p.getInventory() && from.hasItem() && from.getItem().getComponentsPatch().isEmpty() && Recipes.id(from.getItem()).equals(id)) {
+                if (++stuck > ANSWER) {
+                    empty(p);
+                    p.closeContainer();
+                    return fail(p, "Eine Maschine nimmt das Material nicht an");
+                }
+                if (stuck % 10 != 1) return Result.GOING;
                 int before = p.getInventory().countItem(item(id));
                 Stores.part(p, m, from, to, Math.min(input, to.getItem().isEmpty() ? 64 : to.getItem().getMaxStackSize() - to.getItem().getCount()));
-                input -= before - p.getInventory().countItem(item(id));
-                loaded = true;
+                int put = before - p.getInventory().countItem(item(id));
+                input -= put;
+                if (put > 0) {
+                    loaded = true;
+                    stuck = 0;
+                }
                 return Result.GOING;
             }
         if (++waiting <= IDLE) return Result.GOING;
         empty(p);
         p.closeContainer();
-        return fail(p, "Eine Maschine arbeitet nicht oder gibt nichts heraus (Strom?)");
+        return fail(p, "Eine Maschine arbeitet nicht oder gibt nichts heraus (kein Strom, oder sie schiebt das Ergebnis automatisch weiter)");
+    }
+
+    /** Result or input of the step. */
+    private static boolean ours(Slot o, Order.Step s) {
+        String id = Recipes.id(o.getItem());
+        return id.equals(s.result()) || s.uses().containsKey(id);
     }
 
     /** Takes the own material out of the open machine again. */
     private void empty(LocalPlayer p) {
         AbstractContainerMenu m = p.containerMenu;
-        if (!loaded || m == p.inventoryMenu) return;
+        Order.Step step = work.peek();
+        if (!loaded || step == null || Machines.inputs(m).isEmpty()) return;
         for (List<Slot> all : List.of(Machines.outputs(m), Machines.inputs(m))) for (Slot s : all)
-            if (s.hasItem()) MC.gameMode.handleInventoryMouseClick(m.containerId, s.index, 0, ClickType.QUICK_MOVE, p);
+            if (s.hasItem() && ours(s, step)) MC.gameMode.handleInventoryMouseClick(m.containerId, s.index, 0, ClickType.QUICK_MOVE, p);
         // With a full inventory something stays in it.
-        loaded = Machines.outputs(m).stream().anyMatch(Slot::hasItem) || Machines.inputs(m).stream().anyMatch(Slot::hasItem);
+        loaded = java.util.stream.Stream.concat(Machines.outputs(m).stream(), Machines.inputs(m).stream()).anyMatch(s -> s.hasItem() && ours(s, step));
     }
 
     private static boolean storage(BlockEntity e) {
@@ -502,14 +538,16 @@ public final class Home extends Module {
         if (p.containerMenu != p.inventoryMenu) {
             leg = Leg.WORK;
             cap = null;
-            age = next = moved = asking = 0;
+            age = next = moved = asking = stuck = 0;
         } else if (age > ANSWER) {
             Kyrox.LOG.info("Chest does not open: {}", chest.toShortString());
             advance(p);
         } else if (age % 20 == 1 && Hands.claim(this)) {
-            // The base guard refuses a click on a machine with a block in the hand.
-            for (int i = 0; work != null && i < 36 && places(p.getMainHandItem()); i++) if (!places(p.getInventory().getItem(i))) {
-                Hands.select(p, i);
+            // An upgrade, installer or configurator would work on the machine, and the base guard refuses a block.
+            if (work != null && !harmless(p.getMainHandItem())) {
+                int to = -1;
+                for (int i = 35; i >= 0; i--) if (harmless(p.getInventory().getItem(i)) && (to < 0 || p.getInventory().getItem(i).isEmpty() || !p.getInventory().getItem(to).isEmpty())) to = i;
+                if (to >= 0) Hands.select(p, to);
                 return;
             }
             Control.look(p, Vec3.atCenterOf(chest));
@@ -517,8 +555,9 @@ public final class Home extends Module {
         }
     }
 
-    private static boolean places(ItemStack s) {
-        return s.getItem() instanceof net.minecraft.world.item.BlockItem || s.getItem() instanceof net.minecraft.world.item.BucketItem;
+    /** Nothing in the hand, or an item without a use of its own like an ingot. */
+    private static boolean harmless(ItemStack s) {
+        return s.isEmpty() || s.getItem().getClass() == net.minecraft.world.item.Item.class;
     }
 
     /** First everything into the chest, then what is missing out of it, one click per tick. */
