@@ -2281,6 +2281,8 @@ public final class SelfTest {
             String wrong = there ? follows(plan, id, 1) : "no plan";
             check("plan for " + id, wrong == null, wrong + "");
             if (plan == null) continue;
+            List<String> far = plan.missing().keySet().stream().filter(i -> i.matches("(ad_astra|undergarden|eternal_starlight|reliquary|evilcraft|biomeswevegone):.*")).toList();
+            check("only common things for " + id, far.isEmpty(), far.toString());
             LOG.info("SELFTEST plan {} missing {} machines {} taken {}", id, plan.missing(), plan.machines(), plan.taken());
             for (var st : plan.steps()) LOG.info("SELFTEST step {} {} in {} from {}", st.made(), st.result(), st.machine(), st.uses());
         }

@@ -19,6 +19,8 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.crafting.CraftingRecipe;
@@ -45,8 +47,8 @@ public final class Cookbook {
         this.access = access;
         for (RecipeHolder<?> h : all) {
             Recipe<?> r = h.value();
-            // The same as in the furnace, only slower or for food.
-            if (r.isSpecial() || r.getType() == RecipeType.CAMPFIRE_COOKING || r.getType() == RecipeType.SMOKING) continue;
+            // The same as in the furnace, only slower or for food. Many mods call plain recipes special, so that says nothing.
+            if (r.getType() == RecipeType.CAMPFIRE_COOKING || r.getType() == RecipeType.SMOKING) continue;
             try {
                 String result = mekanism && Mek.gives(r) != null ? Mek.gives(r) : plain(r.getResultItem(access));
                 if (result != null) byResult.computeIfAbsent(result, k -> new ArrayList<>()).add(r);
@@ -155,12 +157,21 @@ public final class Cookbook {
         }
     }
 
-    /** What it costs to gather something in the world, 0 when it is made. */
+    /** What it costs to gather something in the world, 0 when it is made. Things of the game itself go before those of mods, which often lie in other dimensions. */
     public static double natural(String item) {
         if (item.startsWith(CHEMICAL)) return 0;
         ItemStack s = BuiltInRegistries.ITEM.get(ResourceLocation.parse(item)).getDefaultInstance();
-        if (s.is(Tags.Items.RAW_MATERIALS) || s.is(Tags.Items.ORES) || s.is(ItemTags.LOGS) || s.is(Tags.Items.COBBLESTONES) || s.is(Tags.Items.SANDS) || s.is(Tags.Items.GRAVELS)
-                || s.is(Tags.Items.DUSTS_REDSTONE) || s.is(Tags.Items.CROPS) || s.is(Items.DIRT) || s.is(Items.COAL) || s.is(Items.CLAY_BALL)) return 10;
-        return s.is(Tags.Items.GEMS) || s.is(Tags.Items.DUSTS_GLOWSTONE) || s.is(Tags.Items.OBSIDIANS) ? 40 : 0;
+        double cost = s.is(Items.OAK_LOG) ? 9 : any(s, RAW) ? 10 : any(s, DROPS) ? 25 : any(s, RARE) ? 40
+                // Breaking it gives the raw material and not the ore.
+                : s.is(Tags.Items.ORES) ? 80 : 0;
+        return item.startsWith("minecraft:") ? cost : cost * 1.5;
+    }
+
+    private static final List<TagKey<Item>> RAW = List.of(Tags.Items.RAW_MATERIALS, ItemTags.LOGS, ItemTags.COALS, Tags.Items.COBBLESTONES, Tags.Items.SANDS, Tags.Items.GRAVELS, Tags.Items.DUSTS_REDSTONE, Tags.Items.CROPS, ItemTags.DIRT);
+    private static final List<TagKey<Item>> DROPS = List.of(Tags.Items.LEATHERS, Tags.Items.STRINGS, Tags.Items.BONES, Tags.Items.FEATHERS, Tags.Items.GUNPOWDERS, Tags.Items.SLIMEBALLS);
+    private static final List<TagKey<Item>> RARE = List.of(Tags.Items.GEMS, Tags.Items.DUSTS_GLOWSTONE, Tags.Items.OBSIDIANS, Tags.Items.RODS_BLAZE, Tags.Items.ENDER_PEARLS);
+
+    private static boolean any(ItemStack s, List<TagKey<Item>> tags) {
+        return tags.stream().anyMatch(s::is) || tags == RAW && s.is(Items.CLAY_BALL);
     }
 }
