@@ -2452,6 +2452,7 @@ public final class SelfTest {
         check("unfolds a rare setting it found", shown("set.schildvorlauf"), "");
 
         set("handy", "adresse", "https://example.org/a");
+        set("handy", "ort", true);
         set("warnungen", "nutzungen", 50.0);
         on(() -> m("fullbright").enabled.value = true);
         on(() -> screen[0].show(Module.Category.ALLTAG, m("profile")));
@@ -2461,6 +2462,14 @@ public final class SelfTest {
         check("stored", value("profile", "speichern1").equals("GESPEICHERT"), "" + value("profile", "speichern1"));
         String kept = java.nio.file.Files.readString(Modules.profile("1"));
         check("without texts, places and AFK mining", !kept.contains("example.org") && !kept.contains("todespunkt.orte") && !kept.contains("afkmining.an") && kept.contains("fullbright.an=true"), "");
+        check("without what a phone message tells", !kept.contains("handy.ort") && !kept.contains("handy.server") && kept.contains("handy.tod"), "");
+Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setting.Spot).findFirst().orElseThrow();
+        check("without a place, also one for all worlds", get(() -> {
+            spot.perWorld = false;
+            boolean in = Modules.store().containsKey("heimkehr." + spot.key);
+            spot.perWorld = true;
+            return !in;
+        }), spot.key);
         set("warnungen", "nutzungen", 100.0);
         on(() -> m("fullbright").enabled.value = false);
         click("set.speichern1");
@@ -2469,6 +2478,14 @@ public final class SelfTest {
         check("loads", value("warnungen", "nutzungen").equals(50.0) && get(() -> m("fullbright").active()) && value("handy", "adresse").equals("https://example.org/a"), notice());
         click("set.zurueck");
         check("takes the loading back", value("warnungen", "nutzungen").equals(100.0) && !get(() -> m("fullbright").active()), notice());
+        // All in one tick, so the mining does not begin.
+        on(() -> {
+            Modules.AFK_MINING.enabled.value = true;
+            Modules.run("profile", p());
+            Modules.AFK_MINING.enabled.value = false;
+        });
+        check("loads nothing while AFK mining is on", value("warnungen", "nutzungen").equals(100.0) && notice().startsWith("Profile lassen sich erst laden"), notice());
+        set("handy", "ort", false);
         click("set.speichern2");
         click("set.laden3");
         check("an empty one changes nothing", value("warnungen", "nutzungen").equals(100.0) && notice().equals("Profil 3 ist noch leer"), notice());

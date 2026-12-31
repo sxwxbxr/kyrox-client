@@ -11,6 +11,8 @@ public abstract class Setting<T> {
     public T value;
     /** Belongs to one world, such as a place in it. */
     public boolean perWorld;
+    /** Only the player changes it, never a profile. */
+    public boolean byHand;
     private final T first;
 
     Setting(String key, String label, T value) {

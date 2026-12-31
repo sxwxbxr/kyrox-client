@@ -270,7 +270,7 @@ public final class Modules {
 
     /** Not in a profile: places, which belong to a world, and texts, such as the address for the phone. */
     private static boolean apart(Setting<?> s) {
-        return s.perWorld || s instanceof Setting.Text || s instanceof Setting.Press || s instanceof Setting.Places;
+        return s.perWorld || s.byHand || s instanceof Setting.Spot || s instanceof Setting.Text || s instanceof Setting.Press || s instanceof Setting.Places;
     }
 
     /** Everything that belongs to a profile. AFK mining never starts by itself, so its switch does not. */

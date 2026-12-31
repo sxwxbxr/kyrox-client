@@ -44,6 +44,7 @@ public final class Profiles extends Module {
             });
         }
         press("zurueck", "Letztes Laden rückgängig machen", "ZURÜCK", () -> {
+            if (busy()) return;
             if (!Files.exists(Modules.profile(BEFORE))) Modules.message("Es wurde noch kein Profil geladen");
             else if (Modules.apply(Modules.read(Modules.profile(BEFORE)))) Modules.message("Einstellungen von vor dem Laden sind zurück");
         });
@@ -58,7 +59,15 @@ public final class Profiles extends Module {
         return s.isEmpty() ? "Profil " + n : "Profil «" + s + "»";
     }
 
+    /** Nobody is there to notice that a profile switched the protection off. */
+    private static boolean busy() {
+        boolean busy = Modules.AFK_MINING.enabled.value || Modules.HOME.running();
+        if (busy) Modules.message("Profile lassen sich erst laden, wenn AFK-Mining aus und die Figur daheim ist");
+        return busy;
+    }
+
     private void load(int n) {
+        if (busy()) return;
         var stored = Modules.read(Modules.profile(String.valueOf(n)));
         // Without the way back nothing is replaced.
         if (!stored.isEmpty() && !Modules.write(Modules.profile(BEFORE), Modules.store())) {

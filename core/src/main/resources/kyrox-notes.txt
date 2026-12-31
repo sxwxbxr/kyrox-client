@@ -11,7 +11,8 @@
 + Profile (bei Alltag): Drei Plätze für alle Schalter und Einstellungen, eine Taste wechselt zum nächsten. Überschreiben braucht einen zweiten Klick, das letzte Laden lässt sich zurücknehmen.
 ~ Menü: Die Suche findet auch einzelne Einstellungen, mehrere Wörter in beliebiger Reihenfolge und «ue» für «ü».
 ! Todespunkt: Hinlaufen geht nur in derselben Dimension und nur, wenn AFK-Mining aus ist.
-! Profile: Tasten, Texte wie die Handy-Adresse, Orte und der Schalter von AFK-Mining gehören nicht dazu.
+! Profile: Tasten, Texte wie die Handy-Adresse, Orte, der Schalter von AFK-Mining sowie «Koordinaten mitschicken» und «Servername mitschicken» gehören nicht dazu.
+! Profile: Laden geht nicht, solange AFK-Mining an ist oder die Figur heimkehrt.
 # Warnungen | Warnen ab übrigen Nutzungen | – | 30 | Warnings.nutzungen=30
 % Todespunkt | Gemerkte Tode | – | 5 | DeathPoint#KEPT=5
 % Profile | Plätze | – | 3 | Profiles#COUNT=3
