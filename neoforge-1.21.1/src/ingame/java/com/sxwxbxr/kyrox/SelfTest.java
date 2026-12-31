@@ -716,6 +716,15 @@ public final class SelfTest {
     }
 
     private void curios() throws Exception {
+        reset();
+        set("warnungen", "nutzungen", 30.0);
+        Hud.notice("-");
+        turn("warnungen", true);
+        // The back slot takes only tagged items, which the one of vanilla is not.
+        cmd("curios replace curio 0 @p with elytra[damage=402]");
+        sleep(20);
+        check("warns about an Elytra in a Curios slot", notice().endsWith(": noch 29 Nutzungen"), notice());
+        turn("warnungen", false);
         for (String totem : List.of("avaritia:infinity_totem", "artifacts:chorus_totem")) {
             reset();
             cmd("curios clear @p");
@@ -2430,6 +2439,13 @@ public final class SelfTest {
         return get(() -> Modules.PROCURE.running());
     }
 
+    /** Fills every free slot. */
+    private void stuff() throws Exception {
+        int free = get(() -> (int) p().getInventory().items.stream().filter(net.minecraft.world.item.ItemStack::isEmpty).count());
+        cmd("give @p dirt " + 64 * free);
+        sleep(5);
+    }
+
     /** Nothing of the work stays in the world, and no material lies around. */
     private boolean tidy() throws Exception {
         return get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-5, -1, -5), p().blockPosition().offset(5, 3, 5))
@@ -2471,7 +2487,23 @@ public final class SelfTest {
         sleep(20);
         check("stops on the button and loses nothing", begun && burning && ended && tidy() && count("raw_iron") + count("iron_ingot") == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", raw " + count("raw_iron") + ", ingots " + count("iron_ingot") + ", furnace " + count("furnace"));
 
-        for (String kind : List.of("chests", "stale", "grid", "ordered", "refused", "mine", "barehanded")) {
+        cmd("clear @p");
+        cmd("give @p oak_log 4");
+        cmd("give @p raw_iron 9");
+        cmd("give @p coal 8");
+        cmd("give @p cobblestone 20");
+        cmd("give @p stone_pickaxe");
+        sleep(10);
+        boolean smelts = order("minecraft:iron_block", 1, 2) && until(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-5, -1, -5), p().blockPosition().offset(5, 3, 5)).anyMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE)), 60);
+        sleep(60);
+        stuff();
+        boolean gaveUp = until(() -> !Modules.PROCURE.running(), 120);
+        sleep(20);
+        boolean stands = get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-6, -1, -6), p().blockPosition().offset(6, 3, 6)).anyMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE)));
+        boolean lies = get(() -> !p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(10)).isEmpty());
+        check("a full inventory at the oven loses nothing", smelts && gaveUp && !lies && (stands || count("raw_iron") + count("iron_ingot") + 9 * count("iron_block") == 9), smelts + " " + gaveUp + ", oven stands " + stands + ", on the ground " + lies + ", iron " + (count("raw_iron") + count("iron_ingot")));
+
+        for (String kind : List.of("chests", "full", "stale", "grid", "ordered", "refused", "mine", "barehanded")) {
             boolean orders = kind.equals("ordered") || kind.equals("refused"), grid = kind.equals("grid") || orders;
             if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
             reset();
@@ -2513,7 +2545,7 @@ public final class SelfTest {
                 Map<String, Integer> all = Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20, "minecraft:oak_log", 20, "minecraft:cobblestone", 64);
                 if (grid) network.put(Stores.REFINED.label, all);
                 if (orders) network.put("Muster in Refined Storage", Map.of("minecraft:oak_planks", 1));
-                else {
+                if (!grid) {
                     chests.put("14 -60 -2 overworld", mine || bare ? Map.of("minecraft:coal", 20) : Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20));
                     chests.put("14 -60 2 overworld", Map.of("minecraft:oak_log", 20, "minecraft:cobblestone", 64));
                 }
@@ -2524,8 +2556,17 @@ public final class SelfTest {
             });
             Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
             if (mine || bare) turn("heimkehr", true);
+            if (kind.equals("chests")) {
+                cmd("give @p raw_iron[custom_name='\"Mine\"'] 3");
+                cmd("give @p iron_sword[enchantments={levels:{sharpness:1}}]");
+                sleep(10);
+                order("minecraft:iron_pickaxe", 6, 0);
+                var much = get(() -> Modules.PROCURE.last());
+                check("leaves a fifth in the storage", much.taken().getOrDefault("minecraft:raw_iron", 0L) == 16 && !much.missing().isEmpty(), much.toString());
+            }
             boolean started = order("minecraft:iron_pickaxe", 2, 2);
             if (orders) check("plans to order, " + kind, get(() -> Modules.PROCURE.last().steps().stream().anyMatch(s -> s.machine().equals("kyrox:network"))), "");
+            if (kind.equals("full")) stuff();
             boolean finished = until(() -> !Modules.PROCURE.running(), 300);
             sleep(20);
             Map<BlockPos, net.minecraft.world.level.block.Block> now = get(SelfTest::house);
@@ -2534,10 +2575,12 @@ public final class SelfTest {
             if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && tidy() && !get(() -> m("afkmining").enabled.value), state);
             else if (kind.equals("refused")) check("gives up when the network cannot make it", started && finished && whole && count("iron_pickaxe") == 0, state);
             else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
+            else if (kind.equals("full")) check("ends with a full inventory, all stays in the chest", started && finished && whole && count("iron_pickaxe") == 0 && tidy() && (inBox(first, "raw_iron") == 20 || inBox(first, "raw_iron") == -1), state);
             else if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
             else {
                 int left = inBox(first, "raw_iron");
                 check("fetches and makes two pickaxes, " + kind, started && finished && whole && count("iron_pickaxe") == 2 && (left == 14 || left == -1) && tidy(), state);
+                if (kind.equals("chests")) check("named and enchanted things stay", count("raw_iron") == 3 && count("iron_sword") == 1, count("raw_iron") + " " + count("iron_sword"));
                 check("leaves the named ingots, " + kind, count("iron_ingot") == 0 && (left == -1 || inBox(first, "iron_ingot") == 2), "");
             }
         }
@@ -2773,6 +2816,8 @@ public final class SelfTest {
         reset();
         for (String n : new String[] {"1", "2", "3", "vorher"}) java.nio.file.Files.deleteIfExists(Modules.profile(n));
         Hud.notice("-");
+        // The profiles of an earlier run may have saved another one.
+        set("warnungen", "nutzungen", 30.0);
         turn("warnungen", true);
         cmd("item replace entity @p hotbar.0 with diamond_pickaxe[damage=1500]");
         cmd("item replace entity @p hotbar.1 with golden_pickaxe");
@@ -2785,6 +2830,30 @@ public final class SelfTest {
         sleep(10);
         check("warns at 30 uses", notice().endsWith(": noch 30 Nutzungen"), notice());
         shot("helpers-tool");
+        Hud.notice("-");
+        cmd("item replace entity @p armor.head with iron_helmet[damage=134]");
+        cmd("item replace entity @p armor.legs with iron_leggings[damage=100]");
+        cmd("item replace entity @p armor.chest with elytra[damage=431]");
+        sleep(10);
+        check("31 uses left of armour are enough, a spent Elytra has none", notice().endsWith(": noch 0 Nutzungen") && !notice().contains(", "), notice());
+        shot("helpers-elytra");
+        turn("warnungen", false);
+        cmd("item replace entity @p armor.legs with iron_leggings[damage=195]");
+        cmd("item replace entity @p armor.feet with iron_boots[damage=194]");
+        sleep(10);
+        Hud.notice("-");
+        turn("warnungen", true);
+        sleep(10);
+        check("one notice for all worn", notice().split(": noch ").length == 3 && notice().contains(": noch 1 Nutzung, ") && notice().endsWith(": noch 30 Nutzungen"), notice());
+        shot("helpers-armour");
+        set("warnungen", "ruestung", false);
+        Hud.notice("-");
+        cmd("item replace entity @p armor.head with iron_helmet[damage=160]");
+        sleep(10);
+        check("nothing about armour when switched off", notice().equals("-"), notice());
+        cmd("item replace entity @p armor.head with air");
+        sleep(10);
+        set("warnungen", "ruestung", true);
         on(() -> p().getInventory().selected = 1);
         Hud.notice("-");
         for (int i = 0; i < 36; i++) if (i > 1) cmd("item replace entity @p " + (i < 9 ? "hotbar." + i : "inventory." + (i - 9)) + " with dirt");

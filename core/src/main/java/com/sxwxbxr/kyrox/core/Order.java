@@ -120,6 +120,8 @@ public final class Order {
             else if (all.isEmpty()) offers.add(new Offer(item, UNKNOWN, null));
             for (Recipe r : all) {
                 Way w = new Way(r);
+                // Ordered somewhere else: nearly as good as lying in the stock.
+                if (w.open == 0) offers.add(new Offer(item, 2 * STOCK, w));
                 for (int i = 0; i < r.in.size(); i++) for (String s : new HashSet<>(r.in.get(i).items)) uses.computeIfAbsent(s, k -> new ArrayList<>()).add(new Use(w, i));
             }
         });
