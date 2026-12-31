@@ -32,6 +32,8 @@ try bytes stops a.txt "{0x2a, 0x0f, 0x12"", 0x34, 0x56, 0x78}"
 try name stops a.txt "by MadeUpName himself"
 try folder stops src/com/madeupname/A.txt x
 try properties stops config/kyrox.properties x=1
+try backup stops config/kyrox.properties.bak x
+try temporary stops config/kyrox-welt-0a.properties.tmp x
 try log stops run/x.log text
 try jar stops libs/foreign.jar x
 exit $failed

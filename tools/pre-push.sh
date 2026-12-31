@@ -9,7 +9,7 @@ report() { echo "pre-push: $1" >&2; bad=1; }
 secrets='(discord(app)?\.com/api/(v[0-9]+/)?webhooks/[0-9]{5,}|hooks\.slack\.com/services/[A-Z0-9]|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|sk-[A-Za-z0-9_-]{30,}|AKIA[0-9A-Z]{16}|xox[abpr]-[A-Za-z0-9-]{10,}|eyJ[A-Za-z0-9_-]{15,}\.eyJ[A-Za-z0-9_-]{15,}|-----BEGIN [A-Z ]*PRIVATE KEY)'
 paths='([A-Za-z]:[\\/]+[Uu]sers[\\/]+[A-Za-z0-9]|/(home|Users)/[a-z][A-Za-z0-9._-]+/|/c/Users/[A-Za-z0-9]|/[a-z]/Repositories/)'
 mail='[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}'
-files='(^|/)kyrox[^/]*\.properties$|\.log(\.[a-z]+)?$|(^|/)logs?/|(^|/)crash-reports/|\.env$|\.(pem|key|p12|jks)$'
+files='(^|/)kyrox[^/]*\.properties[^/]*$|\.log(\.[a-z]+)?$|(^|/)logs?/|(^|/)crash-reports/|\.env$|\.(pem|key|p12|jks)$'
 
 # Names that must not get out, one per line. The list itself stays on this computer, in the folder of Git.
 words=$(git rev-parse --path-format=absolute --git-common-dir)/info/private-words

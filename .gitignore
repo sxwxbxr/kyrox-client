@@ -11,8 +11,7 @@ worktrees/
 *.log
 *.log.err
 # Settings of a player can hold the address of a phone message.
-kyrox.properties
-kyrox-*.properties
+kyrox*.properties*
 # Foreign mods and own builds stay out, only the Gradle wrapper belongs in.
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
