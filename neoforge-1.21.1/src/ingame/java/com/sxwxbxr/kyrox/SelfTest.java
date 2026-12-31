@@ -3714,6 +3714,7 @@ public final class SelfTest {
             long start = System.currentTimeMillis();
             turn("autofight", true);
             boolean won = until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0("zombie") == 0; }, 60);
+            if (!won) LOG.info("SELFTEST group stands: {}, player {}, {}", get(() -> Modules.AUTO_FIGHT.status()), get(() -> p().position() + " " + p().level().getDifficulty()), get(() -> com.sxwxbxr.kyrox.Targets.near(p(), 40, false, false, false).stream().map(e -> e.getType() + " " + e.position() + " age " + e.tickCount).toList()));
             check("group with iron sword, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, zombies left %d", (System.currentTimeMillis() - start) / 1000.0, low[0], alive("zombie")));
             turn("autofight", false);
         }
