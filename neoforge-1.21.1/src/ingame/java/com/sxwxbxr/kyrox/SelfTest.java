@@ -145,6 +145,7 @@ public final class SelfTest {
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
             part(parts, "waypoint", this::waypoint);
+            part(parts, "worlds", this::worlds);
             part(parts, "home", () -> home(parts.contains("long") ? 24 : 8));
             part(parts, "park", this::park);
             part(parts, "phone", this::phone);
@@ -2257,6 +2258,35 @@ public final class SelfTest {
 
     /** Set by the probe when JourneyMap is there. */
     static java.util.function.BiConsumer<String, BlockPos> waypoint;
+
+    /** Marks of one world must not lead anywhere in another one. */
+    private void worlds() throws Exception {
+        reset();
+        String here = get(() -> Worlds.id(MC()));
+        check("tells the world apart", here != null && here.length() == 16, here);
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+        turn("heimkehr", true);
+        sleep(5);
+        boolean ready = get(() -> Modules.HOME.incomplete() == null);
+        on(Modules::save);
+        on(() -> Modules.enter("0123456789abcdef"));
+        check("another world has no marks", ready && get(() -> Modules.HOME.base() == null && Modules.HOME.incomplete() != null), get(() -> String.valueOf(Modules.HOME.incomplete())));
+        on(() -> Modules.enter(null));
+        check("an unknown world is none", get(() -> Modules.HOME.incomplete() != null && !Modules.known()), get(() -> Modules.HOME.incomplete()));
+        on(() -> Modules.enter(here));
+        check("back again they are there", get(() -> Modules.HOME.incomplete() == null && Modules.HOME.base().x2() == 16), "");
+        cmd("execute in minecraft:the_nether run tp @p 0 100 0");
+        until(() -> MC().level.dimension() == net.minecraft.world.level.Level.NETHER, 60);
+        check("another dimension is the same world", here.equals(get(() -> Worlds.id(MC()))), get(() -> MC().level.dimension().location().toString()));
+        cmd("execute in minecraft:overworld run tp @p 0.5 -60 0.5");
+        until(() -> MC().level.dimension() == net.minecraft.world.level.Level.OVERWORLD, 60);
+        turn("heimkehr", false);
+        String kept = java.nio.file.Files.readString(Modules.FILE);
+        check("the common file has no marks", !kept.contains("heimkehr.ecke1") && kept.contains("heimkehr.essen"), "");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(Modules::save);
+    }
 
     private void waypoint() throws Exception {
         reset();

@@ -58,7 +58,6 @@ public final class Home extends Module {
     private final Setting.Places found = places("funde", "Gefunden", this::visit);
 
     /** What was seen in the storage at the last visit. */
-    private static final java.nio.file.Path FILE = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("kyrox-lager.properties");
     private static final int SHOWN = 8;
     private final Stock stock = new Stock();
     private String asked;
@@ -90,10 +89,18 @@ public final class Home extends Module {
         waypoints.none = "Keine in dieser Dimension";
         waypoints.act = "NEHMEN";
         found.own = waypoints.own = false;
+        for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2)) s.perWorld = true;
     }
 
     public void waypoints(java.util.function.Function<LocalPlayer, List<String>> source) {
         this.source = source;
+    }
+
+    /** Into another world: neither the marks nor the content of the chests hold there. */
+    public void moved() {
+        if (running()) stop(MC.player);
+        stock.load(Modules.known() ? Modules.read(Modules.file("lager")) : new java.util.Properties());
+        asked = null;
     }
 
     private void chosen(String line) {
@@ -131,7 +138,8 @@ public final class Home extends Module {
     }
 
     /** @return what is wrong with the marks, or null */
-    String incomplete() {
+    public String incomplete() {
+        if (!Modules.known()) return "diese Welt lässt sich nicht von anderen unterscheiden";
         Zone base = base(), room = room();
         Zone.Spot gate = target();
         if (gate == null) return typed.value.isBlank() ? "der Startpunkt fehlt" : "die Koordinaten sind nicht lesbar, richtig ist zum Beispiel 100 64 -200";
@@ -406,7 +414,7 @@ public final class Home extends Module {
         if (network) items.putAll(Stores.REFINED.read(p));
         else for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem()) items.merge(Recipes.id(s.getItem()), s.getItem().getCount(), Integer::sum);
         stock.put(name(p, chest), items);
-        Modules.write(FILE, stock.save());
+        if (Modules.known()) Modules.write(Modules.file("lager"), stock.save());
         asked = null;
     }
 
@@ -448,7 +456,7 @@ public final class Home extends Module {
     }
 
     @Override protected void onEnable(LocalPlayer p) {
-        stock.load(Modules.read(FILE));
+        stock.load(Modules.known() ? Modules.read(Modules.file("lager")) : new java.util.Properties());
         asked = null;
         String why = incomplete();
         if (why != null) Modules.message("Heimkehren: " + why);

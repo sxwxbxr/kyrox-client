@@ -1,6 +1,7 @@
 package com.sxwxbxr.kyrox;
 
 import com.sxwxbxr.kyrox.core.Notes;
+import com.sxwxbxr.kyrox.core.Saved;
 import com.sxwxbxr.kyrox.core.Setting;
 import com.sxwxbxr.kyrox.modules.AfkMining;
 import com.sxwxbxr.kyrox.modules.Anti;
@@ -99,6 +100,10 @@ public final class Modules {
         Module.MC = Minecraft.getInstance();
         Hands.tick(p);
         boolean ok = p != null;
+        if (ok && Module.MC.level != level) {
+            level = Module.MC.level;
+            enter(Worlds.id(Module.MC));
+        }
         if (ok && !checked) check();
         try {
             if (ok) SHELTER.step(p);
@@ -174,7 +179,7 @@ public final class Modules {
         seen = stored.isEmpty() ? Notes.all().get(0).id() : stored.getProperty("menue.version", "");
         for (Module m : ALL) {
             m.enabled.load(stored.getProperty(m.id + ".an"));
-            for (Setting<?> s : m.settings) s.load(stored.getProperty(m.id + "." + s.key));
+            for (Setting<?> s : m.settings) if (!s.perWorld) s.load(stored.getProperty(m.id + "." + s.key));
         }
         // Never starts by itself after a crash.
         AFK_MINING.enabled.value = false;
@@ -186,26 +191,54 @@ public final class Modules {
         out.setProperty("menue.version", seen);
         for (Module m : ALL) {
             out.setProperty(m.id + ".an", m.enabled.save());
-            for (Setting<?> s : m.settings) out.setProperty(m.id + "." + s.key, s.save());
+            for (Setting<?> s : m.settings) if (!s.perWorld) out.setProperty(m.id + "." + s.key, s.save());
         }
         write(FILE, out);
+        if (world == null) return;
+        Properties here = new Properties();
+        for (Module m : ALL) for (Setting<?> s : m.settings) if (s.perWorld && !s.save().isEmpty()) here.setProperty(m.id + "." + s.key, s.save());
+        Path file = file("welt");
+        if (!here.isEmpty() || Files.exists(file)) write(file, here);
+    }
+
+    private static Object level;
+    /** The world the player is in, null when it cannot be told apart from others. */
+    private static String world;
+
+    /** A dimension of the same world changes nothing. */
+    static void enter(String id) {
+        if (java.util.Objects.equals(id, world)) return;
+        world = id;
+        Properties stored = id == null ? new Properties() : read(file("welt"));
+        for (Module m : ALL) for (Setting<?> s : m.settings) if (s.perWorld) {
+            s.reset();
+            s.load(stored.getProperty(m.id + "." + s.key));
+        }
+        HOME.moved();
+    }
+
+    public static boolean known() {
+        return world != null;
+    }
+
+    /** One of the files of this world. */
+    public static Path file(String kind) {
+        return FILE.resolveSibling("kyrox-" + kind + "-" + world + ".properties");
     }
 
     public static Properties read(Path file) {
         Properties out = new Properties();
-        if (Files.exists(file)) {
-            try (var in = Files.newBufferedReader(file)) {
-                out.load(in);
-            } catch (IOException | IllegalArgumentException e) {
-                Kyrox.LOG.warn("Cannot read {}", file, e);
-            }
+        try {
+            Saved.read(file, out);
+        } catch (IOException e) {
+            Kyrox.LOG.warn("Cannot read all of {}, it stays as a copy beside it", file, e);
         }
         return out;
     }
 
     public static void write(Path file, Properties values) {
-        try (var out = Files.newBufferedWriter(file)) {
-            values.store(out, "Kyrox Client");
+        try {
+            Saved.write(file, values, "Kyrox Client");
         } catch (IOException e) {
             Kyrox.LOG.warn("Cannot write {}", file, e);
         }
