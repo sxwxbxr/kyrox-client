@@ -345,13 +345,21 @@ public final class Shelter extends Module {
             age = closed = blocked = 0;
             return;
         }
+        // Mobs need to see their victim to hit, the player does not: whoever waits outside is beaten through the wall first.
+        List<LivingEntity> siege = Targets.near(p, 3, false, false, false);
+        AABB here = new AABB(feet).expandTowards(0, 1, 0).deflate(0.1);
+        List<LivingEntity> inside = siege.stream().filter(e -> e.getBoundingBox().intersects(here)).toList();
+        // Walled in together: eating is no use before that one is dead.
+        if (!inside.isEmpty() && !Control.playerSteers()) {
+            Hands.release(this, p);
+            strike(p, inside);
+            return;
+        }
         boolean healthy = p.getHealth() >= p.getMaxHealth() * 0.9;
         int slot = healthy ? -1 : Use.healing(p);
         if (slot < 0 && p.getFoodData().getFoodLevel() < 18) slot = Use.food(p);
         if (slot >= 0) Use.start(this, p, slot);
         boolean hopeless = slot < 0 && p.getFoodData().getFoodLevel() < 18 && !Hands.using();
-        // Mobs need to see their victim to hit, the player does not: whoever waits outside is beaten through the wall first.
-        List<LivingEntity> siege = Targets.near(p, 3, false, false, false);
         if (slot < 0 || healthy || leaky) strike(p, siege);
         // A creeper lights up as soon as it sees the player again.
         boolean creeper = !p.level().getEntitiesOfClass(Creeper.class, p.getBoundingBox().inflate(8), Creeper::isAlive).isEmpty();

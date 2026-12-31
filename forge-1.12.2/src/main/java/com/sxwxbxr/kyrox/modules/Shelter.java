@@ -345,6 +345,14 @@ public final class Shelter extends Module {
         }
         // The player needs no line of sight either, so whoever waits outside is beaten through the wall.
         List<EntityLivingBase> siege = Targets.near(p, 3, false, false, false);
+        AxisAlignedBB here = new AxisAlignedBB(feet).expand(0, 1, 0).shrink(0.1);
+        List<EntityLivingBase> inside = siege.stream().filter(e -> e.getEntityBoundingBox().intersects(here)).collect(java.util.stream.Collectors.toList());
+        // Walled in together: eating is no use before that one is dead.
+        if (!inside.isEmpty() && !Control.playerSteers()) {
+            Hands.release(this, p);
+            strike(p, inside);
+            return;
+        }
         breached = siege.stream().anyMatch(mob -> hitsThrough(mob, p));
         boolean healthy = Weapons.health(p) >= p.getMaxHealth() * 0.9;
         int slot = healthy ? -1 : Use.healing(p);

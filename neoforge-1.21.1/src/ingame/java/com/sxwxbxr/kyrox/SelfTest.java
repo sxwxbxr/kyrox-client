@@ -134,6 +134,7 @@ public final class SelfTest {
             part(parts, "antifall", this::antifall);
             part(parts, "chests", this::chests);
             part(parts, "siege", this::siege);
+            part(parts, "guest", this::guest);
             part(parts, "crowd", this::crowd);
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
@@ -1946,6 +1947,34 @@ public final class SelfTest {
             if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
         }
         check("unattended among creepers", died == 0 && left == 0, "died " + died + ", left " + left + ", all killed " + cleared + " of " + rounds);
+    }
+
+    /** Walled in together with a zombie, with little health and something to eat. */
+    private void guest() throws Exception {
+        cmd("difficulty hard");
+        cmd("gamerule doMobSpawning false");
+        for (int round = 0; round < 5; round++) {
+            reset();
+            equip(true);
+            cmd("item replace entity @p hotbar.0 with iron_sword");
+            cmd("damage @p 10 minecraft:generic_kill");
+            sleep(3);
+            int before = deaths;
+            cmd("execute at @p run summon zombie ~ ~ ~ {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",count:1}]}");
+            until(() -> alive0("zombie") == 1, 5);
+            on(() -> Modules.SHELTER.start(p(), 1, 0, false));
+            float[] low = {20};
+            boolean[] closed = {false};
+            boolean dead = until(() -> {
+                low[0] = Math.min(low[0], p().getHealth());
+                closed[0] |= Modules.SHELTER.closed();
+                return deaths > before || alive0("zombie") == 0;
+            }, 15);
+            check("kills whoever is walled in with it " + round, dead && deaths == before && closed[0], "closed " + closed[0] + ", lowest " + low[0] + ", deaths " + (deaths - before));
+            on(Modules.SHELTER::reset);
+            cmd("kill @e[type=zombie]");
+        }
+        cmd("difficulty normal");
     }
 
     private void crowd() throws Exception {
