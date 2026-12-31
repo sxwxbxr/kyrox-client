@@ -203,7 +203,7 @@ public final class SelfTest {
     /** Every loss of health with its cause while mining unattended. */
     private static void watchHealth() {
         LocalPlayer p = p();
-        if (p == null || !m("afkmining").active()) return;
+        if (p == null || !m("afkmining").active() && !m("autofight").active()) return;
         float now = p.getHealth();
         if (now < seen) {
             var by = p.getLastDamageSource();
@@ -1837,7 +1837,7 @@ public final class SelfTest {
                     LOG.info("SELFTEST left over: {} at {}, {} away, seen {}, player at {}, shelter {} closed {}, {}", e.getName().getString(), e.blockPosition(), p().distanceTo(e), p().hasLineOfSight(e), p().blockPosition(),
                             Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status());
             });
-            check("siege, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
+            check("siege, run " + run, won && deaths == before && low[0] > 0, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
                     deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);
         }
