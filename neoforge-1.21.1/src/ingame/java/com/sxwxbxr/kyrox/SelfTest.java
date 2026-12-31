@@ -2386,12 +2386,20 @@ public final class SelfTest {
         cmd("difficulty normal");
     }
 
+    /** Own class, so that nothing of the mod is loaded when it is missing. */
+    private static final class MekaFull {
+        /** A pack may set another capacity. */
+        static long points() {
+            return mekanism.common.config.MekanismConfig.gear.mekaSuitBaseEnergyCapacity.get();
+        }
+    }
+
     /** With little health in a tunnel in front of a witch: around the corner when there is a safe way, else walls right here. */
     /** The MekaSuit with so much of its charge, in percent. */
     private void suit(double percent) {
         String[] parts = {"head", "helmet", "chest", "bodyarmor", "legs", "pants", "feet", "boots"};
         for (int i = 0; i < 8; i += 2)
-            cmd("item replace entity @p armor." + parts[i] + " with mekanism:mekasuit_" + parts[i + 1] + "[mekanism:energy={energy_containers:[" + (long) (160000 * percent) + "L]}]");
+            cmd("item replace entity @p armor." + parts[i] + " with mekanism:mekasuit_" + parts[i + 1] + "[mekanism:energy={energy_containers:[" + (long) (MekaFull.points() / 100.0 * percent) + "L]}]");
     }
 
     /** Needs Mekanism on both sides. */

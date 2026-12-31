@@ -250,6 +250,7 @@ public final class SelfTest {
 
     private interface Function { DamageSource of(EntityPlayerMP player); }
 
+    private static final java.util.Set<String> NUMBERLESS = new java.util.HashSet<>();
     private static float seen = 20;
     private static final ArrayDeque<String> SLOTS = new ArrayDeque<>();
 
@@ -257,6 +258,11 @@ public final class SelfTest {
     private static void watchHealth() {
         EntityPlayerSP p = p();
         if (!m("afkmining").active()) return;
+        // Baritone crashes the game at a state without a number.
+        for (net.minecraft.util.math.BlockPos at : net.minecraft.util.math.BlockPos.getAllInBox(p.getPosition().add(-6, -4, -6), p.getPosition().add(6, 6, 6))) {
+            net.minecraft.block.state.IBlockState state = p.world.getBlockState(at);
+            if (net.minecraft.block.Block.BLOCK_STATE_IDS.get(state) < 0 && NUMBERLESS.add(state + " " + state.getClass().getName())) LOG.info("SELFTEST state without a number: {} {} at {}", state, state.getClass().getName(), at);
+        }
         float now = p.getHealth();
         if (now < seen) {
             LOG.info("SELFTEST hurt {} -> {}, bunker {} closed {}, fight: {}, near {}, at {}, charge {}, hand {}, ground {}, slots last second {}", seen, now,
