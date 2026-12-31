@@ -521,13 +521,13 @@ final class MenuScreen extends Screen {
 
     private void places(Ui ui, String id, Setting.Places l, int x, int y, int w, int row) {
         int bw = ui.px(150);
-        if (l.value.isEmpty()) ui.text(Type.BODY, l.key.equals("funde") ? "Nichts gefunden" : "Noch keine Kiste gesetzt", x + ui.px(16), y + row, 0, row, 0, Ui.MUTED);
-        else button(ui, id, "LISTE LEEREN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> l.value.clear());
+        if (l.value.isEmpty()) ui.text(Type.BODY, l.none, x + ui.px(16), y + row, 0, row, 0, Ui.MUTED);
+        else if (l.own) button(ui, id, "LISTE LEEREN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> l.value.clear());
         for (String place : new java.util.ArrayList<>(l.value)) {
             y += row;
             ui.text(Type.BODY, place, x + ui.px(16), y, 0, row, 0, Ui.MUTED);
-            button(ui, id + "." + place, "HINGEHEN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
-                onClose();
+            button(ui, id + "." + place, l.act, x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
+                if (l.act.equals("HINGEHEN")) onClose();
                 l.go.accept(place);
             });
         }

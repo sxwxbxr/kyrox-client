@@ -14,6 +14,13 @@ public record Zone(int x1, int y1, int z1, int x2, int y2, int z2, String dimens
             }
         }
 
+        /** Written by hand: three numbers, with commas or without, and maybe a dimension. @param dimension when none is written */
+        public static Spot typed(String text, String dimension) {
+            String t = text.replace(',', ' ').trim();
+            Spot full = read(t);
+            return full != null ? full : read(t + " " + dimension);
+        }
+
         @Override public String toString() {
             return x + " " + y + " " + z + " " + dimension;
         }

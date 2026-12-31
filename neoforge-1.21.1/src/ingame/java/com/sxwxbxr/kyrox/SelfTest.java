@@ -144,9 +144,9 @@ public final class SelfTest {
             part(parts, "leak", this::leak);
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
-            part(parts, "phone", this::phone);
-            part(parts, "home", () -> home(parts.contains("long") ? 20 : 5));
+            part(parts, "home", () -> home(parts.contains("long") ? 21 : 7));
             part(parts, "park", this::park);
+            part(parts, "phone", this::phone);
             part(parts, "dive", this::dive);
             part(parts, "flooded", this::flooded);
             part(parts, "fire", this::fire);
@@ -384,11 +384,14 @@ public final class SelfTest {
         sleep(10);
         check("a click opens the notes", get(() -> screen[0].notesAt()).startsWith("0 "), get(() -> screen[0].notesAt()));
         shot("notes-clicked");
+        // The newest notes can be too short to scroll.
+        click("version.1");
+        sleep(3);
         int[] row = zone("version.2");
         on(() -> { mouse(row[0] + row[2] * 3.0, row[1] + row[3] / 2.0); });
         sleep(3);
         on(() -> { for (int i = 0; i < 5; i++) screen[0].mouseScrolled(0, 0, 0, -1); });
-        check("the wheel scrolls the text", !get(() -> screen[0].notesAt()).equals("0 0"), get(() -> screen[0].notesAt()));
+        check("the wheel scrolls the text", !get(() -> screen[0].notesAt()).endsWith(" 0"), get(() -> screen[0].notesAt()));
         click("version.2");
         check("a click changes the version and starts at its top", get(() -> screen[0].notesAt()).equals("2 0"), get(() -> screen[0].notesAt()));
         key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
@@ -2168,10 +2171,10 @@ public final class SelfTest {
     /** The base stands between the mine and the start point: the straight way home would go through its walls. */
     private void home(int rounds) throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
-        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid");
+        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid", "time", "typed");
         int good = 0;
         for (int round = 0; round < rounds; round++) {
-            String kind = cases.get(round % 5);
+            String kind = cases.get(round % 7);
             reset();
             equip(true);
             cmd("gamerule doMobSpawning false");
@@ -2193,13 +2196,17 @@ public final class SelfTest {
             cmd("tp @p 17.5 -60 0.5");
             sleep(20);
             Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
-            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], kind.equals("typed") ? "" : marks[i + 1]);
+            // Three blocks too high, and no base at all.
+            set("heimkehr", "koordinaten", kind.equals("typed") ? "3, -57, 0" : "");
+            set("afkmining", "minuten", kind.equals("time") ? 0.1 : 0.0);
             set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
             turn("heimkehr", true);
             turn("afkmining", true);
             sleep(60);
             boolean started = get(() -> m("afkmining").enabled.value);
-            if (kind.equals("full") || kind.equals("shut")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
+            if (kind.equals("time")) cmd("give @p raw_iron 320");
+            if (kind.equals("full") || kind.equals("shut") || kind.equals("typed")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
             if (kind.equals("hungry")) { cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("grid")) { cmd("give @p raw_iron 320"); cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("toolless")) cmd("clear @p diamond_pickaxe");
@@ -2213,6 +2220,8 @@ public final class SelfTest {
                 case "grid" -> count("bread") >= 32 && count("raw_iron") == 0 && end.equals("null");
                 case "hungry" -> count("bread") >= 32 && end.equals("null");
                 case "toolless" -> count("diamond_pickaxe") == 1 && end.equals("null");
+                case "time" -> count("raw_iron") == 0 && end.contains("Zeit ist um, alles eingelagert");
+                case "typed" -> end.contains("Inventar voll, die Figur ist am Heimziel") && get(() -> p().blockPosition().distManhattan(new BlockPos(3, -60, 0))) <= 1;
                 default -> end.contains("ohne Abbauen");
             };
             Map<BlockPos, net.minecraft.world.level.block.Block> before = house, now = get(SelfTest::house);
@@ -2224,7 +2233,9 @@ public final class SelfTest {
                 set("heimkehr", "suche", "bread");
                 sleep(5);
                 List<?> found = get(() -> (List<?>) m("heimkehr").settings.stream().filter(v -> v.key.equals("funde")).findFirst().orElseThrow().value);
-                check("finds the bread in the storage", found.size() == 1 && found.get(0).toString().contains(kind.equals("grid") ? " 32 " : " 64 "), found.toString());
+                BlockPos box = kind.equals("grid") ? new BlockPos(15, -60, 3) : new BlockPos(14, -60, -2);
+                int bread = MC().getSingleplayerServer() == null ? -1 : MC().getSingleplayerServer().submit(() -> ((net.minecraft.world.Container) MC().getSingleplayerServer().overworld().getBlockEntity(box)).countItem(net.minecraft.world.item.Items.BREAD)).join();
+                check("finds the bread in the storage", found.size() == 1 && found.get(0).toString().contains(" " + bread + " "), found + ", in the chest " + bread);
                 if (kind.equals("hungry")) {
                     MenuScreen[] screen = new MenuScreen[1];
                     on(() -> {
@@ -2277,19 +2288,30 @@ public final class SelfTest {
         check("the button tells what is wrong", "ADRESSE FALSCH".equals(get(() -> m("handy").settings.stream().filter(v -> v.key.equals("test")).findFirst().orElseThrow().value)), "");
         on(() -> MC().setScreen(null));
         set("afkmining", "verlassen", false);
-        for (String event : List.of("DONE", "FULL", "LOW", "DEATH", "DISCONNECTED")) {
+        for (String event : List.of("STOPPED", "DONE", "FULL", "LOW", "TIME", "DEATH", "DISCONNECTED")) {
             String[] fill = new String[36];
             java.util.Arrays.fill(fill, "give @p raw_iron 64");
-            mineNothing(event.equals("FULL") ? fill : new String[0]);
+            set("afkmining", "minuten", event.equals("TIME") ? 0.05 : 0.0);
+            mineNothing(event.equals("FULL") ? fill : event.equals("STOPPED") ? new String[] {"clear @p diamond_pickaxe"}
+                    : event.equals("DONE") ? new String[] {"setblock 3 -60 0 diamond_ore", "setblock 3 -60 2 diamond_ore"} : new String[0]);
             // Everything was switched off for the new round.
             turn("handy", true);
             told().clear();
             if (event.equals("LOW")) cmd("damage @p 15 minecraft:magic");
-            if (event.equals("DEATH")) cmd("kill @p");
+            if (event.equals("DEATH")) {
+                cmd("summon zombie ~ ~ ~3 {PersistenceRequired:1b,Health:1f}");
+                sleep(5);
+                until(() -> alive0("zombie") == 0, 15);
+                cmd("summon witch ~ ~ ~6 {NoAI:1b,PersistenceRequired:1b}");
+                sleep(5);
+                cmd("damage @p 500 minecraft:mob_attack by @e[type=witch,limit=1]");
+            }
             if (event.equals("DISCONNECTED")) on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("phone test")));
-            boolean told = until(() -> told0().keySet().stream().anyMatch(e -> e.toString().equals(event)), 60);
+            boolean told = until(() -> told0().keySet().stream().anyMatch(e -> e.toString().equals(event.equals("TIME") ? "DONE" : event)), 60);
             check("tells the phone: " + event, told, told().keySet().toString());
             if (event.equals("DISCONNECTED")) {
+                // The own world cannot be joined again from here: without a server this part has to be the last one.
+                if (SERVER == null) return;
                 sleep(40);
                 rejoin();
             }
@@ -2352,15 +2374,10 @@ public final class SelfTest {
         sleep(5);
         check("its key ends it", !get(() -> m("afkmining").enabled.value) && until(() -> !Modules.SHELTER.running(), 20), "");
 
-        mineNothing("clear @p cobblestone");
-        boolean gone = until(() -> MC().player == null, 60);
-        check("leaves without blocks", gone && leftBecause().contains("kein Notbunker"), leftBecause());
-        if (gone) rejoin();
-
         set("afkmining", "verlassen", false);
         mineNothing("clear @p cobblestone");
-        gone = until(() -> MC().player == null, 35);
-        check("switched off: stays without blocks and keeps watching", !gone && get(() -> m("afkmining").enabled.value && m("autofight").enabled.value && !"null".equals(parked())), "");
+        boolean gone = until(() -> MC().player == null, 60);
+        check("switched off: stays without blocks and keeps watching", !gone && get(() -> m("afkmining").enabled.value && m("autofight").enabled.value && !"null".equals(parked())), gone ? leftBecause() : parked());
         if (gone) rejoin();
         cmd("damage @p 17.5 minecraft:magic");
         gone = until(() -> MC().player == null, 6);
@@ -2371,7 +2388,13 @@ public final class SelfTest {
         turn("afkmining", false);
         check("switching off opens it", until(() -> !Modules.SHELTER.running(), 25), "");
         set("afkmining", "verlassen", true);
+
+        mineNothing("clear @p cobblestone");
+        gone = until(() -> MC().player == null, 60);
+        check("leaves without blocks", gone && leftBecause().contains("kein Notbunker"), leftBecause());
         set("afkmining", "kisten", true);
+        // The own world cannot be joined again from here.
+        if (gone && SERVER != null) rejoin();
     }
 
     /** The pickaxe wears out during unattended mining and something for the next one is missing. */

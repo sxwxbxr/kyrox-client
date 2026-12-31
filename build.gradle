@@ -1,5 +1,5 @@
 subprojects {
-    version = '0.2.0-prerelease6'
+    version = '0.2.0-prerelease7'
     group = 'com.sxwxbxr.kyrox'
     repositories { mavenCentral() }
     tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }

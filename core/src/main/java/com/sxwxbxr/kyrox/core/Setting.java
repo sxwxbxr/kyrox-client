@@ -130,6 +130,10 @@ public abstract class Setting<T> {
     public static final class Places extends Setting<List<String>> {
         /** Walks to one of them. */
         public final Consumer<String> go;
+        /** What the menu shows for an empty list and on the button of an entry. */
+        public String none = "Noch keine Kiste gesetzt", act = "HINGEHEN";
+        /** Filled by the player, who can empty it as well. */
+        public boolean own = true;
 
         public Places(String key, String label, Consumer<String> go) {
             super(key, label, new ArrayList<>());

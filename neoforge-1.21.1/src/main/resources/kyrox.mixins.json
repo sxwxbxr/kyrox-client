@@ -14,6 +14,7 @@
     "LivingEntityMixin",
     "LocalPlayerMixin",
     "MinecraftMixin",
+    "MinedMixin",
     "PacketListenerMixin",
     "PlayerMixin"
   ],

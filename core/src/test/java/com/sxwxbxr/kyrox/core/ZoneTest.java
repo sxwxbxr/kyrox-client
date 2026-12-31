@@ -24,6 +24,13 @@ class ZoneTest {
         assertFalse(z.contains(Zone.Spot.read("5 5 5 the_nether")));
     }
 
+    @Test void coordinatesWrittenByHand() {
+        assertEquals("100 64 -200 overworld", Zone.Spot.typed(" 100, 64,-200", "overworld").toString());
+        assertEquals("1 2 3 the_nether", Zone.Spot.typed("1 2 3 the_nether", "overworld").toString());
+        assertNull(Zone.Spot.typed("100 -200", "overworld"));
+        assertNull(Zone.Spot.typed("", "overworld"));
+    }
+
     @Test void aSpotIsStoredAsItIsRead() {
         assertEquals("-4 64 12 overworld", Zone.Spot.read(" -4  64 12 overworld ").toString());
     }

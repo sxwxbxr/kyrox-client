@@ -45,6 +45,8 @@ public final class AfkMining extends Module {
     /** Ticks with too little charge and nothing coming in before the work ends. */
     private static final int DRAINED = 600;
 
+    private static final String TIME_UP = "Die eingestellte Zeit ist um";
+    private final Setting.Num minutes = num("minuten", "Dauer in Minuten (0 = unbegrenzt)", 0, 0, 720, 5);
     private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 4, 1, 16, 1);
     private final Setting.Bool leave = bool("verlassen", "Welt bei Gefahr verlassen (aus: Figur kann sterben)", true);
     private final Setting.Bool chests = bool("kisten", "Volles Inventar in Rucksack oder Kisten legen", true);
@@ -70,6 +72,7 @@ public final class AfkMining extends Module {
     /** Share of the health that is worth a message, once until it has doubled. */
     private static final float LOW = 0.3F;
     private boolean low;
+    private long started;
     /** Ticks after the world is gone in which the screen tells whether the connection broke. */
     private int gone;
     /** Why the work has ended and since when, while the player waits in the shelter; else null. */
@@ -83,6 +86,9 @@ public final class AfkMining extends Module {
     /** Waits without a shelter, which would stand in the base. */
     private boolean standing;
     private int tries;
+    /** The phone hears of the end only once it is clear how the player waits; ticks left for a shelter that takes several tries. */
+    private static final int UNSURE = 300;
+    private int untold;
     private final Surface surface = new Surface();
     private List<String> mined = java.util.Collections.emptyList();
     private boolean built;
@@ -146,6 +152,8 @@ public final class AfkMining extends Module {
             m.failed = false;
         }
         running = true;
+        Modules.MESSAGE.begin();
+        started = System.currentTimeMillis();
         low = standing = false;
         visited = 0;
         mined = blocks();
@@ -193,8 +201,9 @@ public final class AfkMining extends Module {
 
     /** The way home instead of the end. */
     private void end(LocalPlayer p, String why) {
-        if (!Modules.HOME.ready(p) || visited > 0) {
-            park(p, visited > 0 ? why + " (auch nach dem Heimweg)" : why);
+        boolean again = visited > 0 && !why.equals(TIME_UP);
+        if (!Modules.HOME.ready(p) || again) {
+            park(p, again ? why + " (auch nach dem Heimweg)" : why);
             return;
         }
         errand = why;
@@ -213,15 +222,15 @@ public final class AfkMining extends Module {
         switch (Modules.HOME.step(p, Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using())) {
             case GOING -> {}
             case FAILED -> {
-                boolean inside = Modules.HOME.base().contains(p.getBlockX(), p.getBlockY(), p.getBlockZ());
+                boolean inside = Modules.HOME.base() != null && Modules.HOME.base().contains(p.getBlockX(), p.getBlockY(), p.getBlockZ());
                 Modules.HOME.stop(p);
                 park(p, Modules.HOME.problem());
                 standing = inside;
                 if (inside) parked = parked.replace("Bewegen öffnet den Bunker.", "Die Figur wartet in der Basis, Bewegen beendet das.");
             }
             case DONE -> {
-                if (errand.equals(Afk.NO_WAY)) {
-                    park(p, "Nichts mehr abzubauen, alles eingelagert");
+                if (Modules.HOME.only() || errand.equals(TIME_UP) || errand.equals(Afk.NO_WAY)) {
+                    park(p, errand + (Modules.HOME.only() ? ", die Figur ist am Heimziel" : ", alles eingelagert"));
                     return;
                 }
                 visited = HELPED;
@@ -270,15 +279,16 @@ public final class AfkMining extends Module {
         if (!running) return;
         // Another player object: dead and back already, or in another dimension.
         if (!p.isAlive() || p != self) {
-            boolean died = !p.isAlive() || self.getHealth() <= 0;
+            boolean died = !p.isAlive() || self.getHealth() <= 0 || self.level().dimension() == p.level().dimension();
             Kyrox.LOG.info("AFK mining ended: {}", died ? "died" : "in another dimension");
-            if (died) Modules.MESSAGE.tell(Phone.Event.DEATH, "Gestorben beim AFK-Mining.");
-            else Modules.MESSAGE.tell(Phone.Event.STOPPED, "AFK-Mining gestoppt, die Figur ist in einer anderen Dimension.");
+            String by = Modules.MESSAGE.attacker();
+            if (died) Modules.MESSAGE.tell(Phone.Event.DEATH, "Gestorben nach #", "Gestorben", by == null ? "AFK-Mining ist beendet." : "Zuletzt getroffen von: " + by + ".");
+            else Modules.MESSAGE.tell(Phone.Event.STOPPED, "AFK-Mining gestoppt nach #", "AFK-Mining gestoppt", "Die Figur ist in einer anderen Dimension.");
             enabled.value = false;
             return;
         }
         float share = p.getHealth() / p.getMaxHealth();
-        if (share <= LOW && !low) Modules.MESSAGE.tell(Phone.Event.LOW, "Wenig Leben beim AFK-Mining, noch " + Math.round(p.getHealth()) + " von " + Math.round(p.getMaxHealth()) + ".");
+        if (share <= LOW && !low) Modules.MESSAGE.tell(Phone.Event.LOW, "Wenig Leben: " + Math.round(p.getHealth()) + " von " + Math.round(p.getMaxHealth()), "Wenig Leben", "AFK-Mining läuft noch.");
         low = share <= LOW || low && share < 2 * LOW;
         if (leave.value && (Modules.SHELTER.failed || before.keySet().stream().anyMatch(m -> m.failed))) {
             leaving = "Eine Schutzfunktion ist ausgefallen";
@@ -296,7 +306,7 @@ public final class AfkMining extends Module {
         // Again and again at the same place means that there is no way on.
         if (rising && !rose) again(p);
         boolean busy = rising || Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Modules.RESTOCK.running() || Hands.using();
-        depot.tick(p, chests.value && !Modules.HOME.ready(p) && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
+        depot.tick(p, chests.value && (!Modules.HOME.ready(p) || Modules.HOME.only()) && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
         busy |= depot.running();
         if (!busy) arm(p);
         if (p.position().distanceTo(place) > 3) {
@@ -352,6 +362,10 @@ public final class AfkMining extends Module {
         drained = Modules.AUTO_FIGHT.uncharged() && !Modules.AUTO_FIGHT.charging() ? drained + 1 : 0;
         if (drained > DRAINED && !busy) {
             end(p, "Die Rüstung hat kaum noch Strom");
+            return;
+        }
+        if (minutes.value > 0 && System.currentTimeMillis() - started >= minutes.value * 60000 && !busy) {
+            end(p, TIME_UP);
             return;
         }
         boolean tools = tools(p);
@@ -426,7 +440,14 @@ public final class AfkMining extends Module {
         depot.stop(p);
         BaritoneLink.stop();
         p.displayClientMessage(Component.literal(parked), false);
-        Modules.MESSAGE.tell(why.equals(Afk.FULL_UP) ? Phone.Event.FULL : why.equals(Afk.NO_WAY) ? Phone.Event.DONE : Phone.Event.STOPPED, "AFK-Mining gestoppt: " + why + ". Die Figur geht in den Notbunker.");
+        untold = UNSURE;
+    }
+
+    private void tellEnd(boolean walled) {
+        String waits = standing ? "Die Figur wartet in der Basis." : walled ? "Die Figur wartet im Notbunker." : "Die Figur steht ungeschützt da, der Notbunker gelang bisher nicht.";
+        if (cause.startsWith(TIME_UP) || cause.startsWith(Afk.NO_WAY)) Modules.MESSAGE.tell(Phone.Event.DONE, "Fertig nach #", "AFK-Mining fertig", cause + ". " + waits);
+        else if (cause.startsWith(Afk.FULL_UP)) Modules.MESSAGE.tell(Phone.Event.FULL, "Inventar voll nach #", "Inventar voll", cause + ". " + waits);
+        else Modules.MESSAGE.tell(Phone.Event.STOPPED, walled ? "Eingemauert, wartet auf dich" : standing ? "Gestoppt, wartet in der Basis" : "Gestoppt, steht ungeschützt", "AFK-Mining gestoppt", cause + ". " + waits);
     }
 
     private void guard(LocalPlayer p) {
@@ -441,6 +462,10 @@ public final class AfkMining extends Module {
         if (Control.playerSteers() || built && !shelter.stays()) {
             enabled.value = false;
             return;
+        }
+        if (untold > 0 && (standing || shelter.closed() || --untold == 0)) {
+            untold = 0;
+            tellEnd(shelter.closed());
         }
         if (standing) return;
         if (built && shelter.holding()) return;
@@ -501,7 +526,7 @@ public final class AfkMining extends Module {
             // The player leaving by hand needs no message.
             if (gone > 0 && --gone >= 0 && MC.screen instanceof DisconnectedScreen) {
                 gone = 0;
-                Modules.MESSAGE.tell(Phone.Event.DISCONNECTED, "Vom Server getrennt, AFK-Mining ist beendet.");
+                Modules.MESSAGE.tell(Phone.Event.DISCONNECTED, "Verbindung weg nach #", "Verbindung weg", "AFK-Mining ist beendet.");
             }
             return;
         }
@@ -513,7 +538,7 @@ public final class AfkMining extends Module {
         leaving = null;
         Kyrox.LOG.info("AFK mining left the world: {}, at {}, {}", why, p.blockPosition().toShortString(), Modules.SHELTER.state(p));
         onDisable(p);
-        Modules.MESSAGE.tell(Phone.Event.DISCONNECTED, "AFK-Mining hat die Welt verlassen: " + why + ".");
+        Modules.MESSAGE.tell(Phone.Event.DISCONNECTED, "Welt verlassen nach #", "Welt verlassen", why + ".");
         Component reason = Component.literal(why);
         boolean local = MC.isLocalServer();
         MC.level.disconnect();

@@ -49,6 +49,8 @@ public final class Home extends Module {
 
     private final Setting.Spot corner1 = spot("ecke1", "Basis, erste Ecke"), corner2 = spot("ecke2", "Basis, gegenüberliegende Ecke");
     private final Setting.Spot start = spot("start", "Startpunkt vor der Basis");
+    private final Setting.Text typed = text("koordinaten", "Oder Koordinaten eintippen (x y z)", "");
+    private final Setting.Places waypoints = places("wegpunkte", "Oder JourneyMap-Wegpunkt", line -> chosen(line));
     private final Setting.Spot room1 = spot("lager1", "Kistenraum, erste Ecke"), room2 = spot("lager2", "Kistenraum, gegenüberliegende Ecke");
     private final Setting.Num meals = num("essen", "Essen mitnehmen", 32, 8, 128, 8);
 
@@ -63,6 +65,15 @@ public final class Home extends Module {
     /** Ticks since the storage network was asked for something; it answers later. */
     private int asking;
 
+    /** From JourneyMap, when it is there. */
+    private java.util.function.Function<LocalPlayer, List<String>> source;
+    /** Where the ways lead; a typed height or that of a waypoint can be some blocks off. */
+    private BlockPos gate;
+    private boolean settled;
+    /** The way to the start point digs only where there is no other one, and again tries without once under the open sky: buildings nobody has marked stay whole. */
+    private boolean digs, outside;
+    private static final int NEAR = 24, OFF = 6;
+
     private Leg leg = Leg.OFF;
     private final List<BlockPos> chests = new ArrayList<>();
     private BlockPos chest;
@@ -75,6 +86,31 @@ public final class Home extends Module {
 
     public Home() {
         super(Category.BARITONE, "heimkehr", "Heimkehren");
+        found.none = "Nichts gefunden";
+        waypoints.none = "Keine in dieser Dimension";
+        waypoints.act = "NEHMEN";
+        found.own = waypoints.own = false;
+    }
+
+    public void waypoints(java.util.function.Function<LocalPlayer, List<String>> source) {
+        this.source = source;
+    }
+
+    private void chosen(String line) {
+        typed.value = line.substring(line.lastIndexOf(" · ") + 3);
+        Modules.save();
+    }
+
+    /** What is typed goes before the mark. */
+    private Zone.Spot target() {
+        if (typed.value.isBlank()) return Zone.Spot.read(start.value);
+        Zone base = base();
+        return Zone.Spot.typed(typed.value, base != null ? base.dimension() : MC.level == null ? "" : MC.level.dimension().location().getPath());
+    }
+
+    /** Only a place to go to and wait, without base and chests. */
+    boolean only() {
+        return corner1.value.isEmpty() && corner2.value.isEmpty() && room1.value.isEmpty() && room2.value.isEmpty();
     }
 
     /** The marked base, or null. */
@@ -97,9 +133,10 @@ public final class Home extends Module {
     /** @return what is wrong with the marks, or null */
     String incomplete() {
         Zone base = base(), room = room();
-        Zone.Spot gate = Zone.Spot.read(start.value);
+        Zone.Spot gate = target();
+        if (gate == null) return typed.value.isBlank() ? "der Startpunkt fehlt" : "die Koordinaten sind nicht lesbar, richtig ist zum Beispiel 100 64 -200";
+        if (only()) return null;
         if (base == null) return "die Basis ist nicht markiert";
-        if (gate == null) return "der Startpunkt fehlt";
         if (room == null) return "der Kistenraum ist nicht markiert";
         if (!gate.dimension().equals(base.dimension()) || !room.dimension().equals(base.dimension())) return "Basis, Startpunkt und Kistenraum liegen nicht in derselben Dimension";
         if (base.contains(gate)) return "der Startpunkt liegt in der Basis";
@@ -108,7 +145,7 @@ public final class Home extends Module {
 
     /** Switched on, marked, and in the same dimension. */
     boolean ready(LocalPlayer p) {
-        return active() && incomplete() == null && base().dimension().equals(p.level().dimension().location().getPath());
+        return active() && incomplete() == null && target().dimension().equals(p.level().dimension().location().getPath());
     }
 
     /** @param tooled a usable tool is there @param fits this one would be */
@@ -116,6 +153,11 @@ public final class Home extends Module {
         this.tooled = tooled;
         this.fits = fits;
         unreachable = 0;
+        Zone.Spot s = target();
+        gate = new BlockPos(s.x(), s.y(), s.z());
+        settled = typed.value.isBlank();
+        digs = false;
+        outside = sky(p);
         chests.clear();
         Kyrox.LOG.info("Way home from {}", p.blockPosition().toShortString());
         enter(p, Leg.OUT);
@@ -138,10 +180,9 @@ public final class Home extends Module {
         age = still = 0;
         place = p.position();
         BaritoneLink.stop();
-        BaritoneLink.gentle(leg != Leg.OUT);
+        BaritoneLink.gentle(leg != Leg.OUT || !digs);
         if (leg == Leg.OUT || leg == Leg.BACK) {
-            Zone.Spot s = Zone.Spot.read(start.value);
-            BaritoneLink.go(s.x(), s.y(), s.z());
+            BaritoneLink.go(gate.getX(), gate.getY(), gate.getZ());
         } else if (leg == Leg.IN) {
             BaritoneLink.beside(chest.getX(), chest.getY(), chest.getZ());
         }
@@ -168,13 +209,18 @@ public final class Home extends Module {
         return switch (leg) {
             case OFF -> Result.DONE;
             case OUT, BACK -> {
-                Zone.Spot s = Zone.Spot.read(start.value);
-                if (p.blockPosition().distManhattan(new BlockPos(s.x(), s.y(), s.z())) > 1 || !p.onGround()) yield walking(p);
-                if (leg == Leg.BACK) {
+                if (!settled) settle(p);
+                if (digs && !outside && leg == Leg.OUT && p.onGround() && sky(p)) {
+                    outside = true;
+                    digs = false;
+                    walk(p);
+                }
+                if (p.blockPosition().distManhattan(gate) > 1 || !p.onGround()) yield walking(p);
+                if (leg == Leg.BACK || only()) {
                     BaritoneLink.stop();
                     BaritoneLink.gentle(false);
                     leg = Leg.OFF;
-                    Kyrox.LOG.info("Back at the start point");
+                    Kyrox.LOG.info(only() ? "At the place to wait" : "Back at the start point");
                     yield Result.DONE;
                 }
                 yield begin(p);
@@ -196,6 +242,30 @@ public final class Home extends Module {
         };
     }
 
+    /** Near enough to see the ground there: the closest height at which the player can stand. */
+    private void settle(LocalPlayer p) {
+        if (Math.abs(p.getX() - gate.getX()) > NEAR || Math.abs(p.getZ() - gate.getZ()) > NEAR || !p.level().isLoaded(gate)) return;
+        settled = true;
+        for (int i = 0; i <= 2 * OFF; i++) {
+            BlockPos at = gate.above(i % 2 == 0 ? i / 2 : -(i + 1) / 2);
+            if (!free(p, at) || !free(p, at.above()) || free(p, at.below())) continue;
+            if (!at.equals(gate)) {
+                Kyrox.LOG.info("Place to stand for {}: {}", gate.toShortString(), at.toShortString());
+                gate = at;
+                walk(p);
+            }
+            return;
+        }
+    }
+
+    private static boolean sky(LocalPlayer p) {
+        return p.level().canSeeSky(p.blockPosition());
+    }
+
+    private static boolean free(LocalPlayer p, BlockPos at) {
+        return p.level().getBlockState(at).getCollisionShape(p.level(), at).isEmpty();
+    }
+
     /** In sight too: the server would open it through a wall as well, but no player could. */
     private static boolean reaches(LocalPlayer p, BlockPos at) {
         if (!p.canInteractWithBlock(at, 0)) return false;
@@ -211,6 +281,12 @@ public final class Home extends Module {
             still += BaritoneLink.working() ? 1 : 5;
         }
         if (still < STUCK) return Result.GOING;
+        if (leg == Leg.OUT && !digs) {
+            Kyrox.LOG.info("No way home without digging at {}", p.blockPosition().toShortString());
+            digs = true;
+            walk(p);
+            return Result.GOING;
+        }
         if (++tries < TRIES) {
             Kyrox.LOG.info("No step on the way home at {}: {}", p.blockPosition().toShortString(), BaritoneLink.describe());
             walk(p);
@@ -348,6 +424,14 @@ public final class Home extends Module {
     }
 
     @Override protected void tick(LocalPlayer p) {
+        if (source != null && p.tickCount % 20 == 0) {
+            try {
+                waypoints.value = new ArrayList<>(source.apply(p));
+            } catch (RuntimeException | LinkageError e) {
+                source = null;
+                Kyrox.LOG.error("This version of JourneyMap does not fit", e);
+            }
+        }
         if (query.value.equals(asked)) return;
         asked = query.value;
         found.value = stock.find(asked, id -> BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription().getString(), SHOWN);
