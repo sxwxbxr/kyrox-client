@@ -137,6 +137,7 @@ public final class SelfTest {
             part(parts, "crowd", this::crowd);
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
+            part(parts, "flooded", this::flooded);
             part(parts, "arm", this::arm);
             part(parts, "ledge", this::ledge);
             part(parts, "snipe", () -> snipe(false));
@@ -2514,6 +2515,35 @@ public final class SelfTest {
     }
 
     /** Under water during unattended mining: a deep shaft, a way around a corner and a chamber without a way out. */
+    /** An ore above a flooded gallery: Baritone wants to put a block where the player swims. */
+    private void flooded() throws Exception {
+        for (int round = 0; round < 8; round++) {
+            reset();
+            equip(true);
+            cmd("gamerule doMobSpawning false");
+            cmd("give @p cobblestone 128");
+            cmd("fill -12 -61 -12 12 -45 12 stone");
+            int deep = round % 4;
+            cmd("fill -4 -60 0 2 " + (deep == 0 ? -60 : -59) + " 0 water");
+            if (deep == 2) cmd("fill 2 -60 -2 2 -59 2 water");
+            if (deep == 3) { cmd("fill 1 -60 0 1 -56 0 water"); cmd("fill -4 -58 0 -3 -57 0 air"); }
+            else cmd("fill -4 -58 0 2 -58 0 air");
+            cmd("setblock 1 -56 1 diamond_ore");
+            cmd("setblock 2 -55 1 diamond_ore");
+            cmd("tp @p 1.5 -60 0.5");
+            sleep(5);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            set("afkmining", "kisten", false);
+            turn("afkmining", true);
+            long start = System.currentTimeMillis();
+            boolean got = until(() -> p() == null || p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 2, 100) && get(() -> p() != null);
+            check("mines above a flooded gallery " + round, got, (System.currentTimeMillis() - start) / 1000 + " s, " + get(() -> p() == null ? "gone" : BaritoneLink.describe() + " at " + p().blockPosition().toShortString()));
+            if (get(() -> p() == null)) return;
+            turn("afkmining", false);
+        }
+        cmd("fill -12 -60 -12 12 -45 12 air");
+    }
+
     private void dive() throws Exception {
         String[][] places = {
             {"shaft", "fill 0 -60 0 0 -49 0 water"},

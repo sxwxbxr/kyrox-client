@@ -96,6 +96,12 @@ public final class BaritoneLink {
         Api.go(x, y, z);
     }
 
+    /** Some blocks away from here, no matter where. */
+    public static void leave(int x, int y, int z) {
+        job = () -> leave(x, y, z);
+        Api.leave(x, y, z);
+    }
+
     public static void mine(List<String> blocks) {
         job = () -> mine(blocks);
         Api.main().getMineProcess().mineByName(blocks.toArray(new String[0]));
@@ -166,6 +172,23 @@ public final class BaritoneLink {
         static boolean working() {
             return main().getPathingControlManager().mostRecentInControl().filter(x -> x.isActive() && x != PAUSE).isPresent()
                     || main().getMineProcess().isActive() || main().getCustomGoalProcess().isActive() || main().getFollowProcess().isActive();
+        }
+
+        static void leave(int x, int y, int z) {
+            // GoalRunAway wants a position in the names of the plain game, which do not exist here.
+            main().getCustomGoalProcess().setGoalAndPath(new Goal() {
+                @Override public boolean isInGoal(int toX, int toY, int toZ) {
+                    return away(toX, toZ) >= 36;
+                }
+
+                @Override public double heuristic(int toX, int toY, int toZ) {
+                    return -4 * Math.sqrt(away(toX, toZ));
+                }
+
+                private int away(int toX, int toZ) {
+                    return (toX - x) * (toX - x) + (toZ - z) * (toZ - z);
+                }
+            });
         }
 
         static void go(int x, Integer y, int z) {

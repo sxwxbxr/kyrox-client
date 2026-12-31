@@ -59,6 +59,9 @@ public final class AfkMining extends Module {
     /** Restarts count together until the player is this far away or this many ticks went well; walking to and fro is no progress. */
     private static final int AWAY = 24, WELL = 2400;
     private int idle, full, restarts, trashWait, well;
+    /** From the same place Baritone would plan the same way again, so it goes some blocks away first. */
+    private static final int DETOUR = 200;
+    private int detour;
     private Vec3d place, trouble;
     private String leaving;
     /** Left the world, and is in it again. */
@@ -142,7 +145,7 @@ public final class AfkMining extends Module {
         running = true;
         mined = wanted();
         self = p;
-        idle = full = restarts = trashWait = 0;
+        idle = full = restarts = trashWait = detour = 0;
         depot.begin(p);
         place = p.getPositionVector();
         BaritoneLink.careful(TOOL_RESERVE, java.util.stream.StreamSupport.stream(Item.REGISTRY.spliterator(), false)
@@ -245,9 +248,14 @@ public final class AfkMining extends Module {
         if (Modules.RESTOCK.fetching() && (restarts > 1 || !tools(p))) Modules.RESTOCK.giveUp();
         if (!busy && !wanted().equals(mined)) {
             mined = wanted();
-            idle = restarts = 0;
+            idle = restarts = detour = 0;
             BaritoneLink.stop();
             BaritoneLink.mine(mined);
+        }
+        if (detour > 0 && !busy && (--detour == 0 || detour < DETOUR - 20 && !BaritoneLink.working())) {
+            detour = 0;
+            BaritoneLink.stop();
+            BaritoneLink.mine(wanted());
         }
         // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
         BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
@@ -266,7 +274,13 @@ public final class AfkMining extends Module {
                 again(p);
                 idle = 0;
                 BaritoneLink.stop();
-                BaritoneLink.mine(wanted());
+                if (p.isInWater() && restarts % 2 == 1) {
+                    surface.climb();
+                    BaritoneLink.mine(wanted());
+                } else {
+                    BaritoneLink.leave(p.getPosition().getX(), p.getPosition().getY(), p.getPosition().getZ());
+                    detour = DETOUR;
+                }
             }
             case TRASH -> {
                 if (trashWait-- <= 0 && !busy) {

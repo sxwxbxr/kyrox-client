@@ -5,6 +5,7 @@ import baritone.api.IBaritone;
 import baritone.api.Settings;
 import baritone.api.pathing.goals.Goal;
 import baritone.api.pathing.goals.GoalBlock;
+import baritone.api.pathing.goals.GoalRunAway;
 import baritone.api.pathing.goals.GoalXZ;
 import baritone.api.process.IBaritoneProcess;
 import baritone.api.process.PathingCommand;
@@ -103,6 +104,12 @@ public final class BaritoneLink {
         Api.go(x, y, z);
     }
 
+    /** Some blocks away from here, no matter where. */
+    public static void leave(int x, int y, int z) {
+        job = () -> leave(x, y, z);
+        Api.leave(x, y, z);
+    }
+
     public static void mine(List<String> blocks) {
         job = () -> mine(blocks);
         Api.main().getMineProcess().mineByName(blocks.toArray(String[]::new));
@@ -186,6 +193,10 @@ public final class BaritoneLink {
         static boolean working() {
             return main().getPathingControlManager().mostRecentInControl().filter(x -> x.isActive() && x != PAUSE).isPresent()
                     || main().getMineProcess().isActive() || main().getCustomGoalProcess().isActive() || main().getFollowProcess().isActive();
+        }
+
+        static void leave(int x, int y, int z) {
+            main().getCustomGoalProcess().setGoalAndPath(new GoalRunAway(6, new net.minecraft.core.BlockPos(x, y, z)));
         }
 
         static void go(int x, Integer y, int z) {

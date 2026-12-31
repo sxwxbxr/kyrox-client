@@ -54,13 +54,13 @@ class AfkTest {
         assertEquals(Action.END, act(job(20, 9, false, 9, 0, 0, 0)));
         assertEquals(Action.TRASH, act(job(20, 9, true, 2, 0, 0, 0)));
         assertEquals(Action.END, act(job(20, 9, true, 0, 200, 0, 0)));
-        assertEquals(Action.RESTART, act(job(20, 9, true, 9, 0, 600, 2)));
-        assertEquals(Action.END, act(job(20, 9, true, 9, 0, 600, 3)));
+        assertEquals(Action.RESTART, act(job(20, 9, true, 9, 0, 600, 4)));
+        assertEquals(Action.END, act(job(20, 9, true, 9, 0, 600, 5)));
     }
 
     @Test void neverLeavesWhenSwitchedOff() {
         assertEquals(Action.GO_ON, Afk.decide(at(1, 8, false, false, true), false).action());
-        assertEquals(Action.END, Afk.decide(job(20, 9, true, 9, 0, 600, 3), false).action());
+        assertEquals(Action.END, Afk.decide(job(20, 9, true, 9, 0, 600, 5), false).action());
     }
 
     @Test void namesEverythingMissing() {
