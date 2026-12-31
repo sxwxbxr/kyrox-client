@@ -2459,13 +2459,14 @@ public final class SelfTest {
         on(() -> p().setLastDeathLocation(java.util.Optional.of(net.minecraft.core.GlobalPos.of(MC().level.dimension(), made))));
         sleep(20);
         check("sets one waypoint", get(() -> marks.apply(made)).size() == 1 && get(() -> marks.apply(made)).get(0).startsWith("Todespunkt "), get(() -> marks.apply(made)).toString());
-        cmd("tp @p 7.5 -60 -5.5");
+        // Not where another part has died: JourneyMap keeps those marks.
+        cmd("tp @p -11.5 -60 9.5");
         sleep(10);
         int before = deaths;
         cmd("kill @p");
         until(() -> deaths > before, 20);
         sleep(40);
-        BlockPos real = new BlockPos(7, -60, -6);
+        BlockPos real = new BlockPos(-12, -60, 9);
         check("a real death has exactly one", get(() -> marks.apply(real)).size() == 1, get(() -> marks.apply(real)).toString());
         turn("todespunkt", false);
     }
@@ -2506,6 +2507,10 @@ public final class SelfTest {
         until(() -> deaths > before, 20);
         sleep(20);
         check("remembers the death", String.valueOf(value("todespunkt", "orte")).startsWith("[7 -60 -6 overworld"), value("todespunkt", "orte") + " " + notice());
+        cmd("tp @p 0.5 -60 0.5");
+        sleep(10);
+        on(() -> ((Setting.Places) m("todespunkt").settings.stream().filter(x -> x.key.equals("orte")).findFirst().orElseThrow()).go.accept("7 -60 -6 overworld"));
+        check("walks back to it", until(() -> p().blockPosition().closerThan(new BlockPos(7, -60, -6), 1.5), 30), notice() + " " + get(() -> p().blockPosition().toShortString()));
         String here = get(() -> Worlds.id(MC()));
         check("in the file of the world", Modules.kept("welt").getProperty("todespunkt.orte", "").startsWith("7 -60 -6 overworld"), "");
         turn("todespunkt", false);
