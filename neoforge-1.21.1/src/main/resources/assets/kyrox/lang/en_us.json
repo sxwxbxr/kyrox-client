@@ -63,6 +63,8 @@
   "kyrox.info.fastplace": "Setzt Blöcke ohne Pause zwischen den Klicks.",
   "key.kyrox.todespunkt": "Kyrox Client: Todespunkt",
   "kyrox.info.todespunkt": "Merkt sich je Welt, wo du gestorben bist, auch als Wegpunkt in JourneyMap.",
+  "key.kyrox.warnungen": "Kyrox Client: Warnungen",
+  "kyrox.info.warnungen": "Meldet, wenn das Werkzeug in der Hand fast kaputt oder dein Inventar voll ist.",
   "key.kyrox.jesus": "Kyrox Client: Jesus",
   "kyrox.info.jesus": "Läuft über Wasser. Ducken lässt dich eintauchen.",
   "key.kyrox.flight": "Kyrox Client: Flight",
