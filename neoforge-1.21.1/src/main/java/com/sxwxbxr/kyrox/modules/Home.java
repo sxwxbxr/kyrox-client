@@ -6,10 +6,12 @@ import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
+import com.sxwxbxr.kyrox.Machines;
 import com.sxwxbxr.kyrox.Recipes;
 import com.sxwxbxr.kyrox.Stores;
 import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.core.Setting;
+import com.sxwxbxr.kyrox.core.Order;
 import com.sxwxbxr.kyrox.core.Stock;
 import com.sxwxbxr.kyrox.core.Zone;
 import java.util.ArrayList;
@@ -84,6 +86,16 @@ public final class Home extends Module {
     private Predicate<ItemStack> fits;
     /** What still has to be brought out of the storage; null when the way is one of AFK mining. */
     private Map<String, Integer> errand;
+    /** Work at machines of the base for Procure; null when the way is another one. */
+    private java.util.ArrayDeque<Order.Step> work;
+    private java.util.function.BiPredicate<String, String> operates;
+    /** Of the current step: how many the inventory holds in the end, how much input is still to be put in. */
+    private int enough, input;
+    /** Own material lies in the machine. */
+    private boolean loaded;
+    /** Ticks without a new result after which a machine counts as standing still. */
+    static final int IDLE = 1200;
+    private int waiting, seen;
 
     public Home() {
         super(Category.BARITONE, "heimkehr", "Heimkehren");
@@ -161,13 +173,29 @@ public final class Home extends Module {
     /** @param tooled a usable tool is there @param fits this one would be */
     void go(LocalPlayer p, Predicate<LocalPlayer> tooled, Predicate<ItemStack> fits) {
         errand = null;
+        work = null;
         begin(p, tooled, fits);
     }
 
     /** Only fetches these plain items, stores nothing. */
     void fetch(LocalPlayer p, Map<String, Integer> items) {
         errand = new HashMap<>(items);
+        work = null;
         begin(p, x -> true, s -> false);
+    }
+
+    /** Lets machines in the base do these steps, each with a single kind of input. @param operates whether a kind of recipe is done by a block */
+    void operate(LocalPlayer p, List<Order.Step> steps, java.util.function.BiPredicate<String, String> operates) {
+        errand = Map.of();
+        work = new java.util.ArrayDeque<>(steps);
+        this.operates = operates;
+        loaded = false;
+        begin(p, x -> true, s -> false);
+    }
+
+    /** @return the step at which the work ended, null when all are done */
+    Order.Step open() {
+        return work == null ? null : work.peek();
     }
 
     private void begin(LocalPlayer p, Predicate<LocalPlayer> tooled, Predicate<ItemStack> fits) {
@@ -185,7 +213,10 @@ public final class Home extends Module {
     }
 
     void stop(LocalPlayer p) {
-        if (leg == Leg.WORK && p != null) p.closeContainer();
+        if (leg == Leg.WORK && p != null) {
+            if (work != null) empty(p);
+            p.closeContainer();
+        }
         leg = Leg.OFF;
         BaritoneLink.gentle(false);
     }
@@ -253,10 +284,17 @@ public final class Home extends Module {
                 yield Result.GOING;
             }
             case OPEN -> {
+                if (work != null && age > ANSWER && p.containerMenu == p.inventoryMenu) {
+                    Kyrox.LOG.info("Machine does not open: {}", chest.toShortString());
+                    // Never on to another one while own material lies in this one.
+                    if (loaded) yield fail(p, "Die Maschine bei " + chest.toShortString() + " geht nicht mehr auf, dort liegt noch Material");
+                    yield another(p) ? Result.GOING : fail(p, "Keine passende Maschine geht auf");
+                }
                 open(p);
                 yield Result.GOING;
             }
             case WORK -> {
+                if (work != null) yield operate(p);
                 work(p);
                 yield Result.GOING;
             }
@@ -317,11 +355,12 @@ public final class Home extends Module {
         // One chest behind a machine does not spoil the others.
         unreachable++;
         Kyrox.LOG.info("Chest out of reach: {}", chest.toShortString());
-        return another(p) ? Result.GOING : fail(p, "Kein Weg zu den Kisten ohne Abbauen");
+        return another(p) ? Result.GOING : fail(p, work != null ? "Kein Weg zur Maschine ohne Abbauen" : "Kein Weg zu den Kisten ohne Abbauen");
     }
 
     /** At the start point: which chests are there. */
     private Result begin(LocalPlayer p) {
+        if (work != null) return machine(p);
         Zone room = room();
         chests.clear();
         for (int cx = SectionPos.blockToSectionCoord(room.x1()); cx <= SectionPos.blockToSectionCoord(room.x2()); cx++)
@@ -342,6 +381,86 @@ public final class Home extends Module {
         return Result.GOING;
     }
 
+    /** The machines for the next step, nearest first. */
+    private Result machine(LocalPlayer p) {
+        Order.Step s = work.peek();
+        if (s == null) {
+            enter(p, Leg.BACK);
+            return Result.GOING;
+        }
+        Zone base = base();
+        chests.clear();
+        for (int cx = SectionPos.blockToSectionCoord(base.x1()); cx <= SectionPos.blockToSectionCoord(base.x2()); cx++)
+            for (int cz = SectionPos.blockToSectionCoord(base.z1()); cz <= SectionPos.blockToSectionCoord(base.z2()); cz++)
+                for (BlockEntity e : p.level().getChunk(cx, cz).getBlockEntities().values()) {
+                    BlockPos at = e.getBlockPos();
+                    if (base.contains(at.getX(), at.getY(), at.getZ()) && operates.test(s.machine(), BuiltInRegistries.BLOCK.getKey(e.getBlockState().getBlock()).toString())) chests.add(at.immutable());
+                }
+        chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
+        enough = p.getInventory().countItem(item(s.result())) + (int) s.made();
+        input = s.uses().values().iterator().next().intValue();
+        loaded = false;
+        Kyrox.LOG.info("{} {} at one of {} machines", s.made(), s.result(), chests.size());
+        return another(p) ? Result.GOING : fail(p, "In der Basis steht keine passende Maschine");
+    }
+
+    private static net.minecraft.world.item.Item item(String id) {
+        return BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
+    }
+
+    /** One click per tick: results out, material in. */
+    private Result operate(LocalPlayer p) {
+        AbstractContainerMenu m = p.containerMenu;
+        if (m == p.inventoryMenu) {
+            // Closed by the server or the player: again, what lies in it is ours.
+            leg = Leg.OPEN;
+            age = 0;
+            return Result.GOING;
+        }
+        if (age < CONTENT) return Result.GOING;
+        Order.Step s = work.peek();
+        List<Slot> in = Machines.inputs(m), out = Machines.outputs(m);
+        if (in.isEmpty() || out.isEmpty() || !loaded && (in.stream().anyMatch(Slot::hasItem) || out.stream().anyMatch(Slot::hasItem))) {
+            Kyrox.LOG.info("Machine in use: {}", chest.toShortString());
+            p.closeContainer();
+            return another(p) ? Result.GOING : fail(p, "Alle passenden Maschinen sind belegt");
+        }
+        int have = p.getInventory().countItem(item(s.result()));
+        if (!loaded || have != seen) waiting = 0;
+        seen = have;
+        if (have >= enough) {
+            p.closeContainer();
+            work.poll();
+            return machine(p);
+        }
+        for (Slot o : out) if (o.hasItem()) {
+            MC.gameMode.handleInventoryMouseClick(m.containerId, o.index, 0, ClickType.QUICK_MOVE, p);
+            return Result.GOING;
+        }
+        String id = s.uses().keySet().iterator().next();
+        for (Slot to : in) if (input > 0 && (!to.hasItem() || Recipes.id(to.getItem()).equals(id) && to.getItem().getCount() < to.getItem().getMaxStackSize()))
+            for (Slot from : m.slots) if (from.container == p.getInventory() && from.hasItem() && from.getItem().getComponentsPatch().isEmpty() && Recipes.id(from.getItem()).equals(id)) {
+                int before = p.getInventory().countItem(item(id));
+                Stores.part(p, m, from, to, Math.min(input, to.getItem().isEmpty() ? 64 : to.getItem().getMaxStackSize() - to.getItem().getCount()));
+                input -= before - p.getInventory().countItem(item(id));
+                loaded = true;
+                return Result.GOING;
+            }
+        if (++waiting <= IDLE) return Result.GOING;
+        empty(p);
+        p.closeContainer();
+        return fail(p, "Eine Maschine arbeitet nicht oder gibt nichts heraus (Strom?)");
+    }
+
+    /** Takes the own material out of the open machine again. */
+    private void empty(LocalPlayer p) {
+        AbstractContainerMenu m = p.containerMenu;
+        if (!loaded || m == p.inventoryMenu) return;
+        for (List<Slot> all : List.of(Machines.outputs(m), Machines.inputs(m))) for (Slot s : all)
+            if (s.hasItem()) MC.gameMode.handleInventoryMouseClick(m.containerId, s.index, 0, ClickType.QUICK_MOVE, p);
+        loaded = false;
+    }
+
     private static boolean storage(BlockEntity e) {
         if (e instanceof TrappedChestBlockEntity) return false;
         ResourceLocation id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(e.getType());
@@ -357,7 +476,7 @@ public final class Home extends Module {
     }
 
     private boolean wants(LocalPlayer p) {
-        return errand != null ? !errand.isEmpty() : !tooled.test(p) || Use.meals(p) < meals.value || spares(p);
+        return work != null ? !work.isEmpty() : errand != null ? !errand.isEmpty() : !tooled.test(p) || Use.meals(p) < meals.value || spares(p);
     }
 
     private static boolean spares(LocalPlayer p) {
@@ -373,9 +492,18 @@ public final class Home extends Module {
             Kyrox.LOG.info("Chest does not open: {}", chest.toShortString());
             advance(p);
         } else if (age % 20 == 1 && Hands.claim(this)) {
+            // The base guard refuses a click on a machine with a block in the hand.
+            for (int i = 0; work != null && i < 36 && places(p.getMainHandItem()); i++) if (!places(p.getInventory().getItem(i))) {
+                Hands.select(p, i);
+                return;
+            }
             Control.look(p, Vec3.atCenterOf(chest));
             MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(chest), net.minecraft.core.Direction.UP, chest, false));
         }
+    }
+
+    private static boolean places(ItemStack s) {
+        return s.getItem() instanceof net.minecraft.world.item.BlockItem || s.getItem() instanceof net.minecraft.world.item.BucketItem;
     }
 
     /** First everything into the chest, then what is missing out of it, one click per tick. */

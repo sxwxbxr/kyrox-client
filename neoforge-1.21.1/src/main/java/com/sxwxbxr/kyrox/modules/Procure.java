@@ -94,7 +94,7 @@ public final class Procure extends Module {
     private int run;
     private Order.Plan plan;
 
-    private enum Phase { IDLE, WALK, GATHER, ORDER, TAKE, FETCH, MAKE }
+    private enum Phase { IDLE, WALK, GATHER, ORDER, TAKE, FETCH, MAKE, MACHINE }
 
     private Phase phase = Phase.IDLE;
     /** The plan at work; the one in the menu may be another one by then. */
@@ -109,6 +109,15 @@ public final class Procure extends Module {
     /** Items the network could not make; the next plan goes another way. */
     private final Set<String> refused = new HashSet<>();
     private int looked = -1;
+    /** What is left of the job's steps. */
+    private final java.util.ArrayDeque<Order.Step> todo = new java.util.ArrayDeque<>();
+    /** Machines of the base with one kind of input. */
+    private static final Map<String, Pattern> OPERATED = Map.of(
+            SMELT, Pattern.compile("mekanism:(energized_smelter|\\w+_smelting_factory)"),
+            "mekanism:enriching", Pattern.compile("mekanism:(enrichment_chamber|\\w+_enriching_factory)"),
+            "mekanism:crushing", Pattern.compile("mekanism:(crusher|\\w+_crushing_factory)"));
+    /** The smelter when it did not work; the next plan takes an oven. */
+    private final Set<String> idle = new HashSet<>();
 
     public Procure() {
         super(Category.ALLTAG, "beschaffen", "Item Beschaffen", true);
@@ -136,6 +145,7 @@ public final class Procure extends Module {
             make.value = START;
         }
         refused.clear();
+        idle.clear();
         orders.clear();
         seen.load(Modules.kept("bestand"));
         planned = null;
@@ -172,6 +182,9 @@ public final class Procure extends Module {
         steps.value = new ArrayList<>();
         plan = null;
         if (!running()) make.value = START;
+        // Chosen again: the network or a machine may work by now.
+        refused.clear();
+        idle.clear();
         mark();
     }
 
@@ -204,9 +217,14 @@ public final class Procure extends Module {
         if (Modules.AFK_MINING.enabled.value) return "Zuerst AFK-Mining ausschalten";
         if (Modules.HOME.running() || Modules.RESTOCK.running()) return "Die Figur ist gerade beschäftigt";
         Map<String, Integer> ordered = new HashMap<>();
+        boolean machines = false;
         for (Order.Step s : plan.steps()) {
             if (s.machine().equals(NETWORK)) {
                 ordered.put(s.result(), (int) Math.min(s.made(), 64 * 36));
+                continue;
+            }
+            if (operated(s)) {
+                machines = true;
                 continue;
             }
             if (!s.machine().equals(Cookbook.HAND) && !s.machine().equals(Cookbook.POCKET) && !s.machine().equals(SMELT)) return "«" + machine(s.machine()) + "» bedient Kyrox noch nicht";
@@ -222,12 +240,25 @@ public final class Procure extends Module {
         stacks += stacks(mined) + stacks(ordered);
         for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).isEmpty()) free++;
         if (free < stacks) return "Zu wenig Platz: " + stacks + " Plätze müssen frei sein, es sind " + free;
-        if (chests.isEmpty() && mined.isEmpty() && (ordered.isEmpty() || Stores.REFINED.carried(p))) return null;
+        if (!machines && chests.isEmpty() && mined.isEmpty() && (ordered.isEmpty() || Stores.REFINED.carried(p))) return null;
         if (!BaritoneLink.loaded()) return "Für den Weg fehlt Baritone";
         String home = Modules.HOME.only() ? "Basis und Kistenraum sind nicht markiert" : Modules.HOME.incomplete();
         if (home != null) return "Heimkehren: " + home;
         if (!mined.isEmpty() && !Modules.HOME.active()) return "Zum Abbauen muss Heimkehren eingeschaltet sein";
-        return mined.isEmpty() || Modules.HOME.ready(p) ? null : "Zum Abbauen musst du in der Dimension deiner Basis sein";
+        return p.level().dimension().location().getPath().equals(Modules.HOME.base().dimension()) ? null : "Dafür musst du in der Dimension deiner Basis sein";
+    }
+
+    private boolean operated(Order.Step s) {
+        return s.uses().size() == 1 && (!s.machine().equals(SMELT) || smelter()) && seen.at(MACHINES).keySet().stream().anyMatch(b -> operates(s.machine(), b));
+    }
+
+    /** Without a marked base or after a failure an oven does it. */
+    private boolean smelter() {
+        return !idle.contains(SMELT) && !Modules.HOME.only() && Modules.HOME.incomplete() == null && seen.at(MACHINES).keySet().stream().anyMatch(b -> operates(SMELT, b));
+    }
+
+    private static boolean operates(String kind, String block) {
+        return OPERATED.containsKey(kind) && OPERATED.get(kind).matcher(block).matches();
     }
 
     private static int stacks(Map<String, Integer> items) {
@@ -372,7 +403,7 @@ public final class Procure extends Module {
         } else if (phase == Phase.ORDER) {
             p.closeContainer();
             end("abgebrochen");
-        } else if (phase == Phase.FETCH || phase == Phase.WALK) {
+        } else if (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE) {
             Modules.HOME.stop(p);
             BaritoneLink.stop();
             end("abgebrochen");
@@ -402,20 +433,22 @@ public final class Procure extends Module {
             else end(over);
             return;
         }
-        if (Modules.AFK_MINING.enabled.value && (phase == Phase.FETCH || phase == Phase.WALK)) {
+        if (Modules.AFK_MINING.enabled.value && (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE)) {
             cancel(p);
             return;
         }
-        if (phase == Phase.FETCH || phase == Phase.WALK) {
+        if (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE) {
             boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
             switch (p.isAlive() ? Modules.HOME.step(p, busy) : Home.Result.FAILED) {
                 case GOING -> {}
                 case FAILED -> {
+                    if (phase == Phase.MACHINE && Modules.HOME.open() != null && Modules.HOME.open().machine().equals(SMELT)) idle.add(SMELT);
                     Modules.HOME.stop(p);
                     end(p.isAlive() ? Modules.HOME.problem() : "die Figur ist gestorben");
                 }
                 case DONE -> {
                     if (phase == Phase.FETCH) make(p);
+                    else if (phase == Phase.MACHINE) proceed(p);
                     else {
                         phase = Phase.GATHER;
                         Modules.AFK_MINING.gather(gather, gather.keySet().stream().collect(java.util.stream.Collectors.toMap(id -> id, Procure::ores)));
@@ -430,8 +463,12 @@ public final class Procure extends Module {
         }
         String trouble = Modules.RESTOCK.trouble();
         Modules.RESTOCK.done();
-        if (trouble != null || phase == Phase.MAKE) {
+        if (trouble != null) {
             end(trouble);
+            return;
+        }
+        if (phase == Phase.MAKE) {
+            proceed(p);
             return;
         }
         Map<String, Integer> own = own(p), rest = new HashMap<>();
@@ -456,8 +493,23 @@ public final class Procure extends Module {
             end((job.taken().keySet().stream().anyMatch(refused::contains) ? "Refined Storage hat nicht alles hergestellt, es fehlt " : "im Lager fehlt jetzt ") + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))));
             return;
         }
-        phase = Phase.MAKE;
-        Modules.RESTOCK.order(p, Map.of(), job.steps());
+        todo.clear();
+        todo.addAll(job.steps());
+        proceed(p);
+    }
+
+    /** The next steps that are done at the same place: by hand at the start point or at the machines. */
+    private void proceed(LocalPlayer p) {
+        if (todo.isEmpty()) {
+            end(null);
+            return;
+        }
+        boolean machine = operated(todo.peek());
+        List<Order.Step> now = new ArrayList<>();
+        while (!todo.isEmpty() && operated(todo.peek()) == machine) now.add(todo.poll());
+        phase = machine ? Phase.MACHINE : Phase.MAKE;
+        if (machine) Modules.HOME.operate(p, now, Procure::operates);
+        else Modules.RESTOCK.order(p, Map.of(), now);
     }
 
     /** Plain items in the inventory. */
@@ -514,7 +566,7 @@ public final class Procure extends Module {
         if (wanted == null) return;
         if (p.tickCount % 40 == 0 || planned == null) machines(p);
         Map<String, Integer> have = have(p);
-        String now = wanted + " " + amount.asInt() + " " + have.hashCode() + " " + seen.at(MACHINES).keySet() + " " + (network.value ? seen.at(PATTERNS).size() : 0) + " " + refused;
+        String now = wanted + " " + amount.asInt() + " " + have.hashCode() + " " + seen.at(MACHINES).keySet() + " " + (network.value ? seen.at(PATTERNS).size() : 0) + " " + refused + " " + idle;
         if (now.equals(planned)) return;
         planned = now;
         plan(p, have);
@@ -611,6 +663,7 @@ public final class Procure extends Module {
         List<Order.Recipe> whole = new ArrayList<>();
         Set<String> patterns = network.value ? new HashSet<>(seen.at(PATTERNS).keySet()) : Set.of();
         if (!patterns.isEmpty()) patterns.removeAll(refused);
+        boolean smelter = smelter();
         CompletableFuture.supplyAsync(() -> {
             long start = System.nanoTime();
             if (book == null || bookOf != all) {
@@ -623,7 +676,7 @@ public final class Procure extends Module {
             Order.Plan out = planner.plan(target, n, have);
             // A table, an oven and its coal belong to it too; making them can need more of them.
             for (int i = 0; i < 3; i++) {
-                List<Order.Input> extra = tools(out, have);
+                List<Order.Input> extra = tools(out, have, smelter);
                 if (extra.isEmpty()) break;
                 extra.add(new Order.Input(List.of(target), n));
                 whole.clear();
@@ -647,11 +700,11 @@ public final class Procure extends Module {
     }
 
     /** What the steps need besides their material. */
-    private static List<Order.Input> tools(Order.Plan p, Map<String, Integer> have) {
+    private static List<Order.Input> tools(Order.Plan p, Map<String, Integer> have, boolean smelter) {
         List<Order.Input> out = new ArrayList<>();
         if (p.steps().stream().anyMatch(s -> s.machine().equals(Cookbook.HAND))) out.add(new Order.Input(List.of(have.containsKey(STICK) ? STICK : Craft.TABLE), 1));
         // One piece of coal smelts eight items.
-        int coal = p.steps().stream().filter(s -> s.machine().equals(SMELT)).mapToInt(s -> (int) ((s.made() + 7) / 8)).sum();
+        int coal = smelter ? 0 : p.steps().stream().filter(s -> s.machine().equals(SMELT)).mapToInt(s -> (int) ((s.made() + 7) / 8)).sum();
         if (coal > 0) {
             out.add(new Order.Input(List.of(Craft.FURNACE), 1));
             out.add(new Order.Input(have.getOrDefault(CHARCOAL, 0) >= coal ? List.of(COAL, CHARCOAL) : List.of(COAL), coal));

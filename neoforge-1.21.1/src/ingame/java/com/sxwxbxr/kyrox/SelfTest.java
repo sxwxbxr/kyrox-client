@@ -152,6 +152,7 @@ public final class SelfTest {
             part(parts, "worlds", this::worlds);
             part(parts, "procure", this::procure);
             part(parts, "making", this::making);
+            part(parts, "machines", this::machines);
             part(parts, "home", () -> home(parts.contains("long") ? 27 : 9));
             part(parts, "park", this::park);
             part(parts, "phone", this::phone);
@@ -2539,6 +2540,66 @@ public final class SelfTest {
                 check("fetches and makes two pickaxes, " + kind, started && finished && whole && count("iron_pickaxe") == 2 && (left == 14 || left == -1) && tidy(), state);
                 check("leaves the named ingots, " + kind, count("iron_ingot") == 0 && (left == -1 || inBox(first, "iron_ingot") == 2), "");
             }
+        }
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> MC().setScreen(null));
+    }
+
+    /** Items made by machines in the base, and one machine without power. */
+    private void machines() throws Exception {
+        var server = MC().getSingleplayerServer();
+        if (server == null || !net.neoforged.fml.ModList.get().isLoaded("mekanism")) return;
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
+        reset();
+        cmd("clear @p");
+        cmd("gamerule doMobSpawning false");
+        cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
+        cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
+        cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
+        cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:redstone\",count:64},{Slot:1b,id:\"minecraft:raw_iron\",count:64},{Slot:2b,id:\"minecraft:gold_ingot\",count:64}]}");
+        cmd("setblock 9 -60 4 mekanism:enrichment_chamber");
+        cmd("setblock 11 -60 4 mekanism:crusher");
+        cmd("setblock 13 -60 4 mekanism:energized_smelter");
+        cmd("tp @p 1.5 -60 6.5");
+        sleep(20);
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+        on(() -> {
+            var chests = new com.sxwxbxr.kyrox.core.Stock();
+            chests.put("14 -60 -2 overworld", Map.of("minecraft:redstone", 64, "minecraft:raw_iron", 64, "minecraft:gold_ingot", 64));
+            Modules.keep("lager", chests.save());
+            Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save());
+            Modules.HOME.moved();
+            Modules.PROCURE.moved();
+        });
+        String[][] all = {{"mekanism:enriched_redstone", "redstone"}, {"mekanism:dust_gold", "gold_ingot"}, {"minecraft:iron_ingot", "raw_iron"}, {"mekanism:enriched_redstone", null}};
+        for (String[] one : all) {
+            cmd("clear @p");
+            // A block in the hand must not keep the machine from opening.
+            cmd("item replace entity @p hotbar.0 with cobblestone 8");
+            on(() -> p().getInventory().selected = 0);
+            boolean power = one[1] != null;
+            var house = get(SelfTest::house);
+            boolean started = order(one[0], 6, 2);
+            boolean finished = false;
+            long since = System.currentTimeMillis();
+            for (int i = 0; i < 200 && !finished; i++) {
+                if (power) server.submit(() -> {
+                    for (int x : new int[] {9, 11, 13}) {
+                        var in = server.overworld().getCapability(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, new BlockPos(x, -60, 4), net.minecraft.core.Direction.UP);
+                        if (in != null) in.receiveEnergy(1000000, false);
+                    }
+                }).join();
+                sleep(20);
+                finished = !get(() -> Modules.PROCURE.running());
+            }
+            var now = get(SelfTest::house);
+            boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
+            String state = started + " " + finished + ", made " + count(one[0]) + ", redstone " + count("redstone") + ", furnace " + count("furnace") + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
+            if (power) check("makes six by machine: " + one[0], started && finished && whole && count(one[0]) == 6 && count("furnace") == 0 && get(() -> p().getX() < 6), state);
+            else check("takes the material back from a machine without power", started && finished && whole && System.currentTimeMillis() - since > 60000 && count(one[0]) + count("redstone") == 6, state);
+            // What is left of the power is gone with a new block.
+            if (one[0].equals("minecraft:iron_ingot")) cmd("setblock 9 -60 4 air");
+            if (one[0].equals("minecraft:iron_ingot")) cmd("setblock 9 -60 4 mekanism:enrichment_chamber");
         }
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));

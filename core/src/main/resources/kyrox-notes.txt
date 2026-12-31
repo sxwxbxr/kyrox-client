@@ -4,6 +4,15 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.5.0-prerelease1 | 31.12.2026 | 1.21.1
+> Item Beschaffen bedient jetzt Maschinen von Mekanism in deiner Basis.
++ Item Beschaffen: Legt Material in Enrichment Chamber, Crusher und Energized Smelter (auch als Factory), wartet und nimmt das Ergebnis heraus.
++ Item Beschaffen: Steht ein Energized Smelter in der Basis, schmilzt es dort und braucht keinen Ofen und keine Kohle.
++ Item Beschaffen: Maschinen, in denen schon etwas liegt, rührt es nicht an und nimmt eine andere.
+! Item Beschaffen: Schiebt eine Maschine ihr Ergebnis automatisch weiter, kommt es nicht bei der Figur an und die Arbeit endet nach einer Minute.
+! Item Beschaffen: Den Metallurgic Infuser und andere Maschinen bedient es noch nicht.
+% Item Beschaffen | Eine Maschine gilt als stehengeblieben nach | – | 60 Sekunden ohne neues Ergebnis | Home#IDLE=1200/20
+
 = 0.4.0-prerelease3 | 31.12.2026 | 1.21.1
 > Item Beschaffen führt den Plan jetzt aus: Die Figur holt das Material aus dem Lager, schmilzt und craftet.
 + Item Beschaffen: «Herstellen» fragt einmal nach, der zweite Klick startet. Ein weiterer Klick bricht ab.
