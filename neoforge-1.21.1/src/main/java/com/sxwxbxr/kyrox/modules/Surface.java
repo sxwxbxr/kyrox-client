@@ -21,6 +21,8 @@ final class Surface {
 
     /** Longest climb on steps of its own. */
     private static final int CLIMB = 400;
+    /** Blocks it looks for the shore. */
+    private static final int FAR = 24;
 
     private boolean running, digging;
     private int climbing;
@@ -67,6 +69,8 @@ final class Surface {
     /** Blocks to dig or place for a step this way, -1 when there is none. */
     private static int work(LocalPlayer p, BlockPos feet, BlockPos step) {
         int n = solid(p, step) ? 0 : 1;
+        // In the middle of a lake there is nothing to put a block against.
+        if (n > 0 && java.util.Arrays.stream(Direction.values()).noneMatch(d -> solid(p, step.relative(d)))) return -1;
         for (BlockPos at : room(feet, step)) {
             if (p.level().getFluidState(at).is(FluidTags.LAVA)) return -1;
             if (!solid(p, at)) continue;
@@ -75,6 +79,23 @@ final class Surface {
             n += 2;
         }
         return n;
+    }
+
+    /** Straight to the nearest wall. @return whether there is one */
+    private static boolean ashore(LocalPlayer p, BlockPos feet) {
+        Direction nearest = null;
+        int least = FAR;
+        for (Direction d : Direction.Plane.HORIZONTAL)
+            for (int i = 1; i < least; i++) {
+                BlockPos at = feet.relative(d, i);
+                if (p.level().getFluidState(at).is(FluidTags.LAVA)) break;
+                if (!solid(p, at)) continue;
+                least = i;
+                nearest = d;
+            }
+        if (nearest == null) return false;
+        Control.move(nearest.getStepX(), nearest.getStepZ(), true, false);
+        return true;
     }
 
     /** One block up and to the side, again and again. @return whether it goes on */
@@ -91,7 +112,7 @@ final class Surface {
                 way = d;
             }
         }
-        if (way == null) return false;
+        if (way == null) return ashore(p, feet);
         BlockPos step = feet.relative(way);
         // Digging takes five times as long without ground under the feet.
         boolean swims = !p.onGround() && !footing(p);
