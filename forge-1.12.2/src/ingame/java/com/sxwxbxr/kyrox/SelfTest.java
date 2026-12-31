@@ -157,6 +157,7 @@ public final class SelfTest {
             part(parts, "antifall", this::antifall);
             part(parts, "chests", this::chests);
             part(parts, "restock", this::restock);
+            part(parts, "lake", this::lake);
             part(parts, "siege", this::siege);
             part(parts, "flee", this::flee);
             part(parts, "witch", this::witch);
@@ -1512,6 +1513,37 @@ public final class SelfTest {
             sleep(20);
         }
         cmd("time set 6000");
+    }
+
+    /** Under ground in water Baritone cannot leave: ankle deep, two deep, and in the middle of a deep lake. */
+    private void lake() throws Exception {
+        int[][] shapes = {{2, 1}, {2, 2}, {6, 5}};
+        for (int[] shape : shapes) {
+            reset();
+            equip(false);
+            cmd("gamerule doMobSpawning false");
+            int r = shape[0], deep = shape[1], y = 4;
+            cmd("fill -20 " + (y - 1) + " -20 20 " + (y + 14) + " 20 stone");
+            cmd("fill -" + r + " " + y + " -" + r + " " + r + " " + (y + deep + 1) + " " + r + " air");
+            cmd("fill -" + r + " " + y + " -" + r + " " + r + " " + (y + deep - 1) + " " + r + " water");
+            cmd("setblock 10 " + (y + 9) + " 10 diamond_ore");
+            cmd("setblock 10 " + (y + 9) + " 11 diamond_ore");
+            slot("hotbar.1", "iron_pickaxe");
+            slot("hotbar.2", "cooked_beef 32");
+            slot("hotbar.3", "cobblestone 64");
+            cmd("tp @p 0.5 " + (y + deep - 1) + " 0.5");
+            sleep(20);
+            set("abbauen", "bloecke", new ArrayList<>(Arrays.asList("minecraft:diamond_ore")));
+            set("afkmining", "kisten", false);
+            set("afkmining", "ohnetotem", true);
+            long start = System.currentTimeMillis();
+            turn("afkmining", true);
+            boolean got = until(() -> p() == null || count0(net.minecraft.init.Items.DIAMOND) >= 2, 100) && get(() -> p() != null);
+            check("out of a pool, " + r + " wide, " + deep + " deep", got, (System.currentTimeMillis() - start) / 1000 + " s, " + get(() -> p() == null ? "gone" : "at " + new net.minecraft.util.math.BlockPos(p())));
+            if (get(() -> p() == null)) return;
+            turn("afkmining", false);
+        }
+        cmd("fill -20 4 -20 20 18 20 air");
     }
 
     /** A gorge six blocks wide between stone and the only diamond, without a way around it. */

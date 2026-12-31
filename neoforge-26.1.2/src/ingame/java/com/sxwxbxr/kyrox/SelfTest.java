@@ -136,6 +136,7 @@ public final class SelfTest {
             part(parts, "bridge", this::bridge);
             part(parts, "antifall", this::antifall);
             part(parts, "chests", this::chests);
+            part(parts, "lake", this::lake);
             part(parts, "siege", this::siege);
             part(parts, "flee", this::flee);
             part(parts, "witch", this::witch);
@@ -1597,6 +1598,36 @@ public final class SelfTest {
             sleep(20);
         }
         cmd("time set noon");
+    }
+
+    /** Under ground in water Baritone cannot leave: ankle deep, two deep, and in the middle of a deep lake. */
+    private void lake() throws Exception {
+        int[][] shapes = {{2, 1}, {2, 2}, {6, 5}};
+        for (int[] shape : shapes) {
+            reset();
+            equip(false);
+            cmd("gamerule doMobSpawning false");
+            int r = shape[0], deep = shape[1], y = -60;
+            cmd("fill -20 " + (y - 1) + " -20 20 " + (y + 14) + " 20 stone");
+            cmd("fill -" + r + " " + y + " -" + r + " " + r + " " + (y + deep + 1) + " " + r + " air");
+            cmd("fill -" + r + " " + y + " -" + r + " " + r + " " + (y + deep - 1) + " " + r + " water");
+            cmd("setblock 10 " + (y + 9) + " 10 diamond_ore");
+            cmd("setblock 10 " + (y + 9) + " 11 diamond_ore");
+            cmd("item replace entity @p hotbar.1 with iron_pickaxe");
+            cmd("item replace entity @p hotbar.2 with cooked_beef 32");
+            cmd("item replace entity @p inventory.3 with cobblestone 64");
+            cmd("tp @p 0.5 " + (y + deep - 1) + " 0.5");
+            sleep(20);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            set("afkmining", "kisten", false);
+            long start = System.currentTimeMillis();
+            turn("afkmining", true);
+            boolean got = until(() -> p() == null || p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 2, 100) && get(() -> p() != null);
+            check("out of a pool, " + r + " wide, " + deep + " deep", got, (System.currentTimeMillis() - start) / 1000 + " s, " + get(() -> p() == null ? "gone" : "at " + p().blockPosition().toShortString()));
+            if (get(() -> p() == null)) return;
+            turn("afkmining", false);
+        }
+        cmd("fill -20 -60 -20 20 -46 20 air");
     }
 
     /** Over a deep gap and over lava, with the cheap blocks only in the inventory. */
