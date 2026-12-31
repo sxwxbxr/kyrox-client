@@ -145,6 +145,8 @@ public final class SelfTest {
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
             part(parts, "waypoint", this::waypoint);
+            part(parts, "helpers", this::helpers);
+            part(parts, "deathmap", this::deathmap);
             part(parts, "worlds", this::worlds);
             part(parts, "home", () -> home(parts.contains("long") ? 24 : 8));
             part(parts, "park", this::park);
@@ -2258,6 +2260,8 @@ public final class SelfTest {
 
     /** Set by the probe when JourneyMap is there. */
     static java.util.function.BiConsumer<String, BlockPos> waypoint;
+    /** Names of the waypoints at a place. */
+    static java.util.function.Function<BlockPos, List<String>> marks;
 
     /** Marks of one world must not lead anywhere in another one. */
     private void worlds() throws Exception {
@@ -2333,6 +2337,138 @@ public final class SelfTest {
         on(() -> MC().setScreen(null));
         set("heimkehr", "koordinaten", "");
         turn("heimkehr", false);
+    }
+
+    private static String notice() {
+        return get(() -> {
+            try {
+                var field = Hud.class.getDeclaredField("notice");
+                field.setAccessible(true);
+                return String.valueOf(field.get(null));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
+    private static Object value(String id, String key) {
+        return get(() -> m(id).settings.stream().filter(s -> s.key.equals(key)).findFirst().orElseThrow().value);
+    }
+
+    private static void write(String text) throws InterruptedException {
+        on(() -> { for (char c : text.toCharArray()) MC().screen.charTyped(c, 0); });
+        sleep(6);
+    }
+
+    /** With JourneyMap, which can mark deaths itself. */
+    private void deathmap() throws Exception {
+        check("JourneyMap is there", marks != null, "");
+        if (marks == null) return;
+        turn("todespunkt", true);
+        BlockPos made = new BlockPos(40, -60, 40);
+        on(() -> p().setLastDeathLocation(java.util.Optional.of(net.minecraft.core.GlobalPos.of(MC().level.dimension(), made))));
+        sleep(20);
+        check("sets one waypoint", get(() -> marks.apply(made)).size() == 1 && get(() -> marks.apply(made)).get(0).startsWith("Todespunkt "), get(() -> marks.apply(made)).toString());
+        cmd("tp @p 7.5 -60 -5.5");
+        sleep(10);
+        int before = deaths;
+        cmd("kill @p");
+        until(() -> deaths > before, 20);
+        sleep(40);
+        BlockPos real = new BlockPos(7, -60, -6);
+        check("a real death has exactly one", get(() -> marks.apply(real)).size() == 1, get(() -> marks.apply(real)).toString());
+        turn("todespunkt", false);
+    }
+
+    /** Death point, warnings, search of the menu and profiles. */
+    private void helpers() throws Exception {
+        reset();
+        for (String n : new String[] {"1", "2", "3", "vorher"}) java.nio.file.Files.deleteIfExists(Modules.profile(n));
+        Hud.notice("-");
+        turn("warnungen", true);
+        cmd("item replace entity @p hotbar.0 with diamond_pickaxe[damage=1500]");
+        cmd("item replace entity @p hotbar.1 with golden_pickaxe");
+        on(() -> p().getInventory().selected = 1);
+        sleep(10);
+        on(() -> p().getInventory().selected = 0);
+        sleep(10);
+        check("61 uses left are enough", notice().equals("-"), notice());
+        cmd("item replace entity @p hotbar.0 with diamond_pickaxe[damage=1531]");
+        sleep(10);
+        check("warns at 30 uses", notice().endsWith(": noch 30 Nutzungen"), notice());
+        shot("helpers-tool");
+        on(() -> p().getInventory().selected = 1);
+        Hud.notice("-");
+        for (int i = 0; i < 36; i++) if (i > 1) cmd("item replace entity @p " + (i < 9 ? "hotbar." + i : "inventory." + (i - 9)) + " with dirt");
+        sleep(10);
+        check("warns about a full inventory", notice().equals("Inventar voll"), notice());
+        Hud.notice("-");
+        sleep(20);
+        check("only once", notice().equals("-"), notice());
+        turn("warnungen", false);
+
+        cmd("clear @p");
+        turn("todespunkt", true);
+        cmd("tp @p 7.5 -60 -5.5");
+        sleep(10);
+        int before = deaths;
+        cmd("kill @p");
+        until(() -> deaths > before, 20);
+        sleep(20);
+        check("remembers the death", String.valueOf(value("todespunkt", "orte")).startsWith("[7 -60 -6 overworld"), value("todespunkt", "orte") + " " + notice());
+        String here = get(() -> Worlds.id(MC()));
+        check("in the file of the world", Modules.read(Modules.file("welt")).getProperty("todespunkt.orte", "").startsWith("7 -60 -6 overworld"), "");
+        turn("todespunkt", false);
+        on(() -> Modules.enter("0123456789abcdef"));
+        check("not in another world", value("todespunkt", "orte").equals(List.of()), "");
+        on(() -> Modules.enter(here));
+        check("back again it is there", value("todespunkt", "orte").toString().startsWith("[7 -60 -6"), "");
+        java.nio.file.Files.deleteIfExists(Modules.FILE.resolveSibling("kyrox-welt-0123456789abcdef.properties"));
+
+        MenuScreen[] screen = new MenuScreen[1];
+        on(() -> MC().setScreen(screen[0] = new MenuScreen()));
+        sleep(6);
+        write("nutzungen uebrig");
+        check("the search finds a setting", shown("card.warnungen") && shown("card.nachschub") && !shown("card.xray"), "");
+        shot("helpers-search");
+        click("card.warnungen");
+        sleep(6);
+        check("opens its panel", shown("set.nutzungen"), "");
+        shot("helpers-found");
+        on(() -> MC().setScreen(screen[0] = new MenuScreen()));
+        sleep(6);
+        write("treffer heben");
+        click("card.autofight");
+        sleep(6);
+        check("unfolds a rare setting it found", shown("set.schildvorlauf"), "");
+
+        set("handy", "adresse", "https://example.org/a");
+        set("warnungen", "nutzungen", 50.0);
+        on(() -> m("fullbright").enabled.value = true);
+        on(() -> screen[0].show(Module.Category.ALLTAG, m("profile")));
+        sleep(8);
+        shot("helpers-profiles");
+        click("set.speichern1");
+        check("stored", value("profile", "speichern1").equals("GESPEICHERT"), "" + value("profile", "speichern1"));
+        String kept = java.nio.file.Files.readString(Modules.profile("1"));
+        check("without texts, places and AFK mining", !kept.contains("example.org") && !kept.contains("todespunkt.orte") && !kept.contains("afkmining.an") && kept.contains("fullbright.an=true"), "");
+        set("warnungen", "nutzungen", 100.0);
+        on(() -> m("fullbright").enabled.value = false);
+        click("set.speichern1");
+        check("asks before it overwrites", value("profile", "speichern1").equals("ÜBERSCHREIBEN?") && java.nio.file.Files.readString(Modules.profile("1")).equals(kept), "");
+        click("set.laden1");
+        check("loads", value("warnungen", "nutzungen").equals(50.0) && get(() -> m("fullbright").active()) && value("handy", "adresse").equals("https://example.org/a"), notice());
+        click("set.zurueck");
+        check("takes the loading back", value("warnungen", "nutzungen").equals(100.0) && !get(() -> m("fullbright").active()), notice());
+        click("set.speichern2");
+        click("set.laden3");
+        check("an empty one changes nothing", value("warnungen", "nutzungen").equals(100.0) && notice().equals("Profil 3 ist noch leer"), notice());
+        on(() -> MC().setScreen(null));
+        on(() -> Modules.run("profile", p()));
+        check("the key goes on to the next stored one", value("warnungen", "nutzungen").equals(50.0) && notice().equals("Profil 1 geladen"), notice());
+        for (String n : new String[] {"1", "2", "3", "vorher"}) java.nio.file.Files.deleteIfExists(Modules.profile(n));
+        set("handy", "adresse", "");
+        set("warnungen", "nutzungen", 30.0);
     }
 
     private static Map<BlockPos, net.minecraft.world.level.block.Block> house() {
