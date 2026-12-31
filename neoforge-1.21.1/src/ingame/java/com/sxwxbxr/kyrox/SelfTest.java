@@ -147,6 +147,7 @@ public final class SelfTest {
             part(parts, "arrows", this::arrows);
             part(parts, "back", this::back);
             part(parts, "fetch", this::fetch);
+            part(parts, "blast", this::blast);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
             part(parts, "afkshort", () -> afk(1, 2, 0));
             part(parts, "afkchests", () -> { crowded = true; afk(2, 12, 0); });
@@ -1898,6 +1899,52 @@ public final class SelfTest {
 
     /** A witch, a creeper and a skeleton around somebody who is hurt already. */
     /** Four zombies on both sides and partly inside the player with little health left, in a tunnel, on a step and in the open. */
+    private void blast() throws Exception {
+        cmd("difficulty hard");
+        cmd("gamerule doMobSpawning false");
+        int rounds = Integer.getInteger("kyrox.selftest.rounds", 16), died = 0, left = 0, cleared = 0;
+        for (int round = 0; round < rounds; round++) {
+            reset();
+            equip(true);
+            for (String part : List.of("head helmet", "chest chestplate", "legs leggings", "feet boots")) cmd("item replace entity @p armor." + part.split(" ")[0] + " with iron_" + part.split(" ")[1]);
+            cmd("item replace entity @p hotbar.0 with iron_sword");
+            cmd("item replace entity @p inventory.0 with cobblestone 64");
+            cmd("item replace entity @p weapon.offhand with shield");
+            cmd("fill -5 -60 -12 5 -56 12 stone");
+            cmd("fill -1 -60 -9 1 -58 9 air");
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            set("afkmining", "kisten", false);
+            set("afkmining", "verlassen", true);
+            turn("autofight", true);
+            turn("afkmining", true);
+            on(BaritoneLink::stop);
+            sleep(10);
+            // Every way they can come: together from one side, from both, close behind each other.
+            List<String> at = List.of(List.of("0.5 -60 6.5", "-0.4 -60 7.5"), List.of("0.5 -60 6.5", "0.5 -60 -5.5"), List.of("1.4 -60 5.0", "-0.4 -60 5.0"), List.of("0.5 -60 4.5", "0.5 -60 -4.0")).get(round % 4);
+            for (String a : at) cmd("summon creeper " + a + " {PersistenceRequired:1b}");
+            cmd("summon skeleton 0.5 -60 8.5 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:bow\"},{}]}");
+            int before = deaths;
+            float[] low = {20};
+            until(() -> alive0("creeper") == 2, 5);
+            boolean over = until(() -> {
+                if (p() == null) return true;
+                low[0] = Math.min(low[0], p().getHealth());
+                return deaths > before || alive0("creeper") + alive0("skeleton") == 0;
+            }, 25);
+            boolean dead = deaths > before, gone = get(() -> p() == null);
+            if (dead) died++;
+            else if (gone) left++;
+            else if (over) cleared++;
+            LOG.info("SELFTEST blast round {} way {}: died {}, left {}, lowest {}, all killed {}, {}", round, round % 4, dead, gone, low[0], over && !dead && !gone, gone ? leftBecause().replaceAll("\\s+", " ") : get(() -> Modules.AUTO_FIGHT.status()));
+            if (gone) break;
+            turn("afkmining", false);
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+            if (get(() -> !p().isAlive())) { on(() -> p().respawn()); sleep(40); }
+        }
+        check("unattended among creepers", died == 0 && left == 0, "died " + died + ", left " + left + ", all killed " + cleared + " of " + rounds);
+    }
+
     private void crowd() throws Exception {
         cmd("difficulty hard");
         cmd("gamerule doMobSpawning false");

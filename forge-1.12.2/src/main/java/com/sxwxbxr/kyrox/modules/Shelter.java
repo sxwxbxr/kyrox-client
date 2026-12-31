@@ -181,14 +181,14 @@ public final class Shelter extends Module {
         return !failed && p.onGround && stock(p) >= plan(p, new BlockPos(p), 1, 0).size();
     }
 
-    /** Whoever stands where a wall belongs keeps it open, and waiting in there costs more than fighting on. */
+    /**
+     * Whoever stands where a wall belongs keeps it open, and waiting in there costs more than fighting on.
+     * Not so with creepers: half the walls are better than none, and they go out once they do not see anybody.
+     */
     private static boolean room(EntityPlayerSP p) {
         BlockPos at = new BlockPos(p);
-        return plan(p, at, 1, 0).stream().noneMatch(b -> taken(p, at.add(b.x(), b.y(), b.z())));
-    }
-
-    private static boolean taken(EntityPlayerSP p, BlockPos pos) {
-        return !p.world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(pos), EntityLivingBase::isEntityAlive).isEmpty();
+        return plan(p, at, 1, 0).stream().allMatch(b -> p.world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(at.add(b.x(), b.y(), b.z())),
+                e -> e != p && e.isEntityAlive() && !(e instanceof EntityCreeper)).isEmpty());
     }
 
     private static List<Bunker.Pos> plan(EntityPlayerSP p, BlockPos feet, double dx, double dz) {
@@ -246,7 +246,7 @@ public final class Shelter extends Module {
         // Nothing could be placed: a mob stands in the way.
         if (left < rate.asInt()) {
             blocked = 0;
-        } else if (!byKey && !staying && ++blocked > IN_THE_WAY) {
+        } else if (!byKey && !staying && ++blocked > IN_THE_WAY && !room(p)) {
             reset();
         } else {
             strike(p, Targets.near(p, 3, false, true, false));
@@ -278,7 +278,7 @@ public final class Shelter extends Module {
             return false;
         }
         // Asked before the block is taken in hand, or the weapon would never charge.
-        if (taken(p, pos)) return false;
+        if (!p.world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(pos), EntityLivingBase::isEntityAlive).isEmpty()) return false;
         List<Integer> slots = materials(p);
         if (slots.isEmpty() || !put(p, pos, slots)) return false;
         Block block = p.world.getBlockState(pos).getBlock();
