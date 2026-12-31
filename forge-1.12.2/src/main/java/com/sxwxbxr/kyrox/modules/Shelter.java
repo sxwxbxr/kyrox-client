@@ -179,7 +179,10 @@ public final class Shelter extends Module {
 
     /** For the log, when there was no cover. */
     String state(EntityPlayerSP p) {
-        return "shelter " + phase + " for " + age + " ticks, blocks " + hasBlocks(p) + ", room " + room(p) + ", on ground " + p.onGround;
+        return "shelter " + phase + " for " + age + " ticks, blocks " + hasBlocks(p) + ", room " + room(p) + ", on ground " + p.onGround + ", open " + plan(p, new BlockPos(p), 1, 0).stream().map(b -> {
+            BlockPos at = new BlockPos(p).add(b.x(), b.y(), b.z());
+            return b + " " + p.world.getBlockState(at).getBlock().getRegistryName() + " " + p.world.getEntitiesWithinAABB(EntityLivingBase.class, new AxisAlignedBB(at)).stream().map(e -> e == p ? "self" : e.getName()).collect(java.util.stream.Collectors.toList());
+        }).collect(java.util.stream.Collectors.toList());
     }
 
     private boolean hasBlocks(EntityPlayerSP p) {

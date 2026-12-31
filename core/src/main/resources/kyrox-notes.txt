@@ -31,6 +31,7 @@
 + AFK-Mining: Taucht zum Luftholen auf und gräbt sich dafür notfalls nach oben. Luft hat Vorrang vor dem Kampf.
 + Werkzeug-Nachschub: Sucht im AFK-Mining fehlende Kohle und Erze.
 + Menü: Diese Seite mit den Versionshinweisen.
++ AutoFight: Schlägt Feuer direkt an der Figur aus, zum Beispiel nach brennenden Creeper-Explosionen in RLCraft.
 ~ AFK-Mining: Vor einem womöglich tödlichen Treffer zuerst Deckung. Die Welt verlässt es erst, wenn das nicht geht.
 ~ AFK-Mining: Hat es die Welt wegen Gefahr verlassen, geht es nach dem Beitreten zuerst in Deckung.
 ~ AutoFight: Schwäche und Gift zählen mit, wenn es Angriff und Rückzug abwägt.
@@ -38,6 +39,9 @@
 * AutoFight: Standen Gegner genau dort, wo die Bunkerwände hinsollen, blieb der Bunker offen und die Figur stand ungeschützt darin. Neu kämpft sie weiter und baut erst, wenn Platz ist.
 * AutoFight: Ass mitten unter Gegnern, statt zuzuschlagen. Steht einer direkt an der Figur, schlägt sie zuerst zu.
 * AFK-Mining: Verliess die Welt, wenn ein Pfeil die Figur gerade hochgestossen hatte. Neu wartet sie die Landung ab und mauert sich dann ein, vor Creepern auch früher.
+* AFK-Mining: Kam Baritone nicht weiter, plante es immer wieder denselben Weg. Neu geht die Figur zuerst ein paar Blöcke weg. Im Wasser steigt sie auf eigenen Blöcken heraus.
+* AFK-Mining: Führte der Weg zur Luft seitlich weg, schwamm die Figur auf und ab statt hinein.
+* AutoFight: Vor zwei Schützen lief die Figur hin und her, statt die Deckung zu erreichen. Kommt sie nicht voran oder verliert sie die Hälfte ihres Lebens, mauert sie sich gleich ein.
 * AFK-Mining: Das Schwert blieb nicht in der Hotbar, wenn Baritone eine Spitzhacke holte.
 * AFK-Mining: Verliess die Welt, obwohl die Deckung schon im Bau war.
 * AutoFight: Auf dem Weg nach unten zu einer Hexe blieb die Figur an der Kante stehen und steckte Tränke ein.
@@ -88,6 +92,8 @@
 % AFK-Mining | Nach dem Beitreten Deckung vor Gegnern im Umkreis von | – | 16 Blöcken | AfkMining~Targets.near(p, 16,
 % AFK-Mining | Nach dem Beitreten Deckung auch ohne Gegner, wenn das Leben tiefer ist als | – | 90 % | AfkMining~p.getMaxHealth() * 0.9
 % AFK-Mining | Waffe aus dem Inventar in die Hotbar holen, wenn sie besser ist um | – | 25 % | AfkMining~i < 9 ? 1 : 1.25
+% AFK-Mining | Versuche, bevor es wegen Stillstand stoppt | 3 | 5 | Afk#ATTEMPTS=5
+% AFK-Mining | Umweg nach einem Stillstand, höchstens | – | 10 s | AfkMining#DETOUR=200/20
 % AFK-Mining | Weg zur Luft suchen: seitlich, nach oben, nach unten | – | 10, 24, 3 Blöcke | Ascent~SIDE = 10, UP = 24, DOWN = 3
 % AFK-Mining | Weg zur Luft: höchstens geprüfte Felder | – | 4000 | Ascent#BUDGET=4000
 % Werkzeug-Nachschub | Suche: Nutzungen, die für den Rückweg bleiben | – | 15 | Restock#LAST_USES=15

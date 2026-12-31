@@ -185,7 +185,10 @@ public final class Shelter extends Module {
 
     /** For the log, when there was no cover. */
     String state(LocalPlayer p) {
-        return "shelter " + phase + " for " + age + " ticks, blocks " + hasBlocks(p) + ", room " + room(p) + ", on ground " + p.onGround();
+        return "shelter " + phase + " for " + age + " ticks, blocks " + hasBlocks(p) + ", room " + room(p) + ", on ground " + p.onGround() + ", open " + plan(p, p.blockPosition(), 1, 0).stream().map(b -> {
+            BlockPos at = p.blockPosition().offset(b.x(), b.y(), b.z());
+            return b + " " + p.level().getBlockState(at).getBlock() + " " + p.level().getEntitiesOfClass(LivingEntity.class, new AABB(at)).stream().map(e -> e == p ? "self" : e.getType().toString()).toList();
+        }).toList();
     }
 
     private boolean hasBlocks(LocalPlayer p) {

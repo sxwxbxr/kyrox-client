@@ -141,6 +141,8 @@ public final class SelfTest {
             part(parts, "crowd", this::crowd);
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
+            part(parts, "flooded", this::flooded);
+            part(parts, "fire", this::fire);
             part(parts, "arm", this::arm);
             part(parts, "ledge", this::ledge);
             part(parts, "snipe", () -> snipe(false));
@@ -148,6 +150,7 @@ public final class SelfTest {
             part(parts, "below", () -> snipe(false, 5));
             part(parts, "witch", this::witch);
             part(parts, "flee", this::flee);
+            part(parts, "pair", this::pair);
             part(parts, "arrows", this::arrows);
             part(parts, "back", this::back);
             part(parts, "fetch", this::fetch);
@@ -2503,6 +2506,41 @@ public final class SelfTest {
         cmd("fill 3 -48 6 6 -47 6 air");
     }
 
+    /** Two archers out of reach behind pillars, so that now one and now the other is out of sight. */
+    private void pair() throws Exception {
+        for (int round = 0; round < 6; round++) {
+            reset();
+            equip(true);
+            cmd("difficulty hard");
+            cmd("gamerule doMobSpawning false");
+            cmd("fill -20 -64 -20 22 -56 20 stone");
+            cmd("fill -7 -60 -9 7 -57 8 air");
+            cmd("fill -7 -63 -4 7 -61 -2 air");
+            for (int x = -6 + round % 2; x <= 6; x += 3) cmd("fill " + x + " -63 -3 " + x + " -57 -3 stone");
+            cmd("fill 7 -60 8 20 -59 8 air");
+            cmd("tp @p 0.5 -60 1.5");
+            sleep(20);
+            set("autofight", "weglaufen", true);
+            int before = deaths;
+            for (double x : new double[] {-1.5, 2.5}) cmd("summon skeleton " + x + " -60 -6.5 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:bow\",count:1},{}],ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",count:1}]}");
+            turn("autofight", true);
+            float low = 20;
+            int closed = -1;
+            for (int i = 0; i < 100 && closed < 0 && deaths == before; i++) {
+                sleep(4);
+                low = Math.min(low, get(() -> p() == null ? 0 : p().getHealth()));
+                if (get(() -> Modules.SHELTER.closed())) closed = i / 5;
+            }
+            check("hides from two archers " + round, deaths == before && low > 6, "closed after " + closed + " s, lowest " + low + ", at " + get(() -> p().blockPosition().toShortString()));
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+            cmd("kill @e[type=skeleton]");
+        }
+        reset();
+        cmd("fill -20 -64 -20 22 -61 20 grass_block");
+        cmd("difficulty normal");
+    }
+
     private void flee() throws Exception {
         for (String way : List.of("open", "open", "closed", "lava", "drop")) {
             reset();
@@ -2725,6 +2763,53 @@ public final class SelfTest {
     }
 
     /** Under water during unattended mining: a deep shaft, a way around a corner and a chamber without a way out. */
+    /** A burning crater without an enemy. */
+    private void fire() throws Exception {
+        for (int round = 0; round < 3; round++) {
+            reset();
+            equip(true);
+            cmd("effect clear @p");
+            turn("autofight", true);
+            cmd("fill -3 -61 -3 3 -61 3 netherrack");
+            cmd("fill -3 -60 -3 3 -60 3 fire");
+            sleep(60);
+            boolean near = get(() -> p().level().getBlockStates(p().getBoundingBox().inflate(0.4, 0, 0.4)).anyMatch(b -> b.is(net.minecraft.tags.BlockTags.FIRE)));
+            boolean burns = !until(() -> !p().isOnFire(), 10);
+            check("hits out the fire " + round, !near && !burns, "health " + get(() -> p().getHealth()));
+            turn("autofight", false);
+        }
+        cmd("fill -3 -61 -3 3 -61 3 grass_block");
+    }
+
+    /** An ore above a flooded gallery: Baritone wants to put a block where the player swims. */
+    private void flooded() throws Exception {
+        for (int round = 0; round < 8; round++) {
+            reset();
+            equip(true);
+            cmd("gamerule doMobSpawning false");
+            cmd("give @p cobblestone 128");
+            cmd("fill -12 -61 -12 12 -45 12 stone");
+            int deep = round % 4;
+            cmd("fill -4 -60 0 2 " + (deep == 0 ? -60 : -59) + " 0 water");
+            if (deep == 2) cmd("fill 2 -60 -2 2 -59 2 water");
+            if (deep == 3) { cmd("fill 1 -60 0 1 -56 0 water"); cmd("fill -4 -58 0 -3 -57 0 air"); }
+            else cmd("fill -4 -58 0 2 -58 0 air");
+            cmd("setblock 1 -56 1 diamond_ore");
+            cmd("setblock 2 -55 1 diamond_ore");
+            cmd("tp @p 1.5 -60 0.5");
+            sleep(5);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            set("afkmining", "kisten", false);
+            turn("afkmining", true);
+            long start = System.currentTimeMillis();
+            boolean got = until(() -> p() == null || p().getInventory().countItem(net.minecraft.world.item.Items.DIAMOND) >= 2, 100) && get(() -> p() != null);
+            check("mines above a flooded gallery " + round, got, (System.currentTimeMillis() - start) / 1000 + " s, " + get(() -> p() == null ? "gone" : BaritoneLink.describe() + " at " + p().blockPosition().toShortString()));
+            if (get(() -> p() == null)) return;
+            turn("afkmining", false);
+        }
+        cmd("fill -12 -60 -12 12 -45 12 air");
+    }
+
     private void dive() throws Exception {
         String[][] places = {
             {"shaft", "fill 0 -60 0 0 -49 0 water"},
