@@ -1,0 +1,9 @@
+Copyright (c) 2026 sxwxbxr. All rights reserved.
+
+The source is public to read. No permission is given to copy, change, publish or distribute it or parts of it without written consent.
+
+Not covered by this notice:
+
+- The fonts in */src/main/resources/assets/kyrox/font/ (Inter, Archivo, Geist Mono) are under the SIL Open Font License 1.1.
+  Copyright and licence text: OFL.txt in the same folder.
+- The Gradle wrapper (gradlew, gradlew.bat, gradle/wrapper/) is under the Apache License 2.0.
