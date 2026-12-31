@@ -8,6 +8,7 @@ import com.sxwxbxr.kyrox.modules.AntiFall;
 import com.sxwxbxr.kyrox.modules.AutoFight;
 import com.sxwxbxr.kyrox.modules.Combat;
 import com.sxwxbxr.kyrox.modules.Criticals;
+import com.sxwxbxr.kyrox.modules.Home;
 import com.sxwxbxr.kyrox.modules.Items;
 import com.sxwxbxr.kyrox.modules.Jobs;
 import com.sxwxbxr.kyrox.modules.Message;
@@ -55,6 +56,7 @@ public final class Modules {
     public static final Items.AutoTool AUTO_TOOL = new Items.AutoTool();
     public static final Restock RESTOCK = new Restock();
     public static final Message MESSAGE = new Message();
+    public static final Home HOME = new Home();
     public static final AfkMining AFK_MINING = new AfkMining();
 
     public static final List<Module> ALL = List.of(
@@ -63,14 +65,14 @@ public final class Modules {
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, KILLAURA, new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
             new Items.AutoEat(), AUTO_TOOL, new Items.Sort(), new Items.Trash(), new Items.Refill(), RESTOCK, new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(),
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
-            AFK_MINING, MESSAGE, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop(),
+            HOME, AFK_MINING, MESSAGE, new Jobs.Go(), MINE, new Jobs.Follow(), new Jobs.Stop(),
             // Last: its steering in the air has to win over everything else.
             ANTI_FALL
     );
 
-    private static final Map<String, List<Module>> NEEDS = Map.of("CactusMixin", List.of(ANTI_CACTUS), "ChatMixin", List.of(ANTI_SPAM), "EntityMixin", List.of(ANTI_ENTITY_PUSH),
-            "LightTextureMixin", List.of(FULLBRIGHT), "LiquidBlockMixin", List.of(JESUS), "LivingEntityMixin", List.of(JESUS), "LocalPlayerMixin", List.of(ANTI_HUNGER, NO_FALL),
-            "MinecraftMixin", List.of(SHELTER, RESTOCK), "PacketListenerMixin", List.of(ANTI_KNOCKBACK), "PlayerMixin", List.of(ANTI_WATER_PUSH, ANTI_FALL));
+    private static final Map<String, List<Module>> NEEDS = Map.ofEntries(Map.entry("CactusMixin", List.of(ANTI_CACTUS)), Map.entry("ChatMixin", List.of(ANTI_SPAM)), Map.entry("EntityMixin", List.of(ANTI_ENTITY_PUSH)),
+            Map.entry("LightTextureMixin", List.of(FULLBRIGHT)), Map.entry("LiquidBlockMixin", List.of(JESUS)), Map.entry("LivingEntityMixin", List.of(JESUS)), Map.entry("LocalPlayerMixin", List.of(ANTI_HUNGER, NO_FALL)),
+            Map.entry("GameModeMixin", List.of(HOME)), Map.entry("MinecraftMixin", List.of(SHELTER, RESTOCK)), Map.entry("PacketListenerMixin", List.of(ANTI_KNOCKBACK)), Map.entry("PlayerMixin", List.of(ANTI_WATER_PUSH, ANTI_FALL)));
     private static boolean checked;
 
     private Modules() {}
@@ -105,6 +107,7 @@ public final class Modules {
             SHELTER.reset();
             failed(SHELTER, e);
         }
+        BaseGuard.set(HOME.base(), ok && (AFK_MINING.enabled.value || HOME.running() || BaritoneLink.working()));
         for (Module m : ALL) {
             while (m.key.consumeClick()) if (ok) pressed(m, p);
             try {

@@ -477,6 +477,14 @@ final class MenuScreen extends Screen {
                     int bw = ui.px(220);
                     button(ui, id, b.value, x + w - bw, y + ui.px(4), bw, ui.px(34), true, b.run);
                 }
+                case Setting.Spot t -> {
+                    int bw = ui.px(260);
+                    button(ui, id, t.value.isEmpty() ? "HIER SETZEN" : t.value.toUpperCase(Locale.GERMAN), x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
+                        var p = minecraft.player;
+                        // A second click takes the mark away, so that none is moved by accident.
+                        t.value = !t.value.isEmpty() || p == null ? "" : p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ() + " " + p.level().dimension().location().getPath();
+                    });
+                }
                 case Setting.Tool t -> {
                     int bw = ui.px(220);
                     button(ui, id, toolName(t).toUpperCase(Locale.GERMAN), x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {

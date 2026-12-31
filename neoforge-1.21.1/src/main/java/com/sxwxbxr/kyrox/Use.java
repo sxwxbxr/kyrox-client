@@ -75,12 +75,16 @@ public final class Use {
         });
     }
 
+    public static boolean meal(ItemStack s) {
+        return s.has(DataComponents.FOOD) && consumable(s) && effects(s).isEmpty() && harmless(s);
+    }
+
     /** Plain food items in the inventory. */
     public static int meals(LocalPlayer p) {
         int n = 0;
         for (int i = 0; i < 36; i++) {
             ItemStack s = p.getInventory().getItem(i);
-            if (s.has(DataComponents.FOOD) && consumable(s) && effects(s).isEmpty() && harmless(s)) n += s.getCount();
+            if (meal(s)) n += s.getCount();
         }
         return n;
     }

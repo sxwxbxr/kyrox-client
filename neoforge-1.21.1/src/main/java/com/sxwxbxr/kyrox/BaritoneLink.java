@@ -5,6 +5,7 @@ import baritone.api.IBaritone;
 import baritone.api.Settings;
 import baritone.api.pathing.goals.Goal;
 import baritone.api.pathing.goals.GoalBlock;
+import baritone.api.pathing.goals.GoalGetToBlock;
 import baritone.api.pathing.goals.GoalRunAway;
 import baritone.api.pathing.goals.GoalXZ;
 import baritone.api.process.IBaritoneProcess;
@@ -102,6 +103,17 @@ public final class BaritoneLink {
     public static void go(int x, Integer y, int z) {
         job = () -> go(x, y, z);
         Api.go(x, y, z);
+    }
+
+    /** Next to this block. */
+    public static void beside(int x, int y, int z) {
+        job = () -> beside(x, y, z);
+        Api.beside(x, y, z);
+    }
+
+    /** Neither digs nor places until this is false again. Applies to ways planned from now on. */
+    public static void gentle(boolean wanted) {
+        if (loaded) Api.gentle(wanted);
     }
 
     /** Some blocks away from here, no matter where. */
@@ -218,6 +230,27 @@ public final class BaritoneLink {
 
         static void leave(int x, int y, int z) {
             main().getCustomGoalProcess().setGoalAndPath(new GoalRunAway(6, new net.minecraft.core.BlockPos(x, y, z)));
+        }
+
+        static void beside(int x, int y, int z) {
+            main().getCustomGoalProcess().setGoalAndPath(new GoalGetToBlock(new net.minecraft.core.BlockPos(x, y, z)));
+        }
+
+        private static final java.util.Map<Settings.Setting<?>, Object> ROUGH = new java.util.HashMap<>();
+
+        @SuppressWarnings("unchecked")
+        static void gentle(boolean wanted) {
+            Settings s = settings();
+            if (!wanted) {
+                ROUGH.forEach((k, v) -> ((Settings.Setting<Object>) k).value = v);
+                ROUGH.clear();
+                return;
+            }
+            if (!ROUGH.isEmpty()) return;
+            for (var k : List.of(s.allowBreak, s.allowPlace, s.allowBreakAnyway)) ROUGH.put(k, k.value);
+            s.allowBreak.value = false;
+            s.allowPlace.value = false;
+            s.allowBreakAnyway.value = new java.util.ArrayList<>();
         }
 
         static void go(int x, Integer y, int z) {

@@ -86,6 +86,17 @@ public abstract class Setting<T> {
         }
     }
 
+    /** A place marked by standing on it, see {@link Zone.Spot}; empty when there is none. */
+    public static final class Spot extends Setting<String> {
+        public Spot(String key, String label) {
+            super(key, label, "");
+        }
+
+        @Override String parse(String text) {
+            return Zone.Spot.read(text) == null ? "" : text.trim();
+        }
+    }
+
     /** A carried tool, see {@link ToolChoice}; empty chooses automatically. */
     public static final class Tool extends Setting<String> {
         public Tool(String key, String label) {

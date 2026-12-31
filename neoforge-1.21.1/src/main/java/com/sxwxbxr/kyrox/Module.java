@@ -69,6 +69,10 @@ public abstract class Module {
         return add(new Setting.Press(key, label, caption, run));
     }
 
+    protected Setting.Spot spot(String key, String label) {
+        return add(new Setting.Spot(key, label));
+    }
+
     protected Setting.Tool tool(String key, String label) {
         return add(new Setting.Tool(key, label));
     }

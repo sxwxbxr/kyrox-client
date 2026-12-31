@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.BaseGuard;
 import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
@@ -187,7 +188,7 @@ public final class Shelter extends Module {
     }
 
     public boolean canBuild(LocalPlayer p) {
-        return barred == 0 && hasBlocks(p) && room(p);
+        return barred == 0 && hasBlocks(p) && room(p) && !BaseGuard.closed(p.getBlockX(), p.getBlockY(), p.getBlockZ());
     }
 
     /** For the log, when there was no cover. */

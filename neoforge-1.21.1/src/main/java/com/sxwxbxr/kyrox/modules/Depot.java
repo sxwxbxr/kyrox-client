@@ -255,7 +255,7 @@ final class Depot {
         if (full) chest = null;
     }
 
-    private boolean spare(LocalPlayer p, ItemStack s) {
+    boolean spare(LocalPlayer p, ItemStack s) {
         if (s.isEmpty() || s.is(Items.CHEST) || Stores.BACKPACK.device(s) || com.sxwxbxr.kyrox.modules.Items.AutoTotem.totem(s)) return false;
         if (p.getInventory().countItem(s.getItem()) - s.getCount() < Modules.RESTOCK.needed(s)) return false;
         if (s.getItem() instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())) return Modules.SHELTER.stock(p) - s.getCount() >= BLOCKS_KEPT;

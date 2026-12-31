@@ -75,6 +75,13 @@ public final class AfkMining extends Module {
     /** Why the work has ended and since when, while the player waits in the shelter; else null. */
     private String parked;
     private String cause;
+    /** Why it goes home. */
+    private String errand = "";
+    /** Ticks after coming back in which the same trouble means that home did not help. */
+    private static final int HELPED = 1200;
+    private int visited;
+    /** Waits without a shelter, which would stand in the base. */
+    private boolean standing;
     private int tries;
     private final Surface surface = new Surface();
     private List<String> mined = java.util.Collections.emptyList();
@@ -139,7 +146,8 @@ public final class AfkMining extends Module {
             m.failed = false;
         }
         running = true;
-        low = false;
+        low = standing = false;
+        visited = 0;
         mined = blocks();
         self = p;
         idle = full = restarts = trashWait = detour = drained = soaked = drying = 0;
@@ -175,6 +183,56 @@ public final class AfkMining extends Module {
         Modules.message("Erze in der Kiste bei " + at);
     }
 
+    boolean spare(LocalPlayer p, ItemStack s) {
+        return depot.spare(p, s);
+    }
+
+    private static boolean fits(ItemStack s) {
+        return usable(s) && blocks().stream().map(b -> BuiltInRegistries.BLOCK.get(ResourceLocation.parse(b)).defaultBlockState()).anyMatch(b -> b.requiresCorrectToolForDrops() && s.isCorrectToolForDrops(b));
+    }
+
+    /** The way home instead of the end. */
+    private void end(LocalPlayer p, String why) {
+        if (!Modules.HOME.ready(p) || visited > 0) {
+            park(p, visited > 0 ? why + " (auch nach dem Heimweg)" : why);
+            return;
+        }
+        errand = why;
+        depot.stop(p);
+        surface.stop();
+        Modules.HOME.go(p, AfkMining::tools, AfkMining::fits);
+        Modules.message("AFK-Mining geht heim: " + why);
+    }
+
+    private void home(LocalPlayer p) {
+        var d = Afk.decide(state(p, true, Afk.FREE_SLOTS, 0, 0, 0), leave.value);
+        if (d.action() == Afk.Action.LEAVE) {
+            leaving = d.reason();
+            return;
+        }
+        switch (Modules.HOME.step(p, Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using())) {
+            case GOING -> {}
+            case FAILED -> {
+                boolean inside = Modules.HOME.inside();
+                Modules.HOME.stop(p);
+                park(p, Modules.HOME.problem());
+                standing = inside;
+                if (inside) parked = parked.replace("Bewegen öffnet den Bunker.", "Die Figur wartet in der Basis, Bewegen beendet das.");
+            }
+            case DONE -> {
+                if (errand.equals(Afk.NO_WAY)) {
+                    park(p, "Nichts mehr abzubauen, alles eingelagert");
+                    return;
+                }
+                visited = HELPED;
+                idle = full = restarts = trashWait = detour = drained = toolless = 0;
+                place = p.position();
+                BaritoneLink.mine(blocks());
+                Modules.message("AFK-Mining geht weiter");
+            }
+        }
+    }
+
     private void go(String place) {
         String[] at = place.split(" ");
         if (!BaritoneLink.loaded()) Modules.message("Baritone ist nicht installiert");
@@ -198,6 +256,7 @@ public final class AfkMining extends Module {
         running = false;
         if (p == null) gone = 100;
         depot.stop(p);
+        if (Modules.HOME.running()) Modules.HOME.stop(p);
         if (parked != null && p != null && Modules.SHELTER.running() && Modules.SHELTER.stays()) Modules.SHELTER.open();
         parked = null;
         surface.stop();
@@ -229,11 +288,15 @@ public final class AfkMining extends Module {
             guard(p);
             return;
         }
+        if (Modules.HOME.running()) {
+            home(p);
+            return;
+        }
         boolean rose = surface.running(), rising = surface.step(p);
         // Again and again at the same place means that there is no way on.
         if (rising && !rose) again(p);
         boolean busy = rising || Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Modules.RESTOCK.running() || Hands.using();
-        depot.tick(p, chests.value && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
+        depot.tick(p, chests.value && !Modules.HOME.ready(p) && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
         busy |= depot.running();
         if (!busy) arm(p);
         if (p.position().distanceTo(place) > 3) {
@@ -281,13 +344,14 @@ public final class AfkMining extends Module {
         BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
         if (restarts > 0 && (++well > WELL || p.position().distanceTo(trouble) > AWAY)) restarts = 0;
         int free = free(p);
+        if (visited > 0) visited--;
         if (free > 0) full = 0;
         // With chests there is more time to find a place for one.
         else if (!depot.running() && (!chests.value || Depot.chests(p) + Stores.backpacks(p) == 0 || p.tickCount % 6 == 0)) full++;
         // A shield begins to charge only a while after the last hit.
         drained = Modules.AUTO_FIGHT.uncharged() && !Modules.AUTO_FIGHT.charging() ? drained + 1 : 0;
         if (drained > DRAINED && !busy) {
-            park(p, "Die Rüstung hat kaum noch Strom");
+            end(p, "Die Rüstung hat kaum noch Strom");
             return;
         }
         boolean tools = tools(p);
@@ -297,7 +361,7 @@ public final class AfkMining extends Module {
             case LEAVE -> leaving = d.reason();
             case END -> {
                 // Out of a fight with worn tools: first a chance for a new one.
-                if (!busy && (tools || !Modules.RESTOCK.now(p) && (!Modules.RESTOCK.active() || ++toolless > 60))) park(p, d.reason());
+                if (!busy && (tools || !Modules.RESTOCK.now(p) && (!Modules.RESTOCK.active() || ++toolless > 60))) end(p, d.reason());
             }
             case RESTART -> {
                 Kyrox.LOG.info("No progress at {}, on {}, in front {}, digging {}: {}", p.blockPosition().toShortString(), MC.level.getBlockState(p.blockPosition().below()),
@@ -357,7 +421,7 @@ public final class AfkMining extends Module {
         parked = "AFK-Mining gestoppt um " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ": " + why + ". Bewegen öffnet den Bunker.";
         cause = why;
         tries = 0;
-        built = false;
+        built = standing = false;
         Kyrox.LOG.info("AFK mining stopped: {}, at {}", why, p.blockPosition().toShortString());
         depot.stop(p);
         BaritoneLink.stop();
@@ -378,6 +442,7 @@ public final class AfkMining extends Module {
             enabled.value = false;
             return;
         }
+        if (standing) return;
         if (built && shelter.holding()) return;
         if (built && leave.value) {
             leaving = cause + ", der Notbunker hält nicht";

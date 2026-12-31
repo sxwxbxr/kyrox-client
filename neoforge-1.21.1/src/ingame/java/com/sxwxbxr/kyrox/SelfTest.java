@@ -145,6 +145,7 @@ public final class SelfTest {
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
             part(parts, "phone", this::phone);
+            part(parts, "home", () -> home(parts.contains("long") ? 20 : 4));
             part(parts, "park", this::park);
             part(parts, "dive", this::dive);
             part(parts, "flooded", this::flooded);
@@ -2162,6 +2163,64 @@ public final class SelfTest {
         turn("afkmining", true);
         check("afk mining starts", get(() -> m("afkmining").enabled.value), "");
         for (String c : changes) cmd(c);
+    }
+
+    /** The base stands between the mine and the start point: the straight way home would go through its walls. */
+    private void home(int rounds) throws Exception {
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "15 -58 4 overworld"};
+        List<String> cases = List.of("full", "hungry", "toolless", "shut");
+        int good = 0;
+        for (int round = 0; round < rounds; round++) {
+            String kind = cases.get(round % 4);
+            reset();
+            equip(true);
+            cmd("gamerule doMobSpawning false");
+            cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
+            cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
+            cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
+            cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:bread\",count:64},{Slot:1b,id:\"minecraft:diamond_pickaxe\",count:1}]}");
+            cmd("setblock 14 -60 0 barrel");
+            cmd("setblock 14 -60 2 chest[facing=west]");
+            cmd("fill 19 -60 -4 24 -56 4 stone");
+            cmd("fill 20 -60 -3 23 -57 3 diamond_ore");
+            cmd("tp @p 17.5 -60 0.5");
+            sleep(20);
+            Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            turn("heimkehr", true);
+            turn("afkmining", true);
+            sleep(60);
+            boolean started = get(() -> m("afkmining").enabled.value);
+            if (kind.equals("full") || kind.equals("shut")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
+            if (kind.equals("hungry")) { cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
+            if (kind.equals("toolless")) cmd("clear @p diamond_pickaxe");
+            if (kind.equals("shut")) { cmd("setblock 6 -59 0 stone_bricks"); cmd("setblock 6 -60 0 stone_bricks"); sleep(5); house = get(SelfTest::house); }
+            boolean left = until(() -> Modules.HOME.running(), 60);
+            boolean back = until(() -> !Modules.HOME.running(), 120);
+            sleep(20);
+            String end = parked();
+            boolean fine = switch (kind) {
+                case "full" -> count("raw_iron") == 0 && end.equals("null");
+                case "hungry" -> count("bread") >= 32 && end.equals("null");
+                case "toolless" -> count("diamond_pickaxe") == 1 && end.equals("null");
+                default -> end.contains("ohne Abbauen");
+            };
+            Map<BlockPos, net.minecraft.world.level.block.Block> before = house, now = get(SelfTest::house);
+            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at)).toList();
+            String at = get(() -> p() == null ? "gone" : p().blockPosition().toShortString());
+            check("way home, " + kind + ", run " + round, started && left && back && fine && changed.isEmpty(), "started " + started + ", left " + left + ", back " + back + ", changed " + changed + ", at " + at + ", end " + end);
+            if (started && left && back && fine && changed.isEmpty()) good++;
+            turn("afkmining", false);
+            turn("heimkehr", false);
+        }
+        LOG.info("SELFTEST ways home {} of {}, mixins {}", good, rounds, System.getProperty("kyrox.mixins"));
+    }
+
+    private static Map<BlockPos, net.minecraft.world.level.block.Block> house() {
+        Map<BlockPos, net.minecraft.world.level.block.Block> out = new java.util.HashMap<>();
+        for (BlockPos at : BlockPos.betweenClosed(6, -61, -5, 16, -56, 5)) out.put(at.immutable(), MC().level.getBlockState(at).getBlock());
+        return out;
     }
 
     private static String parked() {
