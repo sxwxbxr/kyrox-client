@@ -4,6 +4,10 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.4.0-prerelease2 | 31.12.2026 | 1.21.1
+> Item Beschaffen wie in Prerelease 1, dazu alles aus 0.3.2: Ladeschutz und Korrekturen an bestehenden Funktionen.
+* Heimkehren: War die Zeit um und nichts einzulagern, blieb die Figur am Startpunkt stehen und AFK-Mining hörte nicht auf.
+
 = 0.4.0-prerelease1 | 31.12.2026 | 1.21.1
 > Zeigt dir für jedes Item, was da ist, was fehlt und welche Schritte nötig sind. Es ist nur der Plan, Kyrox holt und craftet dafür noch nichts.
 + Item Beschaffen (bei Alltag): Such ein Item, stell die Menge ein und sieh «Fehlt», «Aus dem Bestand» und «Schritte». Der Plan nimmt zuerst Vorhandenes und Maschinen, die schon stehen.
