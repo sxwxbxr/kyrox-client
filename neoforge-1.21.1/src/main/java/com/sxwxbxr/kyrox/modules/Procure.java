@@ -110,6 +110,8 @@ public final class Procure extends Module {
     private final Set<String> refused = new HashSet<>();
     private int looked = -1;
     /** What is left of the job's steps. */
+    /** In the inventory when the first step began. */
+    private Map<String, Integer> ready = Map.of();
     private final java.util.ArrayDeque<Order.Step> todo = new java.util.ArrayDeque<>();
     /** Machines of the base with one kind of input. */
     private static final Map<String, Pattern> OPERATED = Map.of(
@@ -118,6 +120,24 @@ public final class Procure extends Module {
             "mekanism:crushing", Pattern.compile("mekanism:(crusher|\\w+_crushing_factory)"));
     /** The smelter when it did not work; the next plan takes an oven. */
     private final Set<String> idle = new HashSet<>();
+    static final String DEAD = "die Figur ist gestorben";
+    /** What storage networks held before anything was taken, and which of them were really seen since the start. */
+    private final Map<Stores, Map<String, Integer>> shelf = new EnumMap<>(Stores.class);
+    private final Set<Stores> sighted = new HashSet<>();
+    /** Taken out of any storage, out of chests, and made by the network for this work. */
+    private final Map<String, Integer> gone = new HashMap<>(), unpacked = new HashMap<>(), ordered = new HashMap<>();
+    /** The part that has to stay has kept something back. */
+    private boolean tight;
+    /** Ticks without the window of the network, and with an enemy around. */
+    private int shut, held;
+
+    /** An order that goes on without the player. @param amount in the network once it is done @param until when it no longer counts, in milliseconds */
+    private record Running(int amount, long until) {}
+
+    private static final long ORDERED = 5 * 60_000;
+    private final Map<String, Running> going = new HashMap<>();
+    /** Shown once the player is in a world again. */
+    private String told;
 
     public Procure() {
         super(Category.ALLTAG, "beschaffen", "Item Beschaffen", true);
@@ -138,15 +158,10 @@ public final class Procure extends Module {
 
     /** Into another world: its storage is another one. */
     public void moved() {
-        if (running()) {
-            Modules.HOME.stop(null);
-            Modules.RESTOCK.done();
-            phase = Phase.IDLE;
-            make.value = START;
-        }
+        abort(MC.player, "die Welt wurde gewechselt");
         refused.clear();
         idle.clear();
-        orders.clear();
+        going.clear();
         seen.load(Modules.kept("bestand"));
         planned = null;
     }
@@ -211,6 +226,8 @@ public final class Procure extends Module {
 
     /** @return why the plan cannot be carried out, or null */
     private String obstacle(LocalPlayer p) {
+        if (failed) return "Nach einem Fehler ausgeschaltet, das Spiel muss neu starten";
+        for (Module m : List.of(this, Modules.HOME, Modules.RESTOCK)) if (m.broken != null) return m.name + ": " + m.broken;
         if (plan == null) return "Wähle zuerst ein Item";
         if (!plan.machines().isEmpty()) return "Es fehlt noch etwas, siehe «Fehlt»";
         for (String id : plan.missing().keySet()) if (ores(id).isEmpty()) return name(id) + " fehlt, das kann Kyrox nicht abbauen";
@@ -218,8 +235,10 @@ public final class Procure extends Module {
         if (Modules.HOME.running() || Modules.RESTOCK.running()) return "Die Figur ist gerade beschäftigt";
         Map<String, Integer> ordered = new HashMap<>();
         boolean machines = false;
+        going.entrySet().removeIf(e -> System.currentTimeMillis() > e.getValue().until || seen.at(Stores.REFINED.label).getOrDefault(e.getKey(), 0) >= e.getValue().amount);
         for (Order.Step s : plan.steps()) {
             if (s.machine().equals(NETWORK)) {
+                if (going.containsKey(s.result())) return name(s.result()) + " ist in Refined Storage schon bestellt. Öffne das Lager, wenn es fertig ist";
                 ordered.put(s.result(), (int) Math.min(s.made(), 64 * 36));
                 continue;
             }
@@ -315,12 +334,22 @@ public final class Procure extends Module {
         gather.clear();
         keep.clear();
         orders.clear();
+        owned = own(p);
         before = null;
+        Modules.RESTOCK.fresh();
+        shelf.clear();
+        for (Stores s : List.of(Stores.REFINED, Stores.APPLIED)) shelf.put(s, seen.at(s.label));
+        sighted.clear();
+        gone.clear();
+        unpacked.clear();
+        tight = false;
         Map<String, Long> taken = new TreeMap<>(job.taken());
         for (Order.Step s : job.steps()) if (s.machine().equals(NETWORK)) {
             orders.merge(s.result(), (int) s.made(), Integer::sum);
             taken.merge(s.result(), s.made(), Long::sum);
         }
+        ordered.clear();
+        ordered.putAll(orders);
         job = new Order.Plan(taken, job.steps().stream().filter(s -> !s.machine().equals(NETWORK)).toList(), job.missing(), job.machines());
         Modules.message("Beschaffen: " + jobName);
         if (job.missing().isEmpty()) {
@@ -348,7 +377,26 @@ public final class Procure extends Module {
             return;
         }
         phase = Phase.ORDER;
-        waited = 0;
+        waited = shut = held = 0;
+    }
+
+    /** A storage network shows what it really holds; only the first look counts, before anything is taken. */
+    void sight(Stores s, Map<String, Integer> there) {
+        if (s != Stores.BACKPACK && sighted.add(s)) shelf.put(s, there);
+    }
+
+    /** @return how many of n may leave the storage, so that the chosen part of what is really there stays */
+    int allow(String id, int n) {
+        int there = Modules.HOME.chests().getOrDefault(id, 0) + unpacked.getOrDefault(id, 0);
+        for (Map<String, Integer> m : shelf.values()) there += m.getOrDefault(id, 0);
+        int may = Math.max(0, Order.usable(there, rest.asInt()) + ordered.getOrDefault(id, 0) - gone.getOrDefault(id, 0));
+        if (may < n) tight = true;
+        return Math.min(n, may);
+    }
+
+    void took(String id, int n, boolean chest) {
+        gone.merge(id, n, Integer::sum);
+        if (chest) unpacked.merge(id, n, Integer::sum);
     }
 
     /** With the window of the network open. @return whether it still has to stay open */
@@ -357,11 +405,13 @@ public final class Procure extends Module {
         Map<String, Integer> there = Stores.REFINED.read(p);
         if (before == null) {
             before = there;
+            sight(Stores.REFINED, there);
             arrived = waited = 0;
             // The pattern may be gone since the last visit.
             Set<String> known = Stores.patterns(p).keySet();
             orders.keySet().stream().filter(id -> !known.contains(id)).forEach(refused::add);
             orders.keySet().retainAll(known);
+            ordered.keySet().retainAll(known);
             if (orders.isEmpty()) return false;
             Kyrox.LOG.info("Ordering {} in Refined Storage", orders);
             orders.forEach(Stores::order);
@@ -374,17 +424,26 @@ public final class Procure extends Module {
         if (++waited > PATIENCE) {
             Kyrox.LOG.info("Refined Storage did not make {}", orders);
             refused.addAll(orders.keySet());
+            orders.keySet().forEach(id -> ordered.put(id, Math.max(0, there.getOrDefault(id, 0) - before.getOrDefault(id, 0))));
             orders.clear();
         }
         return !orders.isEmpty();
     }
 
     private void order(LocalPlayer p) {
-        if (!Stores.REFINED.isOpen(p)) {
-            if (++waited > ANSWER && before == null) end("Refined Storage geht nicht auf");
-            else if (p.containerMenu == p.inventoryMenu && waited % 20 == 5) Stores.REFINED.open(p);
+        if (!Restock.quiet(p)) {
+            if (Stores.REFINED.isOpen(p)) p.closeContainer();
+            shut = 0;
+            if (++held > Restock.TOO_LONG) end("zu lange Gegner in der Nähe");
             return;
         }
+        held = 0;
+        if (!Stores.REFINED.isOpen(p)) {
+            if (++shut > ANSWER) end(before == null ? "Refined Storage geht nicht auf" : "Refined Storage geht nicht mehr auf");
+            else if (p.containerMenu == p.inventoryMenu && shut % 20 == 5) Stores.REFINED.open(p);
+            return;
+        }
+        shut = 0;
         // The content comes a moment after the window.
         if (before == null && Stores.REFINED.read(p).isEmpty() && waited++ < ANSWER) return;
         if (ordering(p)) return;
@@ -398,7 +457,7 @@ public final class Procure extends Module {
         Map<String, Integer> chests = sources(p, job, from);
         Kyrox.LOG.info("Making {}: {} from carried storages, {} from the chest room, {} steps", jobName, from, chests, job.steps().size());
         phase = Phase.TAKE;
-        Modules.RESTOCK.order(p, from, List.of());
+        Modules.RESTOCK.order(p, from, List.of(), Map.of());
     }
 
     private void cancel(LocalPlayer p) {
@@ -415,19 +474,49 @@ public final class Procure extends Module {
         } else Modules.RESTOCK.cancel(p);
     }
 
+    /** What the finished steps have left behind when the work ends early. */
+    private String halfway() {
+        Map<String, Integer> now = MC.player == null || job == null ? Map.of() : own(MC.player);
+        List<String> out = job == null ? List.of() : job.steps().stream().map(Order.Step::result).distinct().filter(id -> now.getOrDefault(id, 0) > owned.getOrDefault(id, 0))
+                .map(id -> now.get(id) - owned.getOrDefault(id, 0) + " " + name(id)).toList();
+        return out.isEmpty() ? "" : " Schon daraus gemacht: " + String.join(", ", out) + ".";
+    }
+
+    /** Ends the work whatever it is doing. @param p null when the world is gone */
+    public void abort(LocalPlayer p, String why) {
+        if (!running()) return;
+        if (phase == Phase.GATHER) Modules.AFK_MINING.enabled.value = false;
+        phase = Phase.IDLE;
+        make.value = START;
+        Modules.HOME.stop(p);
+        Modules.RESTOCK.quit(p);
+        if (BaritoneLink.loaded()) BaritoneLink.stop();
+        if (p != null && p.containerMenu != p.inventoryMenu) p.closeContainer();
+        end(why);
+    }
+
     private void end(String trouble) {
         phase = Phase.IDLE;
         make.value = START;
         planned = null;
+        String text = trouble == null ? jobName + " im Inventar." : "Beschaffen beendet: " + trouble + ".";
+        if (trouble != null && !trouble.equals(DEAD)) text += (Modules.RESTOCK.elsewhere() || !Modules.HOME.left().isEmpty() ? "" : " Das Material ist im Inventar.") + halfway();
+        text += Modules.RESTOCK.left() + Modules.HOME.left();
+        if (before != null && !orders.isEmpty()) {
+            text += " Refined Storage stellt weiter her: " + String.join(", ", orders.entrySet().stream().map(e -> e.getValue() + " " + name(e.getKey())).toList()) + ".";
+            orders.forEach((id, n) -> going.put(id, new Running(before.getOrDefault(id, 0) + n, System.currentTimeMillis() + ORDERED)));
+        }
         orders.clear();
-        Kyrox.LOG.info("Making {}: {}", jobName, trouble == null ? "done" : trouble);
-        Modules.message(trouble == null ? jobName + " im Inventar" : "Beschaffen beendet: " + trouble + ". Das Material ist im Inventar.");
+        before = null;
+        Kyrox.LOG.info("Making {}: {}", jobName, trouble == null ? "done" : text);
+        if (MC.player == null) told = text;
+        else Modules.message(text);
     }
 
     private void act(LocalPlayer p) {
         if (phase == Phase.ORDER) {
             if (p.isAlive()) order(p);
-            else end("die Figur ist gestorben");
+            else end(DEAD);
             return;
         }
         if (phase == Phase.GATHER) {
@@ -435,7 +524,7 @@ public final class Procure extends Module {
             if (over == null) return;
             Map<String, Integer> own = own(p);
             if (p.isAlive() && !Modules.AFK_MINING.enabled.value && gather.entrySet().stream().allMatch(e -> own.getOrDefault(e.getKey(), 0) >= e.getValue())) fetch(p);
-            else end(over);
+            else end(p.isAlive() ? over : DEAD);
             return;
         }
         if (Modules.AFK_MINING.enabled.value && (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE)) {
@@ -443,13 +532,13 @@ public final class Procure extends Module {
             return;
         }
         if (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE) {
-            boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
+            boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using() || p.hurtTime > 0;
             switch (p.isAlive() ? Modules.HOME.step(p, busy) : Home.Result.FAILED) {
                 case GOING -> {}
                 case FAILED -> {
                     if (phase == Phase.MACHINE && Modules.HOME.open() != null && Modules.HOME.open().machine().equals(SMELT)) idle.add(SMELT);
                     Modules.HOME.stop(p);
-                    end(p.isAlive() ? Modules.HOME.problem() : "die Figur ist gestorben");
+                    end(p.isAlive() ? Modules.HOME.problem() : DEAD);
                 }
                 case DONE -> {
                     if (phase == Phase.FETCH) make(p);
@@ -499,11 +588,12 @@ public final class Procure extends Module {
             return;
         }
         if (!lacking.isEmpty()) {
-            end((job.taken().keySet().stream().anyMatch(refused::contains) ? "Refined Storage hat nicht alles hergestellt, es fehlt " : "im Lager fehlt jetzt ") + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))));
+            end((job.taken().keySet().stream().anyMatch(refused::contains) ? "Refined Storage hat nicht alles hergestellt, es fehlt " : "im Lager fehlt jetzt ") + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))) + (tight ? ", die Reserve bleibt liegen" : ""));
             return;
         }
         todo.clear();
         todo.addAll(job.steps());
+        ready = own;
         proceed(p);
     }
 
@@ -518,11 +608,17 @@ public final class Procure extends Module {
         while (!todo.isEmpty() && operated(todo.peek()) == machine) now.add(todo.poll());
         phase = machine ? Phase.MACHINE : Phase.MAKE;
         if (machine) Modules.HOME.operate(p, now, Procure::operates);
-        else Modules.RESTOCK.order(p, Map.of(), now);
+        else {
+            // What earlier steps have used up of it no longer counts as planned.
+            Map<String, Integer> own = own(p);
+            Map<String, Long> planned = new HashMap<>(job.taken());
+            planned.replaceAll((id, n) -> n - Math.max(0, ready.getOrDefault(id, 0) - own.getOrDefault(id, 0)));
+            Modules.RESTOCK.order(p, Map.of(), now, planned);
+        }
     }
 
     /** Plain items in the inventory. */
-    private static Map<String, Integer> own(LocalPlayer p) {
+    static Map<String, Integer> own(LocalPlayer p) {
         Map<String, Integer> out = new HashMap<>();
         // Worn armour and what is in the other hand stay there.
         for (int i = 0; i < 36; i++) {
@@ -568,6 +664,10 @@ public final class Procure extends Module {
 
     /** Every tick, whether it is switched on or not. */
     public void step(LocalPlayer p) {
+        if (told != null && MC.screen == null) {
+            Modules.message(told);
+            told = null;
+        }
         if (p.containerMenu != p.inventoryMenu && p.tickCount % 10 == 0) look(p);
         if (running()) act(p);
         if (!(MC.screen instanceof MenuScreen) || p.tickCount % 5 != 0) return;
@@ -613,6 +713,9 @@ public final class Procure extends Module {
         }
         if (MC.hitResult instanceof BlockHitResult h && h.getType() == HitResult.Type.BLOCK) Modules.HOME.look(p, h.getBlockPos());
     }
+
+    /** Plain items in the inventory when the work began. */
+    private Map<String, Integer> owned = Map.of();
 
     /** The plain things that may be used up. Enchanted, named and filled ones are never counted. */
     private Map<String, Integer> have(LocalPlayer p) {

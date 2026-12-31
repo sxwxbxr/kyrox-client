@@ -193,6 +193,11 @@ public final class Home extends Module {
         begin(p, x -> true, s -> false);
     }
 
+    /** Own material that stayed in a machine, empty when none did. */
+    String left() {
+        return work == null || !loaded ? "" : " In der Maschine bei " + chest.toShortString() + " liegt noch Material.";
+    }
+
     /** @return the step at which the work ended, null when all are done */
     Order.Step open() {
         return work == null ? null : work.peek();
@@ -250,7 +255,10 @@ public final class Home extends Module {
     Result step(LocalPlayer p, boolean busy) {
         if (busy) {
             if (leg == Leg.WORK || leg == Leg.OPEN) {
-                if (leg == Leg.WORK) p.closeContainer();
+                if (leg == Leg.WORK) {
+                    if (cap != null && p.containerMenu != p.inventoryMenu && !Stores.REFINED.isOpen(p)) remember(p, p.containerMenu, chest);
+                    p.closeContainer();
+                }
                 leg = Leg.OPEN;
                 age = 0;
             }
@@ -384,6 +392,7 @@ public final class Home extends Module {
     /** The machines for the next step, nearest first. */
     private Result machine(LocalPlayer p) {
         Order.Step s = work.peek();
+        loaded = false;
         if (s == null) {
             enter(p, Leg.BACK);
             return Result.GOING;
@@ -399,7 +408,6 @@ public final class Home extends Module {
         chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
         enough = p.getInventory().countItem(item(s.result())) + (int) s.made();
         input = s.uses().values().iterator().next().intValue();
-        loaded = false;
         Kyrox.LOG.info("{} {} at one of {} machines", s.made(), s.result(), chests.size());
         return another(p) ? Result.GOING : fail(p, "In der Basis steht keine passende Maschine");
     }
@@ -458,7 +466,8 @@ public final class Home extends Module {
         if (!loaded || m == p.inventoryMenu) return;
         for (List<Slot> all : List.of(Machines.outputs(m), Machines.inputs(m))) for (Slot s : all)
             if (s.hasItem()) MC.gameMode.handleInventoryMouseClick(m.containerId, s.index, 0, ClickType.QUICK_MOVE, p);
-        loaded = false;
+        // With a full inventory something stays in it.
+        loaded = Machines.outputs(m).stream().anyMatch(Slot::hasItem) || Machines.inputs(m).stream().anyMatch(Slot::hasItem);
     }
 
     private static boolean storage(BlockEntity e) {
@@ -487,6 +496,7 @@ public final class Home extends Module {
     private void open(LocalPlayer p) {
         if (p.containerMenu != p.inventoryMenu) {
             leg = Leg.WORK;
+            cap = null;
             age = next = moved = asking = 0;
         } else if (age > ANSWER) {
             Kyrox.LOG.info("Chest does not open: {}", chest.toShortString());
@@ -514,13 +524,24 @@ public final class Home extends Module {
             return;
         }
         if (age < CONTENT) return;
+        if (errand != null && cap == null) {
+            cap = new HashMap<>();
+            // There may be less in it than at the last visit, and a part has to stay.
+            if (!Stores.REFINED.isOpen(p)) {
+                remember(p, m, chest);
+                errand.forEach((id, n) -> cap.put(id, Modules.PROCURE.allow(id, n)));
+            }
+        }
         for (; errand != null && !Stores.REFINED.isOpen(p) && next < m.slots.size(); next++) {
             Slot s = m.slots.get(next);
-            int n = s.container == p.getInventory() || !s.hasItem() || !s.getItem().getComponentsPatch().isEmpty() ? 0 : errand.getOrDefault(Recipes.id(s.getItem()), 0);
+            int n = s.container == p.getInventory() || !s.hasItem() || !s.getItem().getComponentsPatch().isEmpty() ? 0 : Math.min(errand.getOrDefault(Recipes.id(s.getItem()), 0), cap.getOrDefault(Recipes.id(s.getItem()), 0));
             Slot to = n == 0 ? null : m.slots.stream().filter(t -> t.container == p.getInventory() && t.getContainerSlot() < 36 && !t.hasItem()).findFirst().orElse(null);
             if (to == null) continue;
             String id = Recipes.id(s.getItem());
-            got(id, Stores.part(p, m, s, to, n));
+            int part = Stores.part(p, m, s, to, n);
+            got(id, part);
+            cap.merge(id, -part, Integer::sum);
+            Modules.PROCURE.took(id, part, true);
             moved++;
             next++;
             return;
@@ -551,9 +572,11 @@ public final class Home extends Module {
     private void fetch(LocalPlayer p) {
         if (errand != null) {
             Map<String, Integer> there = Stores.REFINED.read(p);
+            Modules.PROCURE.sight(Stores.REFINED, there);
             for (String id : List.copyOf(errand.keySet())) {
-                int n = Math.min(errand.get(id), there.getOrDefault(id, 0));
+                int n = Modules.PROCURE.allow(id, Math.min(errand.get(id), there.getOrDefault(id, 0)));
                 if (n == 0) continue;
+                Modules.PROCURE.took(id, n, false);
                 Stores.REFINED.take(p, id, n);
                 got(id, n);
             }
@@ -573,6 +596,9 @@ public final class Home extends Module {
             }
         }
     }
+
+    /** Of each item, how many may still leave the open chest. */
+    private Map<String, Integer> cap;
 
     private void got(String id, int n) {
         errand.compute(id, (k, v) -> v > n ? v - n : null);
