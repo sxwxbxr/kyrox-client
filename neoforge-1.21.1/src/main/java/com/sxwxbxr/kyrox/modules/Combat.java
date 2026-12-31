@@ -171,7 +171,8 @@ public final class Combat {
         }
 
         @Override protected void tick(LocalPlayer p) {
-            if (Modules.AFK_MINING.storing()) return;
+            // These put things into the chest.
+            if (Modules.AFK_MINING.storing() || Modules.HOME.running()) return;
             var m = p.containerMenu;
             if (!(m instanceof ChestMenu || m instanceof ShulkerBoxMenu) || !m.getCarried().isEmpty()) return;
             if (m.containerId != menu) {

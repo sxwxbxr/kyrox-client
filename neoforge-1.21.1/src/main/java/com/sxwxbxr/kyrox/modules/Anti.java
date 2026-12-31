@@ -1,7 +1,10 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.core.Setting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.ReceivingLevelScreen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.effect.MobEffects;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
@@ -14,6 +17,71 @@ public final class Anti {
     public static final class Flag extends Module {
         public Flag(Category category, String id, String name) {
             super(category, id, name);
+        }
+    }
+
+    /**
+     * While a big pack still loads after joining, the game hangs for most of a minute and no other function can act.
+     * The hooks run on the network thread, which goes on meanwhile.
+     */
+    public static final class Loading extends Module {
+        private static final long CALM = 1_000_000_000L, HANG = CALM / 2, LONGEST = 120 * CALM;
+
+        private final Setting.Bool leave = bool("verlassen", "Server verlassen, wenn beim Laden das halbe Leben weg ist", true);
+        private volatile boolean loading;
+        private volatile long joined;
+        /** Only touched by the network thread. */
+        private float first;
+        /** Only touched by the thread of the own server: whether the world was stopped here and not by a command. */
+        private boolean stopped;
+        private long last, calmSince;
+
+        public Loading() {
+            super(Category.ANTI, "ladeschutz", "Ladeschutz");
+            enabled.value = true;
+        }
+
+        /** Network thread, before the game has seen the packet. */
+        public void login() {
+            first = 0;
+            joined = System.nanoTime();
+            loading = enabled.value && broken == null;
+            if (loading) stop(true);
+        }
+
+        /** Network thread. @return why to leave, or null */
+        public String health(float now) {
+            if (!loading || !leave.value || Minecraft.getInstance().hasSingleplayerServer()) return null;
+            if (first == 0) first = now;
+            if (now <= 0 || now > first / 2) return null;
+            loading = false;
+            return "Kyrox-Ladeschutz: Beim Laden angegriffen, noch " + Math.round(now) + " von " + Math.round(first) + " Leben";
+        }
+
+        /** The own world stands still like after /tick freeze; it is never saved that way. */
+        private void stop(boolean on) {
+            var server = Minecraft.getInstance().getSingleplayerServer();
+            if (server != null) server.execute(() -> {
+                var ticks = server.tickRateManager();
+                if (on ? ticks.isFrozen() : !stopped) return;
+                stopped = on;
+                ticks.setFrozen(on);
+            });
+        }
+
+        @Override protected void tick(LocalPlayer p) {
+            if (!loading) return;
+            long now = System.nanoTime();
+            if (MC.screen instanceof ReceivingLevelScreen || now - last > HANG) calmSince = now;
+            last = now;
+            if (now - calmSince < CALM && now - joined < LONGEST) return;
+            Kyrox.LOG.info("Loaded {} s after joining", (now - joined) / CALM);
+            onDisable(p);
+        }
+
+        @Override protected void onDisable(LocalPlayer p) {
+            loading = false;
+            stop(false);
         }
     }
 

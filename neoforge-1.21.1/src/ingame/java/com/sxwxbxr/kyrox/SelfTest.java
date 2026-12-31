@@ -107,6 +107,8 @@ public final class SelfTest {
             part(parts, "basic", this::basic);
             part(parts, "items", this::items);
             part(parts, "farm", this::farm);
+            part(parts, "sorts", this::sorts);
+            part(parts, "loading", this::loading);
             part(parts, "curios", this::curios);
             part(parts, "losing", this::losing);
             part(parts, "auras", this::auras);
@@ -608,6 +610,59 @@ public final class SelfTest {
         boolean planted = until(() -> crops0(false) >= 20, 15);
         check("autofarm harvests and plants", crops(true) == 0 && (planted || count("wheat_seeds") == 0), count("wheat_seeds") + " seeds left, " + crops(true) + " ripe left, " + crops(false) + " planted, " + count("wheat") + " wheat collected, on the ground " + get(() -> MC().level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(12)).stream().map(e -> e.getItem().getCount() + " " + e.getItem().getItem()).sorted().toList()));
         turn("autofarm", false);
+    }
+
+    /** Two sorts side by side: each place gets back what grew there, although the other seed lies first. */
+    private void sorts() throws Exception {
+        reset();
+        cmd("fill -2 -61 -2 2 -61 2 farmland[moisture=7]");
+        cmd("fill -2 -60 -2 -1 -60 2 wheat[age=7]");
+        cmd("fill 1 -60 -2 2 -60 2 carrots[age=7]");
+        cmd("give @p carrot 64");
+        cmd("give @p wheat_seeds 64");
+        turn("autofarm", true);
+        until(() -> crops0(false) >= 25, 20);
+        turn("autofarm", false);
+        long wrong = get(() -> BlockPos.betweenClosedStream(-2, -60, -2, 2, -60, 2).filter(b -> b.getX() != 0)
+                .filter(b -> !MC().level.getBlockState(b).is(b.getX() < 0 ? net.minecraft.world.level.block.Blocks.WHEAT : net.minecraft.world.level.block.Blocks.CARROTS)).count());
+        check("autofarm keeps the sorts apart", wrong == 0 && crops(false) >= 20, wrong + " wrong, " + crops(false) + " planted");
+    }
+
+    /** The game hangs after joining as in a big pack while the player withers. */
+    private void loading() throws Exception {
+        var ticks = MC().getSingleplayerServer() == null ? null : MC().getSingleplayerServer().tickRateManager();
+        if (ticks != null) {
+            turn("ladeschutz", true);
+            on(Modules.LOADING::login);
+            check("own world stands still", until(ticks::isFrozen, 1), "");
+            check("own world goes on", until(() -> !ticks.isFrozen(), 5), "");
+            return;
+        }
+        long[] hang = {0};
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingIn.class, e -> {
+            try { Thread.sleep(hang[0]); } catch (InterruptedException x) { Thread.currentThread().interrupt(); }
+        });
+        for (boolean on : new boolean[] {false, true}) {
+            reset();
+            turn("ladeschutz", on);
+            // 2 damage a second except for the first 3 seconds, so nobody dies in the control round.
+            cmd("gamerule naturalRegeneration false");
+            cmd("effect give @p wither 9 2");
+            on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("loading test")));
+            until(() -> MC().player == null, 10);
+            hang[0] = 12000;
+            join();
+            sleep(20);
+            until(() -> MC().player != null || MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen, 120);
+            sleep(60);
+            String screen = leftBecause();
+            check(on ? "leaves while the game hangs" : "stays without it", on == screen.contains("Ladeschutz"), screen + ", player " + get(() -> p() != null));
+            hang[0] = 0;
+            if (get(() -> p() == null)) rejoin();
+            float left = get(() -> p().getHealth());
+            cmd("gamerule naturalRegeneration true");
+            check(on ? "alive afterwards" : "half the health is gone without it", left > 0 && (on || left <= 10), left);
+        }
     }
 
     private static long crops(boolean ripe) { return get(() -> crops0(ripe)); }
@@ -2546,7 +2601,8 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
             // Everything was switched off for the new round.
             turn("handy", true);
             told().clear();
-            if (event.equals("LOW")) cmd("damage @p 15 minecraft:magic");
+            // Not reduced by the armour, which left 9 of 20 in ATM10.
+            if (event.equals("LOW")) cmd("damage @p 15 minecraft:generic_kill");
             if (event.equals("DEATH")) {
                 cmd("summon zombie ~ ~ ~3 {PersistenceRequired:1b,Health:1f}");
                 sleep(5);

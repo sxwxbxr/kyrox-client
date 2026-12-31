@@ -75,10 +75,11 @@ public final class Render {
         RenderSystem.lineWidth(2);
         PoseStack pose = new PoseStack();
         BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-        for (List<Box> boxes : List.of(XRAY, ESP)) for (Box b : boxes)
+        for (List<Box> boxes : List.of(XRAY, ESP)) for (Box b : boxes) if (e.getFrustum().isVisible(b.at))
             LevelRenderer.renderLineBox(pose, buffer, b.at.move(-camera.x, -camera.y, -camera.z),
                     (b.argb >> 16 & 255) / 255f, (b.argb >> 8 & 255) / 255f, (b.argb & 255) / 255f, (b.argb >>> 24) / 255f);
-        BufferUploader.drawWithShader(buffer.buildOrThrow());
+        var lines = buffer.build();
+        if (lines != null) BufferUploader.drawWithShader(lines);
         RenderSystem.lineWidth(1);
         RenderSystem.depthMask(true);
         RenderSystem.enableCull();
@@ -101,7 +102,7 @@ public final class Render {
         private List<String> resolved = List.of();
         private Level level;
         private List<ChunkPos> queue = List.of();
-        private int next, section;
+        private int next, section, age;
         private List<BlockPos> current = new ArrayList<>();
 
         public Xray() {
@@ -121,7 +122,7 @@ public final class Render {
             found.clear();
             XRAY.clear();
             queue = List.of();
-            next = 0;
+            next = age = 0;
             resolved = List.of();
         }
 
@@ -133,6 +134,8 @@ public final class Render {
                 resolve();
             }
             scan(p);
+            // Sorting thousands of ores 20 times a second costs more than finding them.
+            if (age++ % 10 != 0) return;
             XRAY.clear();
             int left = limit.asInt();
             BlockPos.MutableBlockPos here = p.blockPosition().mutable();
