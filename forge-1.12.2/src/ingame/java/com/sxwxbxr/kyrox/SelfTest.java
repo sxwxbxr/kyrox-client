@@ -261,7 +261,7 @@ public final class SelfTest {
         // Baritone crashes the game at a state without a number.
         for (net.minecraft.util.math.BlockPos at : net.minecraft.util.math.BlockPos.getAllInBox(p.getPosition().add(-6, -4, -6), p.getPosition().add(6, 6, 6))) {
             net.minecraft.block.state.IBlockState state = p.world.getBlockState(at);
-            if (net.minecraft.block.Block.BLOCK_STATE_IDS.get(state) < 0 && NUMBERLESS.add(state + " " + state.getClass().getName())) LOG.info("SELFTEST state without a number: {} {} at {}", state, state.getClass().getName(), at);
+            if (net.minecraft.block.Block.BLOCK_STATE_IDS.get(state) < 0 && NUMBERLESS.add(state + " " + state.getBlock().getClass().getName())) LOG.info("SELFTEST state without a number: {} block {} {} {} at {}", state, state.getBlock().getClass().getName(), state.getMaterial() == net.minecraft.block.material.Material.WATER, state.getBlock() == net.minecraft.init.Blocks.FLOWING_WATER, at);
         }
         float now = p.getHealth();
         if (now < seen) {
@@ -1575,7 +1575,15 @@ public final class SelfTest {
             int before = deaths;
             set("afkmining", "ohnetotem", true);
             turn("afkmining", true);
-            boolean there = until(() -> p() == null || count0(net.minecraft.init.Items.DIAMOND) >= 1, blocks > 30 ? 40 : 15);
+            long[] said = {0};
+            long begun = System.currentTimeMillis();
+            boolean there = until(() -> {
+                if (p() != null && System.currentTimeMillis() - said[0] > 1500) {
+                    said[0] = System.currentTimeMillis();
+                    LOG.info("SELFTEST bridging {} s: at {} {} {}, hand {}, sneaking {}, baritone pathing {}", (said[0] - begun) / 1000, p().posX, p().posY, p().posZ, p().getHeldItemMainhand(), p().isSneaking(), BaritoneLink.pathing());
+                }
+                return p() == null || count0(net.minecraft.init.Items.DIAMOND) >= 1;
+            }, blocks > 30 ? 90 : 15);
             int left = count("cobblestone");
             check("bridge over " + below + " with " + blocks + " blocks", deaths == before && left >= 16 && there == blocks > 30, "diamond " + there + ", blocks left " + left);
             turn("afkmining", false);

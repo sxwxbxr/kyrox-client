@@ -141,6 +141,7 @@ public final class SelfTest {
             part(parts, "siege", this::siege);
             part(parts, "guest", this::guest);
             part(parts, "crowd", this::crowd);
+            part(parts, "leak", this::leak);
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
             part(parts, "park", this::park);
@@ -2027,6 +2028,34 @@ public final class SelfTest {
         cmd("difficulty normal");
     }
 
+    /** Somebody hits through the closed walls and sets on fire, as a pack monster did. */
+    private void leak() throws Exception {
+        for (int round = 0; round < 3; round++) {
+            reset();
+            equip(true);
+            cmd("gamerule doMobSpawning false");
+            cmd("give @p cobblestone 64");
+            sleep(20);
+            int before = deaths;
+            cmd("summon skeleton 0.5 -60 3.5 {NoAI:1b,PersistenceRequired:1b,HandItems:[{id:\"minecraft:iron_sword\",count:1},{}],ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+            turn("autofight", true);
+            on(() -> Modules.SHELTER.start(p(), 0, 1, false));
+            boolean closed = until(() -> Modules.SHELTER.closed(), 5);
+            cmd("damage @p 1 minecraft:mob_attack by @e[type=skeleton,limit=1]");
+            boolean out = false;
+            float low = 20;
+            for (int i = 0; i < 20 && !out && deaths == before; i++) {
+                cmd("damage @p 2 minecraft:on_fire");
+                sleep(12);
+                low = Math.min(low, get(() -> p().getHealth()));
+                out = !get(() -> Modules.SHELTER.running());
+            }
+            check("leaves walls that do not hold, run " + round, closed && out && deaths == before, "closed " + closed + ", out " + out + ", lowest health " + low);
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+        }
+    }
+
     private void crowd() throws Exception {
         crowd(-1);
     }
@@ -2425,8 +2454,11 @@ public final class SelfTest {
             double percent = 100;
             for (int i = 0; i < 60 && (opened < 0 || way.startsWith("empty")) && (i < 20 || !way.equals("full")); i++) {
                 if (i == 8 && !way.equals("full") && !way.startsWith("empty")) suit(percent = 8);
-                if (i > 8 && way.startsWith("charg") && (way.equals("charges") || i < 16)) suit(percent = Math.min(100, percent + 1));
-                sleep(20);
+                // A charger never pauses for two seconds, and a busy pack needs longer for each round here.
+                for (int half = 0; half < 2; half++) {
+                    if (i > 8 && way.startsWith("charg") && (way.equals("charges") || i < 16)) suit(percent = Math.min(100, percent + 0.5));
+                    sleep(10);
+                }
                 low = Math.min(low, get(() -> p() == null ? 0 : p().getHealth()));
                 boolean running = get(() -> Modules.SHELTER.running());
                 if (closed < 0 && get(() -> Modules.SHELTER.closed())) {
@@ -3211,6 +3243,7 @@ public final class SelfTest {
         set("bunker", "tempo", 4.0);
         turn("criticals", true);
         turn("nachschub", true);
+        set("nachschub", "werkzeuge", new java.util.ArrayList<>(List.of("minecraft:iron_pickaxe", "minecraft:iron_sword")));
         supply(Integer.getInteger("kyrox.selftest.place", (int) (System.currentTimeMillis() / 60000 % 5000)), hard, false, false);
         // The first pickaxe is needed anew within minutes.
         cmd("item replace entity @p hotbar.1 with iron_pickaxe[damage=120]");
@@ -3274,7 +3307,7 @@ public final class SelfTest {
                 noted = System.currentTimeMillis();
                 int ores = mined, crafted = fresh, gone = left;
                 float lowest = low;
-                on(() -> LOG.info("SELFTEST alone {} min: health {}, lowest {}, ores {}, pickaxes {} with {} uses, crafted {}, ingots {}, chests {}, food {}, left {}, at {}", (noted(begin)), p().getHealth(), lowest, ores,
+                on(() -> LOG.info("SELFTEST alone {} min, sword uses {}: health {}, lowest {}, ores {}, pickaxes {} with {} uses, crafted {}, ingots {}, chests {}, food {}, left {}, at {}", (noted(begin)), swords(), p().getHealth(), lowest, ores,
                         now[2], now[1], crafted, now[3], now[4], now[5], gone, p().blockPosition().toShortString()));
             }
             Thread.sleep(200);
@@ -3283,6 +3316,15 @@ public final class SelfTest {
         LOG.info("SELFTEST alone sum: {} waves, {} min, longest {} min in one piece, deaths {}, left {}, lowest health {}, ores {}, pickaxes crafted {}", waves, noted(begin), longest / 60000, deaths - died, left, low, mined, fresh - 1);
         on(() -> { m("afkmining").enabled.value = false; m("nachschub").enabled.value = false; });
         sleep(40);
+    }
+
+    private static int swords() {
+        int n = 0;
+        for (int i = 0; i < 36; i++) {
+            var s = p().getInventory().getItem(i);
+            if (s.is(net.minecraft.world.item.Items.IRON_SWORD)) n += s.getMaxDamage() - s.getDamageValue();
+        }
+        return n;
     }
 
     private static long noted(long begin) {

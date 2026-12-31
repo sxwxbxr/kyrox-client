@@ -4,6 +4,15 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.2.0-prerelease6 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
+> Der Werkzeug-Nachschub ersetzt auch das Schwert, und die Figur bleibt nicht mehr in einem Bunker, durch den ein Gegner trifft.
+~ Werkzeug-Nachschub: Ein abgenutztes Eisenschwert wird ab Werk nachgecraftet. Hast du die Liste schon gespeichert, füge es dort selbst hinzu (nicht in 1.12.2).
+* AutoFight: Traf ein Gegner durch die Wände des Bunkers, blieb die Figur darin stehen, bis sie starb. Neu verlässt sie ihn (nicht in 1.12.2).
+* RLCraft: Baritone liess das Spiel abstürzen, wenn es einen gerade gesetzten Block ansah. Kyrox schaltet dafür die Platzier-Animation von Fancy Block Particles aus.
+! AFK-Mining: Für unbeaufsichtigtes Spielen ist es noch nicht genug geprüft. Auf Schwer stoppte es in langen Läufen bisher zu früh.
+% Notbunker | So viel Leben kostet ein undichter Bunker, bevor sie ihn verlässt | – | 4 | Shelter#LEAKED=4
+% Notbunker | Danach kein neuer Bunker für | – | 5 s | Shelter#BARRED=100/20
+
 = 0.2.0-prerelease5 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
 > AutoFight rechnet Strom und Schild der Rüstung mit: MekaSuit und Draconic Evolution (nur 1.21.1).
 > AFK-Mining meidet Wasser und kommt aus gefluteten Höhlen wieder heraus.

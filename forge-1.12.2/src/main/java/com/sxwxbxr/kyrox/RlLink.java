@@ -13,6 +13,21 @@ public final class RlLink {
 
     private RlLink() {}
 
+    private static Field animation;
+    private static boolean noAnimation = !Loader.isModLoaded("fbp");
+
+    /** Fancy Block Particles shows every placed block for a moment as a block that is not registered. Baritone crashes the game when it looks at one. */
+    static void stillBlocks() {
+        if (noAnimation) return;
+        try {
+            if (animation == null) animation = Class.forName("com.TominoCZ.FBP.FBP").getField("fancyPlaceAnim");
+            animation.setBoolean(null, false);
+        } catch (ReflectiveOperationException e) {
+            noAnimation = true;
+            warn("Fancy Block Particles", e);
+        }
+    }
+
     public static boolean firstAid() {
         return FIRST_AID;
     }

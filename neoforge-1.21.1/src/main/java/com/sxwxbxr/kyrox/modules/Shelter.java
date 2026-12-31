@@ -61,6 +61,11 @@ public final class Shelter extends Module {
     private double lastHealth;
     /** Something hit through the closed walls. */
     private boolean leaky;
+    /** Health when the first one hit through, and ticks for which no new walls are tried after that kept on. */
+    private double leakedAt;
+    private int barred;
+    /** Health lost behind walls that do not hold, before running is better. */
+    private static final int LEAKED = 4, BARRED = 100;
     private final Map<BlockPos, Block> placed = new LinkedHashMap<>();
     private final Set<Block> used = new HashSet<>();
 
@@ -182,7 +187,7 @@ public final class Shelter extends Module {
     }
 
     public boolean canBuild(LocalPlayer p) {
-        return hasBlocks(p) && room(p);
+        return barred == 0 && hasBlocks(p) && room(p);
     }
 
     /** For the log, when there was no cover. */
@@ -216,6 +221,7 @@ public final class Shelter extends Module {
 
     /** Runs every tick while allowed, whether AutoFight is on or not. */
     public void step(LocalPlayer p) {
+        if (barred > 0) barred--;
         if (!running()) return;
         if (!p.isAlive()) {
             reset();
@@ -223,7 +229,16 @@ public final class Shelter extends Module {
         }
         age++;
         var by = p.getLastDamageSource();
-        if (phase == Phase.INSIDE && p.getHealth() < lastHealth && p.hurtTime > 0 && by != null && by.getEntity() != null) leaky = true;
+        if (phase == Phase.INSIDE && !leaky && p.getHealth() < lastHealth && p.hurtTime > 0 && by != null && by.getEntity() != null) {
+            leaky = true;
+            leakedAt = lastHealth;
+        }
+        if (phase == Phase.INSIDE && leaky && !byKey && !staying && p.getHealth() <= leakedAt - LEAKED) {
+            Kyrox.LOG.info("The shelter does not hold, out of it");
+            barred = BARRED;
+            reset();
+            return;
+        }
         lastHealth = p.getHealth();
         Hands.claim(this);
         switch (phase) {
@@ -340,7 +355,9 @@ public final class Shelter extends Module {
 
     private void inside(LocalPlayer p) {
         Control.stand(false);
-        if (!plan(p, feet, dx, dz).isEmpty()) {
+        List<Bunker.Pos> holes = plan(p, feet, dx, dz);
+        if (!holes.isEmpty()) {
+            Kyrox.LOG.info("Shelter open again after {} ticks at {}, own block {}", age, holes, placed.containsKey(feet.offset(holes.get(0).x(), holes.get(0).y(), holes.get(0).z())));
             phase = Phase.CLOSE;
             age = closed = blocked = 0;
             return;

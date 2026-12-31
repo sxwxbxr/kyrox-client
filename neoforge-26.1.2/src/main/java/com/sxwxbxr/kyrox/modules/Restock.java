@@ -54,7 +54,7 @@ public final class Restock extends Module {
     private static final int RETRY = 1200, TOO_LONG = 2400;
     private static final int LARGEST_BATCH = 16;
 
-    private final Setting.Ids tools = ids("werkzeuge", "Diese Werkzeuge nachcraften", false, "minecraft:iron_pickaxe");
+    private final Setting.Ids tools = ids("werkzeuge", "Diese Werkzeuge nachcraften", false, "minecraft:iron_pickaxe", "minecraft:iron_sword");
     private final Setting.Num threshold = num("schwelle", "Neu craften ab so vielen Nutzungen übrig", 30, 11, 200, 1);
     private final Setting.Num steps = num("stufen", "Zwischenschritte zurück (0: nur fertiges Material)", 2, 0, 5, 1);
     private final Setting.Bool smelt = bool("schmelzen", "Rohmaterial schmelzen", true);
