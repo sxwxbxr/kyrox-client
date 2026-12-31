@@ -45,6 +45,7 @@ public final class Modules {
     public static final Module ANTI_ENTITY_PUSH = new Anti.Flag(Module.Category.ANTI, "antientitypush", "AntiEntityPush");
     public static final Module ANTI_HUNGER = new Anti.Hunger();
     public static final Module ANTI_KNOCKBACK = new Anti.Flag(Module.Category.ANTI, "antiknockback", "AntiKnockback");
+    public static final Anti.Loading LOADING = new Anti.Loading();
     public static final Module ANTI_SPAM = new Anti.Flag(Module.Category.ANTI, "antispam", "AntiSpam");
     public static final Module ANTI_WATER_PUSH = new Anti.Flag(Module.Category.ANTI, "antiwaterpush", "AntiWaterPush");
     public static final Module NO_FALL = new Anti.Flag(Module.Category.BEWEGEN, "nofall", "NoFall");
@@ -68,7 +69,7 @@ public final class Modules {
 
     public static final List<Module> ALL = List.of(
             XRAY, ESP, FULLBRIGHT,
-            new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(),
+            new Anti.Afk(), new Anti.Blind(), ANTI_CACTUS, ANTI_ENTITY_PUSH, ANTI_HUNGER, ANTI_KNOCKBACK, ANTI_SPAM, ANTI_WATER_PUSH, new Anti.Wobble(), LOADING,
             new Items.AutoTotem(), AUTO_FIGHT, SHELTER, KILLAURA, new Combat.Multiaura(), new Combat.TpAura(), CRITICALS, TIMING, new Combat.AutoSteal(),
             new Items.AutoEat(), AUTO_TOOL, new Items.Sort(), new Items.Trash(), new Items.Refill(), RESTOCK, PROCURE, new Items.AutoFarm(), new Items.FastBreak(), new Items.FastPlace(), DEATH_POINT, new Warnings(), new Profiles(),
             JESUS, FLIGHT, Movement.Boost.speed(), Movement.Boost.step(), NO_FALL,
@@ -79,7 +80,7 @@ public final class Modules {
 
     private static final Map<String, List<Module>> NEEDS = Map.ofEntries(Map.entry("CactusMixin", List.of(ANTI_CACTUS)), Map.entry("ChatMixin", List.of(ANTI_SPAM)), Map.entry("EntityMixin", List.of(ANTI_ENTITY_PUSH)),
             Map.entry("LightTextureMixin", List.of(FULLBRIGHT)), Map.entry("LiquidBlockMixin", List.of(JESUS)), Map.entry("LivingEntityMixin", List.of(JESUS)), Map.entry("LocalPlayerMixin", List.of(ANTI_HUNGER, NO_FALL)),
-            Map.entry("GameModeMixin", List.of(HOME)), Map.entry("MinecraftMixin", List.of(SHELTER, RESTOCK)), Map.entry("PacketListenerMixin", List.of(ANTI_KNOCKBACK)), Map.entry("PlayerMixin", List.of(ANTI_WATER_PUSH, ANTI_FALL)));
+            Map.entry("GameModeMixin", List.of(HOME)), Map.entry("MinecraftMixin", List.of(SHELTER, RESTOCK)), Map.entry("PacketListenerMixin", List.of(ANTI_KNOCKBACK, LOADING)), Map.entry("PlayerMixin", List.of(ANTI_WATER_PUSH, ANTI_FALL)));
     private static boolean checked;
 
     private Modules() {}

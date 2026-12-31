@@ -3,8 +3,11 @@ package com.sxwxbxr.kyrox.mixin;
 import com.sxwxbxr.kyrox.Modules;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
+import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundAnimatePacket;
+import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,6 +17,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(ClientPacketListener.class)
 class PacketListenerMixin {
+    /** Every packet comes twice: from the network thread, and again once the game has time for it. */
+    @Inject(method = "handleLogin", at = @At("HEAD"))
+    private void kyrox$joined(ClientboundLoginPacket packet, CallbackInfo ci) {
+        if (!Minecraft.getInstance().isSameThread()) Modules.LOADING.login();
+    }
+
+    @Inject(method = "handleSetHealth", at = @At("HEAD"))
+    private void kyrox$hurtWhileLoading(ClientboundSetHealthPacket packet, CallbackInfo ci) {
+        if (Minecraft.getInstance().isSameThread()) return;
+        String why = Modules.LOADING.health(packet.getHealth());
+        if (why != null) ((ClientPacketListener) (Object) this).getConnection().disconnect(Component.literal(why));
+    }
+
     @Inject(method = "handleSetEntityMotion", cancellable = true, at = @At(value = "INVOKE", shift = At.Shift.AFTER,
             target = "Lnet/minecraft/network/protocol/PacketUtils;ensureRunningOnSameThread(Lnet/minecraft/network/protocol/Packet;Lnet/minecraft/network/PacketListener;Lnet/minecraft/util/thread/BlockableEventLoop;)V"))
     private void kyrox$noHitKnockback(ClientboundSetEntityMotionPacket packet, CallbackInfo ci) {

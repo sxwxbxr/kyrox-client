@@ -15,6 +15,8 @@
   "kyrox.info.anticactus": "Hält dich so weit vom Kaktus weg, dass er nicht sticht.",
   "key.kyrox.antientitypush": "Kyrox Client: AntiEntityPush",
   "kyrox.info.antientitypush": "Mobs und Spieler schieben dich nicht mehr weg.",
+  "key.kyrox.ladeschutz": "Kyrox Client: Ladeschutz",
+  "kyrox.info.ladeschutz": "Solange dein Spiel nach dem Beitreten noch lädt: Deine eigene Welt steht still, und einen Server verlässt du, bevor dich jemand tötet.",
   "key.kyrox.antihunger": "Kyrox Client: AntiHunger",
   "kyrox.info.antihunger": "Sprinten kostet keinen Hunger, Springen weniger. Abbauen, Schlagen und Heilen kosten weiterhin.",
   "key.kyrox.antiknockback": "Kyrox Client: AntiKnockback",
