@@ -7,6 +7,7 @@ try() { # name, expected result, file, content, address of the author
     rm -rf "${dir:?}/work" "${dir:?}/there"; git init -q --bare "$dir/there"; git init -q "$dir/work"; cd "$dir/work" || exit 1
     git config core.autocrlf false; git config user.name t; git config user.email "${5:-1+t@users.noreply.github.com}"; git config commit.gpgsign false
     cp "$hook" .git/hooks/pre-push; chmod +x .git/hooks/pre-push
+    mkdir -p .git/info; echo madeupname > .git/info/private-words
     echo fine > fine.txt; git add .; git commit -qm first
     mkdir -p "$(dirname "$3")"; printf '%s\n' "$4" > "$3"; git add -f .; git commit -qm second
     # Taken out again, but still in the history.
@@ -28,6 +29,8 @@ try path stops a.txt "C$c\\$u\\somebody\\file"
 try ipv4 stops a.txt "address 192${d}168${d}7${d}9"
 try ipv6 stops a.txt "address 2a0f${c}1234${c}5678${c}${c}42"
 try bytes stops a.txt "{0x2a, 0x0f, 0x12"", 0x34, 0x56, 0x78}"
+try name stops a.txt "by MadeUpName himself"
+try folder stops src/com/madeupname/A.txt x
 try properties stops config/kyrox.properties x=1
 try log stops run/x.log text
 try jar stops libs/foreign.jar x

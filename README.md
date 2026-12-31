@@ -33,6 +33,7 @@ Diese Jars liegen nicht im Repository, sie gehören nach `libs/`; die Dateinamen
 Die fertige Datei liegt danach in `neoforge-1.21.1/build/libs/`.
 
 Vor dem ersten Push einmal `sh tools/pre-push-install.sh` ausführen. Der Hook hält Zugangsdaten, private Adressen und fremde Jars zurück.
+Private Namen, die nicht hinausdürfen, stehen zeilenweise in `.git/info/private-words`; diese Datei bleibt auf deinem PC.
 
 ## Lizenz
 
