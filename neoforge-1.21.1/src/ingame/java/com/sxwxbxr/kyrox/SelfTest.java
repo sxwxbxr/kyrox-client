@@ -146,6 +146,7 @@ public final class SelfTest {
             part(parts, "below", () -> snipe(false, 5));
             part(parts, "witch", this::witch);
             part(parts, "flee", this::flee);
+            part(parts, "pair", this::pair);
             part(parts, "arrows", this::arrows);
             part(parts, "back", this::back);
             part(parts, "fetch", this::fetch);
@@ -2294,6 +2295,41 @@ public final class SelfTest {
     }
 
     /** With little health in a tunnel in front of a witch: around the corner when there is a safe way, else walls right here. */
+    /** Two archers out of reach behind pillars, so that now one and now the other is out of sight. */
+    private void pair() throws Exception {
+        for (int round = 0; round < 6; round++) {
+            reset();
+            equip(true);
+            cmd("difficulty hard");
+            cmd("gamerule doMobSpawning false");
+            cmd("fill -20 -64 -20 22 -56 20 stone");
+            cmd("fill -7 -60 -9 7 -57 8 air");
+            cmd("fill -7 -63 -4 7 -61 -2 air");
+            for (int x = -6 + round % 2; x <= 6; x += 3) cmd("fill " + x + " -63 -3 " + x + " -57 -3 stone");
+            cmd("fill 7 -60 8 20 -59 8 air");
+            cmd("tp @p 0.5 -60 1.5");
+            sleep(20);
+            set("autofight", "weglaufen", true);
+            int before = deaths;
+            for (double x : new double[] {-1.5, 2.5}) cmd("summon skeleton " + x + " -60 -6.5 {PersistenceRequired:1b,HandItems:[{id:\"minecraft:bow\",count:1},{}],ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\",count:1}]}");
+            turn("autofight", true);
+            float low = 20;
+            int closed = -1;
+            for (int i = 0; i < 100 && closed < 0 && deaths == before; i++) {
+                sleep(4);
+                low = Math.min(low, get(() -> p() == null ? 0 : p().getHealth()));
+                if (get(() -> Modules.SHELTER.closed())) closed = i / 5;
+            }
+            check("hides from two archers " + round, deaths == before && low > 6, "closed after " + closed + " s, lowest " + low + ", at " + get(() -> p().blockPosition().toShortString()));
+            turn("autofight", false);
+            on(Modules.SHELTER::reset);
+            cmd("kill @e[type=skeleton]");
+        }
+        reset();
+        cmd("fill -20 -64 -20 22 -61 20 grass_block");
+        cmd("difficulty normal");
+    }
+
     private void flee() throws Exception {
         for (String way : List.of("open", "open", "closed", "lava", "drop")) {
             reset();

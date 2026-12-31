@@ -28,12 +28,15 @@ final class Escape {
     static boolean across = true;
     /** Ticks per block at a run, ticks a run may take, and the pause before the next one. */
     private static final int PACE = 4, LIMIT = 160, PAUSE = 200;
+    /** Ticks without getting nearer to the cover before it runs straight, and before it gives up. */
+    private static final int STRAIGHT = 20, STUCK = 40;
 
     private final Dodge dodge = new Dodge(new Random());
     private List<LivingEntity> from = new ArrayList<>();
     private List<Way.Step> way;
     private BlockPos start;
-    private int at, age, still;
+    private int at, age, still, nearest, idle;
+    private float began;
     private long now, next;
     private double lastX, lastZ;
 
@@ -71,7 +74,9 @@ final class Escape {
         double expected = (witches() ? hit : hit * HITS) * from.size() * Math.ceil(exposed * PACE / 50.0);
         if (Weapons.health(p) - expected < 2) return false;
         way = found;
-        at = age = still = 0;
+        at = age = still = idle = 0;
+        nearest = way.size();
+        began = p.getHealth();
         Kyrox.LOG.info("Running {} blocks from {}, {} of them in reach", way.size(), from.get(0).getType(), exposed);
         return true;
     }
@@ -88,7 +93,11 @@ final class Escape {
             at = i + 1;
             break;
         }
-        if (at >= way.size() || ++age > LIMIT || still > 15 || Weapons.health(p) <= Math.min(hit, 6) || Control.playerSteers()) {
+        if (way.size() - at < nearest) {
+            nearest = way.size() - at;
+            idle = 0;
+        } else idle++;
+        if (at >= way.size() || ++age > LIMIT || still > 15 || idle > STUCK || p.getHealth() < began / 2 || Weapons.health(p) <= Math.min(hit, 6) || Control.playerSteers()) {
             Kyrox.LOG.info("Ran for {} ticks, {} of {} blocks, nearest {} blocks away", age, at, way.size(), Math.round(from.stream().mapToDouble(p::distanceTo).min().orElse(99)));
             stop();
             return true;
@@ -101,7 +110,7 @@ final class Escape {
             to = c;
             break;
         }
-        if (across && !witches() && across(p, to)) return false;
+        if (across && idle < STRAIGHT && !witches() && across(p, to)) return false;
         double x = to.getX() + 0.5 - p.getX(), z = to.getZ() + 0.5 - p.getZ();
         Control.look(p, new Vec3(to.getX() + 0.5, p.getEyeY(), to.getZ() + 0.5));
         Control.move(x, z, p.onGround() && (to.getY() > feet.getY() && Math.hypot(x, z) < 1.6 || Control.climbs(p, x, z)), true);
@@ -121,8 +130,8 @@ final class Escape {
         List<Dodge.Shooter> shooters = new ArrayList<>();
         for (LivingEntity e : from) if (e.isAlive() && p.hasLineOfSight(e)) shooters.add(new Dodge.Shooter(e.getX(), e.getZ()));
         double x = to.getX() + 0.5 - p.getX(), z = to.getZ() + 0.5 - p.getZ(), l = Math.hypot(x, z);
-        // The last blocks into the cover are better straight.
-        if (shooters.size() != 1 || l < 1e-3 || way.size() - at < 3) return false;
+        // Counted with those out of sight just now, or it turns back and forth between two. The last blocks into the cover are better straight.
+        if (shooters.size() != 1 || from.stream().filter(LivingEntity::isAlive).count() > 1 || l < 1e-3 || way.size() - at < 3) return false;
         Dodge.Step s = dodge.next(p.getX(), p.getZ(), 0.28, shooters, AutoFight.arrows(p, true), (a, b) -> Control.walkable(p, a, b), (a, b) -> false, x / l, z / l);
         if (s == null) return false;
         Control.look(p, p.getEyePosition().add(s.dx() * 5, 0, s.dz() * 5));
