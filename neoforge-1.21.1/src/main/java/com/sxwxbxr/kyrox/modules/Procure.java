@@ -337,6 +337,7 @@ public final class Procure extends Module {
         owned = own(p);
         before = null;
         Modules.RESTOCK.fresh();
+        Modules.HOME.fresh();
         shelf.clear();
         for (Stores s : List.of(Stores.REFINED, Stores.APPLIED)) shelf.put(s, seen.at(s.label));
         sighted.clear();

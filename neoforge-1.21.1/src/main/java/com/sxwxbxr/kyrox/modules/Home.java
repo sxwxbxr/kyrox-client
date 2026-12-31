@@ -193,6 +193,11 @@ public final class Home extends Module {
         begin(p, x -> true, s -> false);
     }
 
+    /** Before new work, so that nothing of the last one is told again. */
+    void fresh() {
+        loaded = false;
+    }
+
     /** Own material that stayed in a machine, empty when none did. */
     String left() {
         return work == null || !loaded ? "" : " In der Maschine bei " + chest.toShortString() + " liegt noch Material.";
