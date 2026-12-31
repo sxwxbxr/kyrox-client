@@ -408,6 +408,7 @@ public final class Home extends Module {
             return;
         }
         boolean network = Stores.REFINED.isOpen(p);
+        if (network && errand != null && Modules.PROCURE.ordering(p)) return;
         if (network && asking++ < SETTLED) {
             if (asking == CONTENT) fetch(p);
             return;

@@ -45,7 +45,7 @@ public final class AfkMining extends Module {
     /** Ticks with too little charge and nothing coming in before the work ends. */
     private static final int DRAINED = 600;
 
-    private static final String TIME_UP = "Die eingestellte Zeit ist um", GATHERED = "Das Material ist abgebaut";
+    private static final String TIME_UP = "Die eingestellte Zeit ist um", GATHERED = "Das Material ist abgebaut", FRUITLESS = "Das gesuchte Material kam 10 Minuten lang nicht dazu";
     private final Setting.Num minutes = num("minuten", "Dauer in Minuten (0 = unbegrenzt)", 0, 0, 720, 5);
     private final Setting.Num threshold = num("trennen", "Trennen ab so vielen Lebenspunkten", 4, 1, 16, 1);
     private final Setting.Bool leave = bool("verlassen", "Welt bei Gefahr verlassen (aus: Figur kann sterben)", true);
@@ -104,12 +104,16 @@ public final class AfkMining extends Module {
     private Map<String, List<String>> sources;
     /** Why the work for Procure has ended. */
     private String outcome;
+    /** Ticks without one more of them, for example because the pickaxe takes the ores as blocks. */
+    private static final int NO_GAIN = 12000;
+    private int gained, dry;
 
     /** Mines until these items are in the inventory, goes to the start point and switches itself off. */
     void gather(Map<String, Integer> items, Map<String, List<String>> from) {
         quarry = items;
         sources = from;
         outcome = null;
+        gained = dry = 0;
         enabled.value = true;
     }
 
@@ -124,7 +128,7 @@ public final class AfkMining extends Module {
     }
 
     private boolean complete(LocalPlayer p) {
-        return quarry != null && quarry.entrySet().stream().allMatch(e -> p.getInventory().countItem(BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.getKey()))) >= e.getValue());
+        return quarry.entrySet().stream().allMatch(e -> p.getInventory().countItem(BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.getKey()))) >= e.getValue());
     }
 
     private static List<String> blocks() {
@@ -230,7 +234,7 @@ public final class AfkMining extends Module {
 
     /** The way home instead of the end. */
     private void end(LocalPlayer p, String why) {
-        boolean again = visited > 0 && !why.equals(TIME_UP) && !why.equals(GATHERED);
+        boolean again = visited > 0 && !why.equals(TIME_UP) && !why.equals(GATHERED) && !why.equals(FRUITLESS);
         if (!Modules.HOME.ready(p) || again) {
             park(p, again ? why + " (auch nach dem Heimweg)" : why);
             return;
@@ -258,7 +262,7 @@ public final class AfkMining extends Module {
                 if (inside) parked = parked.replace("Bewegen öffnet den Bunker.", "Die Figur wartet in der Basis, Bewegen beendet das.");
             }
             case DONE -> {
-                if (quarry != null && (errand.equals(GATHERED) || errand.equals(TIME_UP) || errand.equals(Afk.NO_WAY))) {
+                if (quarry != null && (errand.equals(GATHERED) || errand.equals(FRUITLESS) || errand.equals(TIME_UP) || errand.equals(Afk.NO_WAY))) {
                     outcome = errand;
                     enabled.value = false;
                     return;
@@ -401,9 +405,14 @@ public final class AfkMining extends Module {
             end(p, "Die Rüstung hat kaum noch Strom");
             return;
         }
-        if (!busy && complete(p)) {
-            end(p, GATHERED);
-            return;
+        if (quarry != null) {
+            int now = quarry.keySet().stream().mapToInt(id -> p.getInventory().countItem(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)))).sum();
+            dry = now > gained ? 0 : dry + 1;
+            gained = Math.max(gained, now);
+            if (!busy && (complete(p) || dry > NO_GAIN)) {
+                end(p, complete(p) ? GATHERED : FRUITLESS);
+                return;
+            }
         }
         if (minutes.value > 0 && System.currentTimeMillis() - started >= minutes.value * 60000 && !busy) {
             end(p, TIME_UP);

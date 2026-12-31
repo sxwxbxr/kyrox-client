@@ -2434,8 +2434,8 @@ public final class SelfTest {
         sleep(20);
         check("stops on the button and loses nothing", begun && burning && ended && tidy() && count("raw_iron") + count("iron_ingot") == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", raw " + count("raw_iron") + ", ingots " + count("iron_ingot") + ", furnace " + count("furnace"));
 
-        for (String kind : List.of("chests", "stale", "grid", "mine", "barehanded")) {
-            boolean grid = kind.equals("grid");
+        for (String kind : List.of("chests", "stale", "grid", "ordered", "refused", "mine", "barehanded")) {
+            boolean orders = kind.equals("ordered") || kind.equals("refused"), grid = kind.equals("grid") || orders;
             if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
             reset();
             cmd("clear @p");
@@ -2449,10 +2449,19 @@ public final class SelfTest {
             String wood = "{Slot:0b,id:\"minecraft:oak_log\",count:20},{Slot:1b,id:\"minecraft:cobblestone\",count:64}";
             BlockPos first = grid ? new BlockPos(15, -60, 3) : new BlockPos(14, -60, -2);
             if (grid) {
-                cmd("setblock 15 -60 3 chest{Items:[" + iron + ",{Slot:3b,id:\"minecraft:oak_log\",count:20},{Slot:4b,id:\"minecraft:cobblestone\",count:64}]}");
+                cmd("setblock 15 -60 3 chest{Items:[" + iron + (kind.equals("refused") ? "" : ",{Slot:3b,id:\"minecraft:oak_log\",count:20}") + ",{Slot:4b,id:\"minecraft:cobblestone\",count:64}]}");
                 cmd("setblock 13 -60 3 refinedstorage:creative_controller");
                 cmd("setblock 14 -60 3 refinedstorage:external_storage[direction=east]");
                 cmd("setblock 12 -60 3 refinedstorage:grid");
+                if (orders) {
+                    var server = MC().getSingleplayerServer();
+                    if (server == null) continue;
+                    cmd("setblock 13 -60 4 refinedstorage:autocrafter");
+                    sleep(10);
+                    server.submit(() -> {
+                        try { PatternSetup.planks(server.overworld(), new BlockPos(13, -60, 4)); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
+                    }).join();
+                }
             } else {
                 cmd("setblock 14 -60 -2 chest[facing=west]{Items:[" + (kind.equals("stale") ? "" : mine || bare ? "{Slot:1b,id:\"minecraft:coal\",count:20}" : iron) + "]}");
                 cmd("setblock 14 -60 2 chest[facing=west]{Items:[" + wood + "]}");
@@ -2466,6 +2475,7 @@ public final class SelfTest {
                 var network = new com.sxwxbxr.kyrox.core.Stock();
                 Map<String, Integer> all = Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20, "minecraft:oak_log", 20, "minecraft:cobblestone", 64);
                 if (grid) network.put(Stores.REFINED.label, all);
+                if (orders) network.put("Muster in Refined Storage", Map.of("minecraft:oak_planks", 1));
                 else {
                     chests.put("14 -60 -2 overworld", mine || bare ? Map.of("minecraft:coal", 20) : Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20));
                     chests.put("14 -60 2 overworld", Map.of("minecraft:oak_log", 20, "minecraft:cobblestone", 64));
@@ -2478,12 +2488,14 @@ public final class SelfTest {
             Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
             if (mine || bare) turn("heimkehr", true);
             boolean started = order("minecraft:iron_pickaxe", 2, 2);
+            if (orders) check("plans to order, " + kind, get(() -> Modules.PROCURE.last().steps().stream().anyMatch(s -> s.machine().equals("kyrox:network"))), "");
             boolean finished = until(() -> !Modules.PROCURE.running(), 300);
             sleep(20);
             Map<BlockPos, net.minecraft.world.level.block.Block> now = get(SelfTest::house);
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
             String state = started + " " + finished + ", pickaxes " + count("iron_pickaxe") + ", raw iron in the chest " + inBox(first, "raw_iron") + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
             if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && tidy() && !get(() -> m("afkmining").enabled.value), state);
+            else if (kind.equals("refused")) check("gives up when the network cannot make it", started && finished && whole && count("iron_pickaxe") == 0, state);
             else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
             else if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
             else {

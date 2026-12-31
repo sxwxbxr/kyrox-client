@@ -9,10 +9,15 @@
 + Item Beschaffen: «Herstellen» fragt einmal nach, der zweite Klick startet. Ein weiterer Klick bricht ab.
 + Item Beschaffen: Holt Material aus getragenen Lagern (Rucksack, Wireless Grid, Wireless Terminal) und zu Fuss aus dem Kistenraum von Heimkehren, auch aus dem Gitter von Refined Storage.
 + Item Beschaffen: Craftet und schmilzt am Startpunkt vor der Basis und packt Werkbank und Ofen danach wieder ein.
++ Item Beschaffen: Fehlende Erze und Stein baut es vom Startpunkt aus selbst ab. Das macht AFK-Mining mit allen seinen Schutzfunktionen, danach geht die Figur heim und arbeitet weiter. Heimkehren muss dafür eingeschaltet und markiert sein.
++ Item Beschaffen: Hat Refined Storage ein Muster für ein Item, bestellt es dort. Kommt eine Minute lang nichts, bricht es ab und plant beim nächsten Mal ohne dieses Muster.
 ~ Item Beschaffen: Der Plan zählt Werkbank, Ofen und Kohle mit, wenn die Schritte sie brauchen.
-! Item Beschaffen: Startet nur, wenn nichts fehlt. Abbauen, andere Maschinen und Bestellen in Refined Storage kann es noch nicht.
-! Item Beschaffen: Ein AE2-Lager nutzt es nur mit einem getragenen Wireless Terminal.
+! Item Beschaffen: Andere Maschinen als den Ofen bedient es noch nicht. Holz, Sand und Material aus Nether und End baut es nicht ab.
+! Item Beschaffen: Ein AE2-Lager nutzt es nur mit einem getragenen Wireless Terminal, bestellen kann es dort nicht.
+# Item Beschaffen | In Refined Storage bestellen | – | an | Procure.bestellen=true
 % Item Beschaffen | Freie Plätze für Zwischenprodukte | – | 3 | Procure#ROOM=3
+% Item Beschaffen | Abbauen endet ohne neues Material nach | – | 10 Minuten | AfkMining#NO_GAIN=12000/1200
+% Item Beschaffen | Eine Bestellung gilt als gescheitert nach | – | 60 Sekunden ohne neues Item | Procure#PATIENCE=1200/20
 
 = 0.4.0-prerelease1 | 31.12.2026 | 1.21.1
 > Zeigt dir für jedes Item, was da ist, was fehlt und welche Schritte nötig sind. Es ist nur der Plan, Kyrox holt und craftet dafür noch nichts.

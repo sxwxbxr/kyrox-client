@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -143,6 +144,18 @@ public enum Stores {
         });
     }
 
+    /** Plain items the open storage network has a pattern for. */
+    public static Map<String, Integer> patterns(LocalPlayer p) {
+        Map<String, Integer> out = new HashMap<>();
+        REFINED.guard(() -> Refined.patterns(p.containerMenu, out));
+        return out;
+    }
+
+    /** Asks the open storage network to make some; nothing comes when it lacks the material. */
+    public static void order(String item, int n) {
+        REFINED.guard(() -> C2SPackets.sendAutocraftingRequest(UUID.randomUUID(), new ItemResource(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item))), n, false));
+    }
+
     public boolean isOpen(LocalPlayer p) {
         boolean[] out = {false};
         guard(() -> out[0] = shows(p.containerMenu));
@@ -246,6 +259,11 @@ public enum Stores {
             for (var r : ((AbstractGridContainerMenu) m).getRepository().copyBackingList().copyState())
                 if (r.resource() instanceof ItemResource i && i.components().isEmpty()) out.merge(BuiltInRegistries.ITEM.getKey(i.item()).toString(), count(r.amount()), Integer::sum);
             return out;
+        }
+
+        static void patterns(AbstractContainerMenu m, Map<String, Integer> out) {
+            var all = ((AbstractGridContainerMenu) m).getRepository();
+            for (Item i : BuiltInRegistries.ITEM) if (all.isSticky(new ItemResource(i))) out.put(BuiltInRegistries.ITEM.getKey(i).toString(), 1);
         }
 
         static void move(String item, int n) {
