@@ -383,11 +383,14 @@ public final class SelfTest {
         sleep(10);
         check("a click opens the notes", get(() -> screen[0].notesAt()).startsWith("0 "), get(() -> screen[0].notesAt()));
         shot("notes-clicked");
+        // The newest notes can be too short to scroll.
+        click("version.1");
+        sleep(3);
         int[] row = zone("version.2");
         on(() -> { mouse(row[0] + row[2] * 3.0, row[1] + row[3] / 2.0); });
         sleep(3);
         on(() -> { for (int i = 0; i < 5; i++) screen[0].mouseScrolled(0, 0, 0, -1); });
-        check("the wheel scrolls the text", !get(() -> screen[0].notesAt()).equals("0 0"), get(() -> screen[0].notesAt()));
+        check("the wheel scrolls the text", !get(() -> screen[0].notesAt()).endsWith(" 0"), get(() -> screen[0].notesAt()));
         click("version.2");
         check("a click changes the version and starts at its top", get(() -> screen[0].notesAt()).equals("2 0"), get(() -> screen[0].notesAt()));
         key(org.lwjgl.glfw.GLFW.GLFW_KEY_ESCAPE);
@@ -2193,17 +2196,26 @@ public final class SelfTest {
         check("the button tells what is wrong", "ADRESSE FALSCH".equals(get(() -> m("handy").settings.stream().filter(v -> v.key.equals("test")).findFirst().orElseThrow().value)), "");
         on(() -> MC().setScreen(null));
         set("afkmining", "verlassen", false);
-        for (String event : List.of("DONE", "FULL", "LOW", "DEATH", "DISCONNECTED")) {
+        for (String event : List.of("STOPPED", "DONE", "FULL", "LOW", "TIME", "DEATH", "DISCONNECTED")) {
             String[] fill = new String[36];
             java.util.Arrays.fill(fill, "give @p raw_iron 64");
-            mineNothing(event.equals("FULL") ? fill : new String[0]);
+            set("afkmining", "minuten", event.equals("TIME") ? 0.05 : 0.0);
+            mineNothing(event.equals("FULL") ? fill : event.equals("STOPPED") ? new String[] {"clear @p diamond_pickaxe"}
+                    : event.equals("DONE") ? new String[] {"setblock 3 -60 0 diamond_ore", "setblock 3 -60 2 diamond_ore"} : new String[0]);
             // Everything was switched off for the new round.
             turn("handy", true);
             told().clear();
             if (event.equals("LOW")) cmd("damage @p 15 minecraft:magic");
-            if (event.equals("DEATH")) cmd("kill @p");
+            if (event.equals("DEATH")) {
+                cmd("summon zombie ~ ~ ~3 {PersistenceRequired:1b,Health:1f}");
+                sleep(5);
+                until(() -> alive0("zombie") == 0, 15);
+                cmd("summon witch ~ ~ ~6 {NoAI:1b,PersistenceRequired:1b}");
+                sleep(5);
+                cmd("damage @p 500 minecraft:mob_attack by @e[type=witch,limit=1]");
+            }
             if (event.equals("DISCONNECTED")) on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("phone test")));
-            boolean told = until(() -> told0().keySet().stream().anyMatch(e -> e.toString().equals(event)), 60);
+            boolean told = until(() -> told0().keySet().stream().anyMatch(e -> e.toString().equals(event.equals("TIME") ? "DONE" : event)), 60);
             check("tells the phone: " + event, told, told().keySet().toString());
             if (event.equals("DISCONNECTED")) {
                 // The own world cannot be joined again from here: without a server this part has to be the last one.
@@ -2272,8 +2284,8 @@ public final class SelfTest {
 
         set("afkmining", "verlassen", false);
         mineNothing("clear @p cobblestone");
-        boolean gone = until(() -> MC().player == null, 35);
-        check("switched off: stays without blocks and keeps watching", !gone && get(() -> m("afkmining").enabled.value && m("autofight").enabled.value && !"null".equals(parked())), "");
+        boolean gone = until(() -> MC().player == null, 60);
+        check("switched off: stays without blocks and keeps watching", !gone && get(() -> m("afkmining").enabled.value && m("autofight").enabled.value && !"null".equals(parked())), gone ? leftBecause() : parked());
         if (gone) rejoin();
         cmd("damage @p 17.5 minecraft:magic");
         gone = until(() -> MC().player == null, 6);

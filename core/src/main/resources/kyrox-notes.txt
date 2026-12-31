@@ -4,6 +4,17 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.2.0-prerelease7 | 31.12.2026 | 1.21.1
+> Die Handy-Nachricht sieht in Discord neu aus: eine Karte mit Farbe, Grund und den wichtigsten Zahlen. AFK-Mining kann nach einer eingestellten Zeit aufhören.
++ AFK-Mining: «Dauer in Minuten». Danach mauert sich die Figur ein, wartet und schickt «Fertig». Ab Werk 0, also unbegrenzt.
+~ Handy-Nachricht: Name und Bild kommen aus deinem Webhook in Discord. ntfy zeigt weiterhin Text.
+~ Handy-Nachricht: Du siehst Laufzeit und abgebaute Blöcke, je nach Ereignis auch Leben, besiegte Gegner oder belegte Plätze im Inventar.
+~ Handy-Nachricht: Nach einem Tod steht dabei, wer die Figur zuletzt getroffen hat, sofern das Spiel es verrät.
+~ Handy-Nachricht: «Eingemauert» meldet Kyrox erst, wenn der Notbunker zu ist. Klappt kein Bunker, steht das in der Nachricht.
+* AFK-Mining: Steigt die Figur nach dem Tod sofort wieder ein, meldete Kyrox «andere Dimension» statt «gestorben».
+! AFK-Mining: Für unbeaufsichtigtes Spielen ist es noch nicht genug geprüft. Auf Schwer stoppte es in langen Läufen bisher zu früh.
+! Handy-Nachricht: Stürzt das Spiel oder der PC ab, kommt keine Nachricht.
+
 = 0.2.0-prerelease6 | 31.12.2026 | 1.21.1
 > Neu meldet sich AFK-Mining auf deinem Handy, über Discord oder die App ntfy.
 > Der Werkzeug-Nachschub ersetzt auch das Schwert, und die Figur bleibt nicht mehr in einem Bunker, durch den ein Gegner trifft.

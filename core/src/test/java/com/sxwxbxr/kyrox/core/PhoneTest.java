@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -25,8 +26,22 @@ class PhoneTest {
     }
 
     @Test void mentionsNobodyElse() {
-        assertEquals("{\"content\":\"a \\\"b\\\" \\\\ @everyone\",\"allowed_mentions\":{\"parse\":[]}}", Phone.json("a \"b\" \\ @everyone", "me"));
-        assertEquals("{\"content\":\"<@123456> Tot\",\"allowed_mentions\":{\"parse\":[],\"users\":[\"123456\"]}}", Phone.json("Tot", "123456"));
+        String odd = Phone.json(note("a \"b\" \\ @everyone", Map.of()), "me"), mine = Phone.json(note("Tot", Map.of()), "123456");
+        assertTrue(odd.startsWith("{\"content\":\"a \\\"b\\\" \\\\ @everyone\",") && odd.endsWith("\"allowed_mentions\":{\"parse\":[]}}"), odd);
+        assertTrue(mine.startsWith("{\"content\":\"<@123456> Tot\",") && mine.endsWith("\"allowed_mentions\":{\"parse\":[],\"users\":[\"123456\"]}}"), mine);
+    }
+
+    private static Phone.Note note(String brief, Map<String, String> facts) {
+        return new Phone.Note(brief, "Titel", "Von: \"Bob\" \\", 255, facts, "1.0", java.time.Instant.EPOCH);
+    }
+
+    @Test void theCardAndTheLineTellTheSame() {
+        Map<String, String> facts = new java.util.LinkedHashMap<>();
+        facts.put("Leben", "6 von 20");
+        facts.put("Essen", "20");
+        assertTrue(Phone.json(note("Tot", facts), "").contains("\"embeds\":[{\"title\":\"Titel\",\"description\":\"Von: \\\"Bob\\\" \\\\\",\"color\":255,\"fields\":[{\"name\":\"Leben\",\"value\":\"6 von 20\",\"inline\":true},"
+                + "{\"name\":\"Essen\",\"value\":\"20\",\"inline\":true}],\"footer\":{\"text\":\"Kyrox 1.0\"},\"timestamp\":\"1970-01-01T00:00:00Z\"}]"));
+        assertEquals("Kyrox: Tot. Von: \"Bob\" \\ Leben: 6 von 20. Essen: 20.", Phone.plain(note("Tot", facts)));
     }
 
     @Test void oncePerEventAndPause() {

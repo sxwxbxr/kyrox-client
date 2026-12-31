@@ -51,7 +51,7 @@ public final class Jobs {
             super("abbauen", "Abbauen");
         }
 
-        boolean wants(String block) {
+        public boolean wants(String block) {
             return blocks.value.contains(block);
         }
 
