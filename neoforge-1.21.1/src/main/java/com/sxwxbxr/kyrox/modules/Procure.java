@@ -99,6 +99,7 @@ public final class Procure extends Module {
     private Phase phase = Phase.IDLE;
     /** The plan at work; the one in the menu may be another one by then. */
     private Order.Plan job;
+    private LocalPlayer self;
     private String jobName;
     /** Of the job: what has to be mined, and how many of each item are not stored meanwhile. */
     private final Map<String, Integer> gather = new HashMap<>(), keep = new HashMap<>();
@@ -327,6 +328,7 @@ public final class Procure extends Module {
     }
 
     private void begin(LocalPlayer p) {
+        self = p;
         job = plan;
         jobName = amount.asInt() + " " + name(wanted);
         make.value = STOP;
@@ -522,17 +524,29 @@ public final class Procure extends Module {
     }
 
     private void act(LocalPlayer p) {
+        // Another player object: dead and back already, or in another dimension. Mining sees it by itself and tells the phone.
+        if ((!p.isAlive() || p != self) && !(phase == Phase.GATHER && Modules.AFK_MINING.enabled.value)) {
+            String why = !p.isAlive() || self.getHealth() <= 0 || self.level().dimension() == p.level().dimension() ? DEAD : "die Figur ist in einer anderen Dimension";
+            if (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE) {
+                Modules.HOME.stop(p);
+                BaritoneLink.stop();
+            } else if (Modules.RESTOCK.running()) {
+                Modules.RESTOCK.lost(why);
+                Modules.RESTOCK.done();
+            }
+            end(why);
+            return;
+        }
         if (phase == Phase.ORDER) {
-            if (p.isAlive()) order(p);
-            else end(DEAD);
+            order(p);
             return;
         }
         if (phase == Phase.GATHER) {
             String over = Modules.AFK_MINING.gathered();
             if (over == null) return;
             Map<String, Integer> own = own(p);
-            if (p.isAlive() && !Modules.AFK_MINING.enabled.value && gather.entrySet().stream().allMatch(e -> own.getOrDefault(e.getKey(), 0) >= e.getValue())) fetch(p);
-            else end(p.isAlive() ? over : DEAD);
+            if (!Modules.AFK_MINING.enabled.value && gather.entrySet().stream().allMatch(e -> own.getOrDefault(e.getKey(), 0) >= e.getValue())) fetch(p);
+            else end(over);
             return;
         }
         if (Modules.AFK_MINING.enabled.value && (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE)) {
@@ -541,12 +555,12 @@ public final class Procure extends Module {
         }
         if (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE) {
             boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using() || p.hurtTime > 0;
-            switch (p.isAlive() ? Modules.HOME.step(p, busy) : Home.Result.FAILED) {
+            switch (Modules.HOME.step(p, busy)) {
                 case GOING -> {}
                 case FAILED -> {
                     if (phase == Phase.MACHINE && Modules.HOME.open() != null && Modules.HOME.open().machine().equals(SMELT)) idle.add(SMELT);
                     Modules.HOME.stop(p);
-                    end(p.isAlive() ? Modules.HOME.problem() : DEAD);
+                    end(Modules.HOME.problem());
                 }
                 case DONE -> {
                     if (phase == Phase.FETCH) make(p);

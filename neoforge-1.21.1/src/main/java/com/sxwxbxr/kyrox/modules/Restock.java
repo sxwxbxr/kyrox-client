@@ -322,6 +322,13 @@ public final class Restock extends Module {
         forget();
     }
 
+    /** The player is not there any more to go on; what stands around stays. */
+    void lost(String why) {
+        trouble = why;
+        report();
+        forget();
+    }
+
     private void forget() {
         goal = null;
         rest = wait = 0;
@@ -387,9 +394,7 @@ public final class Restock extends Module {
 
     private void step(LocalPlayer p) {
         if (!p.isAlive()) {
-            trouble = Procure.DEAD;
-            report();
-            forget();
+            lost(Procure.DEAD);
             return;
         }
         for (String id : tools.value) {
