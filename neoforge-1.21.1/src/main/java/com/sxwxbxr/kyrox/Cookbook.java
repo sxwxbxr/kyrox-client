@@ -157,21 +157,27 @@ public final class Cookbook {
         }
     }
 
-    /** What it costs to gather something in the world, 0 when it is made. Things of the game itself go before those of mods, which often lie in other dimensions. */
+    /** What it costs to gather something in the world, 0 when it is made. */
     public static double natural(String item) {
         if (item.startsWith(CHEMICAL)) return 0;
         ItemStack s = BuiltInRegistries.ITEM.get(ResourceLocation.parse(item)).getDefaultInstance();
-        double cost = s.is(Items.OAK_LOG) ? 9 : any(s, RAW) ? 10 : any(s, DROPS) ? 25 : any(s, RARE) ? 40
+        boolean game = item.startsWith("minecraft:");
+        // Nobody finds a block of steel, it is only cheap per ingot.
+        if (!game && s.is(Tags.Items.STORAGE_BLOCKS)) return 9000;
+        // Wood and stone of mods mostly grow in other dimensions, their ores do not.
+        if (any(s, LAND) || s.is(Items.CLAY_BALL)) return !game ? 300 : s.is(Items.OAK_LOG) ? 9 : 10;
+        double cost = any(s, RAW) ? 10 : any(s, DROPS) ? 25 : any(s, RARE) || item.equals("ae2:sky_stone_block") ? 40
                 // Breaking it gives the raw material and not the ore.
                 : s.is(Tags.Items.ORES) ? 80 : 0;
-        return item.startsWith("minecraft:") ? cost : cost * 1.5;
+        return game ? cost : cost * 1.5;
     }
 
-    private static final List<TagKey<Item>> RAW = List.of(Tags.Items.RAW_MATERIALS, ItemTags.LOGS, ItemTags.COALS, Tags.Items.COBBLESTONES, Tags.Items.SANDS, Tags.Items.GRAVELS, Tags.Items.DUSTS_REDSTONE, Tags.Items.CROPS, ItemTags.DIRT);
+    private static final List<TagKey<Item>> LAND = List.of(ItemTags.LOGS, Tags.Items.COBBLESTONES, Tags.Items.STONES, Tags.Items.SANDS, Tags.Items.GRAVELS, Tags.Items.CROPS, ItemTags.DIRT);
+    private static final List<TagKey<Item>> RAW = List.of(Tags.Items.RAW_MATERIALS, ItemTags.COALS, Tags.Items.DUSTS_REDSTONE);
     private static final List<TagKey<Item>> DROPS = List.of(Tags.Items.LEATHERS, Tags.Items.STRINGS, Tags.Items.BONES, Tags.Items.FEATHERS, Tags.Items.GUNPOWDERS, Tags.Items.SLIMEBALLS);
     private static final List<TagKey<Item>> RARE = List.of(Tags.Items.GEMS, Tags.Items.DUSTS_GLOWSTONE, Tags.Items.OBSIDIANS, Tags.Items.RODS_BLAZE, Tags.Items.ENDER_PEARLS);
 
     private static boolean any(ItemStack s, List<TagKey<Item>> tags) {
-        return tags.stream().anyMatch(s::is) || tags == RAW && s.is(Items.CLAY_BALL);
+        return tags.stream().anyMatch(s::is);
     }
 }
