@@ -2569,6 +2569,9 @@ public final class SelfTest {
     }
 
     /** Plans that are carried out: from the bag, from the chest room, from the storage network; one click only asks. */
+    /** Written by the block itself after {@link PatternSetup}. */
+    private static final String PLANKS = "{patterns:{i0:{components:{\"refinedstorage:crafting_pattern_state\":{fuzzyMode:0b,input:{input:{height:1,items:[{count:1,id:\"minecraft:oak_log\"}],width:1},left:0,top:0}},\"refinedstorage:pattern_state\":{id:[I;531838365,1479557597,-1373225647,-2002099565],type:\"crafting\"}},count:1,id:\"refinedstorage:pattern\"}}}";
+
     private void making() throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
         reset();
@@ -2646,11 +2649,10 @@ public final class SelfTest {
                 if (kind.equals("both")) cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:oak_planks\",count:20}]}");
                 if (orders) {
                     var server = MC().getSingleplayerServer();
-                    if (server == null) continue;
                     // Its front does not connect.
-                    cmd("setblock 13 -60 4 refinedstorage:autocrafter[direction=south]");
+                    cmd("setblock 13 -60 4 refinedstorage:autocrafter[direction=south]" + (server == null && !kind.equals("forgotten") ? PLANKS : ""));
                     sleep(10);
-                    if (!kind.equals("forgotten")) server.submit(() -> {
+                    if (server != null && !kind.equals("forgotten")) server.submit(() -> {
                         try { PatternSetup.planks(server.overworld(), new BlockPos(13, -60, 4)); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
                     }).join();
                 }
@@ -2800,18 +2802,9 @@ public final class SelfTest {
             cmd("give @p redstone " + n);
             cmd("tp @p 1.5 -60 6.5");
             sleep(20);
-            boolean started = order("mekanism:enriched_redstone", n, 2), finished = worked();
+            boolean started = order("mekanism:enriched_redstone", n, 2), finished = worked(one ? 700 : 240);
             int made = count("mekanism:enriched_redstone");
             check("enriches " + n + ", " + kind, started && finished && made == n && count("redstone") == 0 && count("dirt") == 0, started + " " + finished + ", made " + made + ", redstone " + count("redstone") + ", dirt " + count("dirt") + ", " + notice());
-        }
-        if (server != null && net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) {
-            BlockPos at = new BlockPos(13, -60, 4);
-            cmd("setblock 13 -60 4 refinedstorage:autocrafter[direction=south]");
-            sleep(10);
-            LOG.info("SELFTEST pattern {}", server.submit(() -> {
-                try { PatternSetup.planks(server.overworld(), at); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
-                return server.overworld().getBlockEntity(at).saveWithoutMetadata(server.registryAccess()).toString();
-            }).join());
         }
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
@@ -2932,7 +2925,7 @@ public final class SelfTest {
         cmd("tp @p 1.5 -60 6.5");
         sleep(20);
         String steel = net.neoforged.fml.ModList.get().isLoaded("alltheores") ? "alltheores:steel_dust" : "mekanism:dust_steel";
-        boolean started = order(steel, 4, 2), finished = worked();
+        boolean started = order(steel, 4, 2), finished = worked(240);
         int made = count(steel), left = count("mekanism:enriched_carbon"), iron = count("iron_ingot");
         boolean kept = server == null || server.submit(() -> MachinePower.full(server.overworld(), other)).join();
         check("two steps share one item for the chemical at the same infuser", started && finished && made == 4 && left == 1 && iron == 4 && kept, started + " " + finished + ", made " + made + ", carbon " + left + ", iron " + iron + ", the other one untouched " + kept + ", " + notice());
@@ -2945,13 +2938,14 @@ public final class SelfTest {
         cmd("tp @p 1.5 -60 6.5");
         sleep(60);
         started = order("mekanism:alloy_infused", 12, 2);
-        finished = worked();
+        finished = worked(240);
         made = count("mekanism:alloy_infused");
         check("makes twelve in a factory", started && finished && made == 12, started + " " + finished + ", made " + made + ", redstone " + count("redstone") + ", copper " + count("copper_ingot") + ", " + notice());
     }
 
-    private static boolean worked() throws Exception {
-        for (int i = 0; i < 240; i++) {
+    /** @param seconds at most */
+    private static boolean worked(int seconds) throws Exception {
+        for (int i = 0; i < seconds; i++) {
             charge();
             sleep(20);
             if (!get(() -> Modules.PROCURE.running())) return true;

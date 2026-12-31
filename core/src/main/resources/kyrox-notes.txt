@@ -4,6 +4,11 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.5.0-prerelease3 | 31.12.2026 | 1.21.1
+> Item Beschaffen nutzt Factorys besser aus.
+~ Item Beschaffen: Verteilt das Material auf alle Plätze einer Factory. Vorher füllte es einen nach dem anderen, und oft arbeitete nur einer.
+~ Item Beschaffen: Ist der benutzte Infuser mitten im Auftrag weg, sagt der Hinweis, wo er stand.
+
 = 0.5.0-prerelease2 | 31.12.2026 | 1.21.1
 > Item Beschaffen bedient jetzt auch den Metallurgic Infuser.
 + Item Beschaffen: Legt im Metallurgic Infuser (auch als Factory) Metall und Zusatz ein, etwa Kupfer und Redstone für Infused Alloy.
