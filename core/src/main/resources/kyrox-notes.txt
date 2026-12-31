@@ -4,6 +4,111 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.2.0 | 31.12.2026 | 1.21.1
+> Erste fertige Version für ATM10. Sie fasst Vorab 1 bis 3 und Prerelease 4 bis 7 zusammen, die Einzelheiten stehen dort.
+> AFK-Mining arbeitet nach einer eingestellten Zeit, besorgt sich neues Werkzeug, mauert sich am Ende ein und meldet sich auf deinem Handy.
+> AutoFight geht gegen Hexen vor, flieht vor Schützen in Deckung und rechnet den Strom deiner Rüstung mit.
++ AFK-Mining: Dauer in Minuten, Notbunker statt Verlassen der Welt, Rucksäcke füllen, Auftauchen zum Luftholen.
++ Handy-Nachricht über Discord oder ntfy.
++ Werkzeug-Nachschub: Craftet Werkzeug und Eisenschwert neu, auch mit Material aus Refined Storage und AE2, und sucht im AFK-Mining fehlende Kohle und Erze.
++ AutoFight: Strom und Schild von MekaSuit und Draconic Evolution, Flucht in Deckung, Hexen zuerst.
++ AntiFall, eigene Werkzeuge je Blockart, seltene Regler unter «Erweitert» und diese Versionshinweise.
+~ AntiHunger: Verheimlicht dem Server das Sprinten. Vorher sparte es kaum Hunger.
+~ AFK-Mining: Wege führen nicht mehr durch Wasser. Erze, die nur so erreichbar sind, lässt es liegen.
+* AutoFight: Kein Zittern mehr zwischen Gegnern und Blöcken, kein Essen mitten unter Gegnern, kein Ausharren in einem undichten Bunker.
+* Baritone: Der erste Abbau-Auftrag konnte das Spiel einfrieren.
+! AFK-Mining: Auf Schwer und in Eisenausrüstung hat in ATM10 kein Testlauf die geplanten 65 Minuten geschafft, der längste kam auf 59. Die Figur starb dabei nicht bei der Arbeit, sie verliess die Welt oder wartete im Notbunker. Verbesserungen folgen mit 1.0.0.
+! AutoFight: Gegen vier Zombies auf Armlänge starb die Figur in Eisenrüstung auf Schwer in 1 von 90 Runden.
+! Beim Beitreten steht die Figur in ATM10 rund eine Minute ungeschützt da, während dein Spiel noch lädt.
+! Nicht geprüft sind Nether und End mit AFK-Mining, fremde Server und andere Stromrüstungen als MekaSuit und Draconic Evolution.
+! Handy-Nachricht: Stürzt das Spiel oder der PC ab, kommt keine Nachricht.
+# AntiFall | Bremsen ab mehr als | – | 4 Blöcken | AntiFall.tiefe=4
+# Werkzeug-Nachschub | Neu craften ab übrigen Nutzungen | – | 30 | Restock.schwelle=30
+# Werkzeug-Nachschub | Zwischenschritte zurück | – | 2 | Restock.stufen=2
+# Werkzeug-Nachschub | Material übrig lassen | – | 0 | Restock.reserve=0
+# Werkzeug-Nachschub | Rohmaterial schmelzen | – | an | Restock.schmelzen=true
+# Werkzeug-Nachschub | Fehlenden Ofen craften | – | an | Restock.ofen=true
+# AutoFight | Schild vor einem Treffer heben | 0,5 s | 0,3 s | AutoFight.schildvorlauf=0.3
+# AutoFight | Eine Entscheidung gilt mindestens | – | 0,5 s | Steady#HOLD=10/20
+# Werkzeug-Nachschub | Neuer Versuch, wenn nur der Platz fehlt | – | 3 s | Restock#SOON=60/20
+# AFK-Mining | Welt bei Gefahr verlassen | immer | an, ausschaltbar | AfkMining.verlassen=true
+# AFK-Mining | Neustarts vergessen nach Abstand von | – | 24 Blöcken | AfkMining#AWAY=24
+# AFK-Mining | Neustarts vergessen nach guter Arbeit von | – | 2 min | AfkMining#WELL=2400/1200
+# AutoFight | Vor dem Einmauern weglaufen | – | an | AutoFight.weglaufen=true
+# AutoFight | Abstand zur Hexe, bevor es sich einmauert | an Ort | 16 Blöcke | Escape#FAR=16
+# AutoFight | Abstand zu Schützen, dazu ausser Sicht | an Ort | 5 Blöcke | Escape#ASIDE=5
+# AutoFight | Längste Flucht am Stück | – | 8 s | Escape#LIMIT=160/20
+# AutoFight | Pause bis zur nächsten Flucht | – | 10 s | Escape#PAUSE=200/20
+# AutoFight | Einer Hexe nachgehen, höchstens | – | 10 s | Hunt#LIMIT=200/20
+# AutoFight | Danach diese Hexe nicht verfolgen für | – | 20 s | Hunt#IGNORE=400/20
+# AFK-Mining | Verlässt die Welt bei Restluft von | 3 s | 5 s | Afk#LAST_BREATH=100/20
+# AFK-Mining | Taucht auf bei Restluft von | – | 12 s | Surface#LOW=240/20
+# AFK-Mining | Arbeitet weiter ab Luft für | – | 14 s | Surface#ENOUGH=280/20
+# Werkzeug-Nachschub | Fehlende Kohle und Erze suchen | – | an | Restock.suchen=true
+# Werkzeug-Nachschub | Suche beginnen ab übrigen Nutzungen | – | 100 | Restock.suchstart=100
+# Werkzeug-Nachschub | Längste Suche | – | 4 min | Restock#SEARCH=4800/1200
+# Werkzeug-Nachschub | Suche höchstens so weit weg | – | 96 Blöcke | Restock#FAR=96
+# Werkzeug-Nachschub | Pause nach einer Suche ohne Erfolg | – | 5 min | Restock#REST=6000/1200
+# AutoFight | Strom und Schild der Rüstung mitrechnen (nur 1.21.1) | – | an | AutoFight.ladung=true
+# AutoFight | Reserve der Rüstung (nur 1.21.1) | – | 25 % | AutoFight.reserve=25
+# AutoFight | In Deckung unter so viel Ladung (nur 1.21.1) | – | 10 % | AutoFight.deckung=10
+# AFK-Mining | Ohne Aufladung unter der Reserve stoppen nach | – | 30 s | AfkMining#DRAINED=600/20
+% Werkzeug-Nachschub | Neuer Versuch, wenn Material fehlt | – | 60 s | Restock#RETRY=1200/20
+% Werkzeug-Nachschub | Gibt auf, wenn ein Kampf länger dauert als | – | 2 min | Restock#TOO_LONG=2400/1200
+% Werkzeug-Nachschub | Wartet nach einem Kampf | – | 2 s | Restock#CALM=40/20
+% Werkzeug-Nachschub | Wartet auf den Server höchstens | – | 3 s | Restock#ANSWER=60/20
+% Werkzeug-Nachschub | Rückweg höchstens | – | 10 s | Restock#WALK=200/20
+% Werkzeug-Nachschub | Grösste Menge auf einmal | – | 16 | Restock#LARGEST_BATCH=16
+% Werkzeug-Nachschub | Rezeptsuche: höchstens geprüfte Schritte | – | 40000 | Craft#BUDGET=40000
+% Werkzeug-Nachschub | Schmelzzeit je Teil | – | 10 s | Craft#SMELT_TICKS=200/20
+% AutoTool | Gewähltes Werkzeug schonen ab übrigen Nutzungen | – | 10 | Items#RESERVE=10
+% AntiFall | Verkürzt Schritte an der Kante um je | – | 0,05 Blöcke | Edge#STEP=0.05
+% AutoFight | Schild deckt Treffer bis zu diesem Winkel neben der Blickmitte | – | 70° | AutoFight~Math.toRadians(70)
+% AutoFight | In die Enge getrieben gilt weiter für | – | 0,75 s | Steady#CORNERED=15/20
+% AutoEat | Isst schon bei unter 18 Hunger, wenn das Leben tiefer ist als | 70 % | 90 % | Items~p.getMaxHealth() * 0.9
+% AutoFight | Hexe: angreifen, wenn das Leben höher ist als | – | 1,6 × Trankschaden | Fight~(engaged ? 1.3 : 1.6)
+% AutoFight | Hexe: weiterkämpfen, solange das Leben höher ist als | – | 1,3 × Trankschaden | Fight~(engaged ? 1.3 : 1.6)
+% AutoFight | Deckung vor Hexe oder unerreichbarem Schützen, wenn das Leben tiefer ist als | – | 90 % | Fight#HURT=0.9*100-0
+% AutoFight | Deckung vor unbekanntem Angreifer, wenn das Leben tiefer ist als | – | 90 % | AutoFight~p.getMaxHealth() * 0.9
+% AutoFight | Unbekannter Angreifer: der Treffer zählt noch | – | 1 s | AutoFight~now - struck > 20
+% AutoFight | Hexe: Block auf dem Weg abbauen, wenn es höchstens dauert | – | 3 s | Hunt~ticks > 60
+% AutoFight | Hexe: höchstens so weit auf dem Weg nach unten springen | – | 3 Blöcke | Way#DROP=3
+% AutoFight | Hexe: Weg suchen im Umkreis von | – | 14 Blöcken | Way#RADIUS=14
+% AutoFight | Hexe: längster Weg, Abbauen eingerechnet | – | 10 s | Way#LONGEST=200/20
+% AutoFight | Flucht: Weg suchen im Umkreis von | – | 28 Blöcken | Way#FAR=28
+% AutoFight | Wegsuche: höchstens geprüfte Felder | – | 4000 | Way#BUDGET=4000
+% AutoFight | Flucht nur, wenn danach voraussichtlich mindestens so viel Leben bleibt | – | 2 | Escape~- expected < 2
+% AutoFight | Flucht: Anteil der Pfeile, der erwartungsgemäss trifft | – | 40 % | Escape#HITS=0.4*100-0
+% AutoFight | Flucht: angenommene Wurfweite, plus 2 Blöcke Reserve | – | 10 Blöcke | Escape#THROW=10
+% AutoFight | Flucht: angenommene Zeit je Block | – | 0,2 s | Escape#PACE=4/20
+% AutoFight | Flucht abbrechen nach Stillstand von mehr als | – | 0,75 s | Escape~still > 15
+% AutoFight | Flucht abbrechen, wenn das Leben höchstens so hoch ist | – | 6 | Escape~Math.min(hit, 6)
+% AutoFight | Keine Flucht vor Schützen, wenn ein anderer Gegner näher ist als | – | 6 Blöcke | AutoFight~Targets.distance(p, e) < 6)
+% AutoFight | Ausser Sicht gilt, wer nicht gesehen wird bis | – | 48 Blöcke | Escape~seen(p, at, 48)
+% AutoFight | Ausweichen: Gewicht der Fluchtrichtung | 0 | 1,2 | Dodge~1.2 * (dx * gx + dz * gz)
+% AFK-Mining | Deckung, wenn das Leben höchstens so hoch ist | – | stärkster Treffer + Gift + 1 | AutoFight~<= soon + poison(p) + 1
+% AFK-Mining | In der Deckung zählt der Lebensverlust der letzten 3 s, aber nur seit | immer | Baubeginn der Deckung | AutoFight~held.lostLately(Modules.SHELTER.age())
+% AFK-Mining | Diese Deckung erneut versuchen nach | – | 5 s | AutoFight~covered = now + 100
+% AFK-Mining | Nach dem Beitreten auf Gegner achten | – | 5 s | AfkMining~++since > 100
+% AFK-Mining | Nach dem Beitreten Deckung vor Gegnern im Umkreis von | – | 16 Blöcken | AfkMining~Targets.near(p, 16,
+% AFK-Mining | Nach dem Beitreten Deckung auch ohne Gegner, wenn das Leben tiefer ist als | – | 90 % | AfkMining~p.getMaxHealth() * 0.9
+% AFK-Mining | Waffe aus dem Inventar in die Hotbar holen, wenn sie besser ist um | – | 25 % | AfkMining~i < 9 ? 1 : 1.25
+% AFK-Mining | Versuche, bevor es wegen Stillstand stoppt | 3 | 5 | Afk#ATTEMPTS=5
+% AFK-Mining | Umweg nach einem Stillstand, höchstens | – | 10 s | AfkMining#DETOUR=200/20
+% AFK-Mining | Weg zur Luft suchen: seitlich, nach oben, nach unten | – | 10, 24, 3 Blöcke | Ascent~SIDE = 10, UP = 24, DOWN = 3
+% AFK-Mining | Weg zur Luft: höchstens geprüfte Felder | – | 4000 | Ascent#BUDGET=4000
+% Werkzeug-Nachschub | Suche: Nutzungen, die für den Rückweg bleiben | – | 15 | Restock#LAST_USES=15
+% Werkzeug-Nachschub | Suche: zusätzliche Nutzungen für den Hinweg | – | 10 | Restock#WAY=10
+% Werkzeug-Nachschub | Holz, das für Griffe bleibt und nicht verbrannt wird | – | 4 | Restock#WOOD=4
+% Werkzeug-Nachschub | Als Kohle gilt Brennstoff, der mindestens brennt | – | 80 s | Craft#COAL_TICKS=1600/20
+% AFK-Mining | So lange im Wasser, bis es heraus will | – | 2 s | AfkMining#SOAKED=40/20
+% AFK-Mining | Danach eigene Stufen nach | – | 10 s | AfkMining~DRY = 200
+% AFK-Mining | Für die eigenen Stufen höchstens | 5 s | 20 s | Surface#CLIMB=400/20
+% Notbunker | So viel Leben kostet ein undichter Bunker, bevor sie ihn verlässt | – | 4 | Shelter#LEAKED=4
+% Notbunker | Danach kein neuer Bunker für | – | 5 s | Shelter#BARRED=100/20
+% Handy-Nachricht | Höchstens eine Nachricht pro Ereignis alle | – | 30 s | Phone#PAUSE=30000/1000
+@ Deine gespeicherten Einstellungen bleiben erhalten. Neue Standardwerte gelten nur bei einer Neuinstallation.
+
 = 0.2.0-prerelease7 | 31.12.2026 | 1.21.1
 > Die Handy-Nachricht sieht in Discord neu aus: eine Karte mit Farbe, Grund und den wichtigsten Zahlen. AFK-Mining kann nach einer eingestellten Zeit aufhören.
 + AFK-Mining: «Dauer in Minuten». Danach mauert sich die Figur ein, wartet und schickt «Fertig». Ab Werk 0, also unbegrenzt.
