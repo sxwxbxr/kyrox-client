@@ -149,6 +149,11 @@ public abstract class Setting<T> {
             this.go = go;
         }
 
+        /** Otherwise the list of one world would be the start of the next one. */
+        @Override public void reset() {
+            value = new ArrayList<>();
+        }
+
         public void add(String place) {
             value.remove(place);
             value.add(0, place);
