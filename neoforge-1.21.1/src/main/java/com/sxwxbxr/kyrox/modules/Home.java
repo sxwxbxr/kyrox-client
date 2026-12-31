@@ -219,7 +219,10 @@ public final class Home extends Module {
     Result step(LocalPlayer p, boolean busy) {
         if (busy) {
             if (leg == Leg.WORK || leg == Leg.OPEN) {
-                if (leg == Leg.WORK) p.closeContainer();
+                if (leg == Leg.WORK) {
+                    if (cap != null && p.containerMenu != p.inventoryMenu && !Stores.REFINED.isOpen(p)) remember(p, p.containerMenu, chest);
+                    p.closeContainer();
+                }
                 leg = Leg.OPEN;
                 age = 0;
             }
@@ -368,6 +371,7 @@ public final class Home extends Module {
     private void open(LocalPlayer p) {
         if (p.containerMenu != p.inventoryMenu) {
             leg = Leg.WORK;
+            cap = null;
             age = next = moved = asking = 0;
         } else if (age > ANSWER) {
             Kyrox.LOG.info("Chest does not open: {}", chest.toShortString());
@@ -386,13 +390,24 @@ public final class Home extends Module {
             return;
         }
         if (age < CONTENT) return;
+        if (errand != null && cap == null) {
+            cap = new HashMap<>();
+            // There may be less in it than at the last visit, and a part has to stay.
+            if (!Stores.REFINED.isOpen(p)) {
+                remember(p, m, chest);
+                errand.forEach((id, n) -> cap.put(id, Modules.PROCURE.allow(id, n)));
+            }
+        }
         for (; errand != null && !Stores.REFINED.isOpen(p) && next < m.slots.size(); next++) {
             Slot s = m.slots.get(next);
-            int n = s.container == p.getInventory() || !s.hasItem() || !s.getItem().getComponentsPatch().isEmpty() ? 0 : errand.getOrDefault(Recipes.id(s.getItem()), 0);
+            int n = s.container == p.getInventory() || !s.hasItem() || !s.getItem().getComponentsPatch().isEmpty() ? 0 : Math.min(errand.getOrDefault(Recipes.id(s.getItem()), 0), cap.getOrDefault(Recipes.id(s.getItem()), 0));
             Slot to = n == 0 ? null : m.slots.stream().filter(t -> t.container == p.getInventory() && t.getContainerSlot() < 36 && !t.hasItem()).findFirst().orElse(null);
             if (to == null) continue;
             String id = Recipes.id(s.getItem());
-            got(id, Stores.part(p, m, s, to, n));
+            int part = Stores.part(p, m, s, to, n);
+            got(id, part);
+            cap.merge(id, -part, Integer::sum);
+            Modules.PROCURE.took(id, part, true);
             moved++;
             next++;
             return;
@@ -423,9 +438,11 @@ public final class Home extends Module {
     private void fetch(LocalPlayer p) {
         if (errand != null) {
             Map<String, Integer> there = Stores.REFINED.read(p);
+            Modules.PROCURE.sight(Stores.REFINED, there);
             for (String id : List.copyOf(errand.keySet())) {
-                int n = Math.min(errand.get(id), there.getOrDefault(id, 0));
+                int n = Modules.PROCURE.allow(id, Math.min(errand.get(id), there.getOrDefault(id, 0)));
                 if (n == 0) continue;
+                Modules.PROCURE.took(id, n, false);
                 Stores.REFINED.take(p, id, n);
                 got(id, n);
             }
@@ -445,6 +462,9 @@ public final class Home extends Module {
             }
         }
     }
+
+    /** Of each item, how many may still leave the open chest. */
+    private Map<String, Integer> cap;
 
     private void got(String id, int n) {
         errand.compute(id, (k, v) -> v > n ? v - n : null);

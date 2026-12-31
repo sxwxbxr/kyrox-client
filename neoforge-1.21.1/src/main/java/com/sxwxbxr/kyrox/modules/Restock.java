@@ -55,7 +55,7 @@ public final class Restock extends Module {
     /** Ticks until the next try when only the place is wrong. */
     private static final int SOON = 60;
     /** Ticks until the next try when material is missing, and until it gives up during a long fight. */
-    private static final int RETRY = 1200, TOO_LONG = 2400;
+    static final int RETRY = 1200, TOO_LONG = 2400;
     private static final int LARGEST_BATCH = 16;
 
     private final Setting.Ids tools = ids("werkzeuge", "Diese Werkzeuge nachcraften", false, "minecraft:iron_pickaxe", "minecraft:iron_sword");
@@ -120,6 +120,9 @@ public final class Restock extends Module {
     private int enough;
     /** Why the order came to nothing, null when it is done. */
     private String trouble;
+    /** What of ours still stands in the world, and whether material is in it. */
+    private String left = "";
+    private boolean elsewhere;
     private static final String HALTED = "unterbrochen", CANCELLED = "abgebrochen";
 
     public Restock() {
@@ -133,8 +136,9 @@ public final class Restock extends Module {
 
     // ---- Work for Procure, also while this function is switched off
 
-    /** @param from what to take out of carried storages first */
-    void order(LocalPlayer p, Map<Stores, Map<String, Integer>> from, List<Order.Step> steps) {
+    /** @param from what to take out of carried storages first @param planned what the steps may use up */
+    void order(LocalPlayer p, Map<Stores, Map<String, Integer>> from, List<Order.Step> steps, Map<String, Long> planned) {
+        fresh();
         order = new ArrayDeque<>(steps);
         now = null;
         target = null;
@@ -142,6 +146,10 @@ public final class Restock extends Module {
         walked = opened = calm = halted = 0;
         taking = null;
         floor.clear();
+        // Of coal only what was planned.
+        if (!steps.isEmpty()) count(p).forEach((id, n) -> {
+            if (coal(id)) floor.put(id, (int) Math.max(0, n - planned.getOrDefault(id, 0L)));
+        });
         packed.clear();
         refused.clear();
         takes.clear();
@@ -158,6 +166,31 @@ public final class Restock extends Module {
 
     String trouble() {
         return trouble;
+    }
+
+    /** What still stands around after the last order, empty when nothing does. */
+    String left() {
+        return left;
+    }
+
+    /** Material of the last order is not in the inventory. */
+    boolean elsewhere() {
+        return elsewhere;
+    }
+
+    /** Before new work, so that nothing of the last one is told again. */
+    void fresh() {
+        left = "";
+        elsewhere = false;
+    }
+
+    /** Drops the order at once; the player may be gone. */
+    void quit(LocalPlayer p) {
+        if (order == null) return;
+        boolean busy = running();
+        report();
+        done();
+        if (busy && p != null) close(p);
     }
 
     /** Stops the order; what stands around is still packed up. */
@@ -301,8 +334,14 @@ public final class Restock extends Module {
     }
 
     private void report() {
-        if (table != null) Modules.message("Die Werkbank steht noch bei " + table.toShortString());
-        if (oven != null) Modules.message((loaded ? "Der Ofen mit Material steht noch bei " : "Der Ofen steht noch bei ") + oven.toShortString());
+        String text = (table == null ? "" : " Die Werkbank steht noch bei " + table.toShortString() + ".")
+                + (oven == null ? "" : (loaded ? " Der Ofen mit Material steht noch bei " : " Der Ofen steht noch bei ") + oven.toShortString() + ".");
+        if (order == null) {
+            if (!text.isEmpty()) Modules.message(text.trim());
+            return;
+        }
+        if (!left.contains(text)) left += text;
+        elsewhere |= oven != null && loaded;
     }
 
     private void go(Phase to) {
@@ -339,7 +378,7 @@ public final class Restock extends Module {
         return n;
     }
 
-    private static boolean quiet(LocalPlayer p) {
+    static boolean quiet(LocalPlayer p) {
         return !Modules.AUTO_FIGHT.defending() && !Modules.SHELTER.running() && !Hands.using() && p.hurtTime == 0 && !Depot.enemies(p);
     }
 
@@ -349,6 +388,7 @@ public final class Restock extends Module {
 
     private void step(LocalPlayer p) {
         if (!p.isAlive()) {
+            trouble = Procure.DEAD;
             report();
             forget();
             return;
@@ -564,10 +604,14 @@ public final class Restock extends Module {
         return true;
     }
 
-    /** Only what the step names, a table, an oven and coal; everything else stays. */
+    private static boolean coal(String id) {
+        return item(id).getDefaultInstance().is(ItemTags.COALS);
+    }
+
+    /** Only what the step names, a table, an oven and the planned coal; everything else stays. */
     private Map<String, Integer> material(LocalPlayer p) {
         Map<String, Integer> have = stock(p);
-        have.keySet().removeIf(id -> id.equals(target) || !now.uses().containsKey(id) && !device(id) && !item(id).getDefaultInstance().is(ItemTags.COALS));
+        have.keySet().removeIf(id -> id.equals(target) || !now.uses().containsKey(id) && !device(id) && !coal(id));
         return have;
     }
 
@@ -713,6 +757,19 @@ public final class Restock extends Module {
                 return;
             }
             taking = list.keySet().iterator().next();
+            if (order != null && s != Stores.BACKPACK) {
+                // It may hold less by now than at the last look.
+                Map<String, Integer> there = s.read(p);
+                Modules.PROCURE.sight(s, there);
+                int may = Modules.PROCURE.allow(taking, Math.min(list.get(taking), there.getOrDefault(taking, 0)));
+                if (may == 0) {
+                    list.remove(taking);
+                    taking = null;
+                    return;
+                }
+                list.put(taking, may);
+                Modules.PROCURE.took(taking, may, false);
+            }
             before = p.getInventory().countItem(item(taking));
             age = 0;
             s.take(p, taking, list.get(taking));
@@ -798,6 +855,7 @@ public final class Restock extends Module {
             if (walked >= WALK || !there(p, at, smelting() ? ovenItem : Craft.TABLE)) {
                 if (walked >= WALK) report();
                 if (smelting()) {
+                    elsewhere |= loaded;
                     oven = null;
                     loaded = false;
                 } else table = null;
@@ -997,6 +1055,7 @@ public final class Restock extends Module {
         MC.gameMode.stopDestroyBlock();
         if (at == table) table = null;
         else {
+            elsewhere |= loaded;
             oven = null;
             loaded = false;
         }

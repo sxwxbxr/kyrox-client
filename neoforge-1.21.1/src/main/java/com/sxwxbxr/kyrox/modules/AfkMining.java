@@ -123,12 +123,14 @@ public final class AfkMining extends Module {
     }
 
     private List<String> lacking() {
-        List<String> open = quarry.keySet().stream().filter(id -> MC.player.getInventory().countItem(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id))) < quarry.get(id)).toList();
+        Map<String, Integer> own = Procure.own(MC.player);
+        List<String> open = quarry.keySet().stream().filter(id -> own.getOrDefault(id, 0) < quarry.get(id)).toList();
         return (open.isEmpty() ? quarry.keySet() : open).stream().flatMap(id -> sources.get(id).stream()).distinct().toList();
     }
 
     private boolean complete(LocalPlayer p) {
-        return quarry.entrySet().stream().allMatch(e -> p.getInventory().countItem(BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.getKey()))) >= e.getValue());
+        Map<String, Integer> own = Procure.own(p);
+        return quarry.entrySet().stream().allMatch(e -> own.getOrDefault(e.getKey(), 0) >= e.getValue());
     }
 
     private static List<String> blocks() {
@@ -406,7 +408,8 @@ public final class AfkMining extends Module {
             return;
         }
         if (quarry != null) {
-            int now = quarry.keySet().stream().mapToInt(id -> p.getInventory().countItem(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)))).sum();
+            Map<String, Integer> own = Procure.own(p);
+            int now = quarry.keySet().stream().mapToInt(id -> own.getOrDefault(id, 0)).sum();
             dry = now > gained ? 0 : dry + 1;
             gained = Math.max(gained, now);
             if (!busy && (complete(p) || dry > NO_GAIN)) {

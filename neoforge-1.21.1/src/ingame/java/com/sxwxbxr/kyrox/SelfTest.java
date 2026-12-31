@@ -2438,6 +2438,87 @@ public final class SelfTest {
         return get(() -> Modules.PROCURE.running());
     }
 
+    /** @return the notice once it has this text, else the last one */
+    private static String told(String part) throws InterruptedException {
+        String out = notice();
+        for (int i = 0; i < 100 && !out.contains(part); i++) {
+            sleep(2);
+            out = notice();
+        }
+        return out;
+    }
+
+    private static boolean ovenNear() {
+        return net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-6, -1, -6), p().blockPosition().offset(6, 3, 6)).anyMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE));
+    }
+
+    /** An error, and a lost connection: the work ends, says where the oven stands, and does not go on by itself. */
+    private void cutShort() throws Exception {
+        for (String kind : SERVER == null ? new String[] {"error", "gone"} : new String[] {"error", "gone", "rejoined"}) {
+            reset();
+            cmd("clear @p");
+            cmd("give @p oak_log 4");
+            cmd("give @p raw_iron 9");
+            cmd("give @p coal 8");
+            cmd("give @p cobblestone 20");
+            sleep(10);
+            if (kind.equals("error")) {
+                on(() -> Modules.HOME.broken = "self test");
+                boolean began = order("minecraft:iron_pickaxe", 1, 2);
+                check("does not start without the guard of the base", !began && told("self test").contains("self test"), notice());
+                on(() -> Modules.HOME.broken = null);
+            }
+            boolean began = order("minecraft:iron_pickaxe", 1, 2), oven = until(() -> ovenNear(), 60);
+            sleep(40);
+            if (kind.equals("error")) on(() -> {
+                try {
+                    var failed = Modules.class.getDeclaredMethod("failed", Module.class, Throwable.class);
+                    failed.setAccessible(true);
+                    failed.invoke(null, Modules.PROCURE, new IllegalStateException("self test"));
+                } catch (ReflectiveOperationException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            else if (kind.equals("gone")) on(() -> Modules.tick(null));
+            else {
+                on(() -> p().connection.getConnection().disconnect(net.minecraft.network.chat.Component.literal("making test")));
+                until(() -> MC().player == null, 10);
+                sleep(40);
+                join();
+                until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
+            }
+            String text = told("Beschaffen beendet");
+            sleep(100);
+            boolean idle = get(() -> !Modules.PROCURE.running() && !Modules.RESTOCK.running() && !Modules.HOME.running()), stands = get(() -> ovenNear());
+            check("ends for good and tells where the oven is, " + kind, began && oven && idle && stands && text.contains("Der Ofen") && text.contains("steht noch bei"), began + " " + oven + " " + idle + " " + stands + ", " + text);
+            on(() -> Modules.PROCURE.failed = false);
+        }
+    }
+
+    /** With a wireless grid: the window closes for an enemy, an order that goes on is told and not given twice. */
+    private void wireless() throws Exception {
+        String grid = "refinedstorage:creative_wireless_grid";
+        cmd("setblock 13 -59 3 refinedstorage:wireless_transmitter[direction=down]");
+        cmd("give @p " + grid + "[refinedstorage:network_location={dimension:\"minecraft:overworld\",pos:[I;13,-60,3]}]");
+        sleep(20);
+        boolean began = order("minecraft:iron_pickaxe", 2, 2), open = until(() -> Stores.REFINED.isOpen(p()), 15);
+        sleep(60);
+        cmd("summon zombie ~ ~ ~4 {NoAI:1b}");
+        boolean closed = until(() -> p().containerMenu == p().inventoryMenu, 2);
+        boolean waits = get(() -> Modules.PROCURE.running());
+        cmd("kill @e[type=zombie]");
+        boolean again = until(() -> Stores.REFINED.isOpen(p()), 15);
+        check("closes the storage window for an enemy and opens it again", began && open && closed && waits && again, began + " " + open + " " + closed + " " + waits + " " + again);
+        cmd("clear @p " + grid);
+        on(() -> p().closeContainer());
+        boolean over = until(() -> !Modules.PROCURE.running(), 30);
+        String text = told("stellt weiter her");
+        check("ends when the storage does not open any more and tells the order goes on", over && text.matches("(?s).*stellt weiter her: \\d+ .*"), over + ", " + text);
+        boolean twice = order("minecraft:iron_pickaxe", 2, 2);
+        text = told("schon bestellt");
+        check("does not order twice", !twice && text.contains("schon bestellt"), twice + ", " + text);
+    }
+
     /** Of any form; ATM10 smelts whole blocks of raw iron. */
     private static int iron() {
         return count("raw_iron") + count("iron_ingot") + 9 * (count("raw_iron_block") + count("iron_block"));
@@ -2509,13 +2590,16 @@ public final class SelfTest {
         boolean lies = get(() -> !p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(10)).isEmpty());
         check("a full inventory at the oven loses nothing", smelts && gaveUp && !lies && (stands || iron() == 9), smelts + " " + gaveUp + ", oven stands " + stands + ", on the ground " + lies + ", iron " + iron());
 
-        for (String kind : List.of("chests", "full", "stale", "grid", "ordered", "refused", "forgotten", "mine", "barehanded")) {
-            boolean orders = kind.equals("ordered") || kind.equals("refused") || kind.equals("forgotten"), grid = kind.equals("grid") || orders;
+        cutShort();
+        for (String kind : List.of("chests", "full", "stale", "shrunk", "grid", "ordered", "refused", "forgotten", "wireless", "mine", "barehanded")) {
+            boolean orders = kind.equals("ordered") || kind.equals("refused") || kind.equals("forgotten") || kind.equals("wireless"), grid = kind.equals("grid") || orders;
             if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
             reset();
             cmd("clear @p");
             boolean mine = kind.equals("mine"), bare = kind.equals("barehanded");
             if (mine) equip(true);
+            // Named ones do not count as mined.
+            if (mine) cmd("give @p raw_iron[custom_name='\"Mine\"'] 3");
             if (mine || bare) cmd("fill -12 -60 -3 -12 -60 6 iron_ore");
             cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
             cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
@@ -2524,7 +2608,7 @@ public final class SelfTest {
             String wood = "{Slot:0b,id:\"minecraft:oak_log\",count:20},{Slot:1b,id:\"minecraft:cobblestone\",count:64}";
             BlockPos first = grid ? new BlockPos(15, -60, 3) : new BlockPos(14, -60, -2);
             if (grid) {
-                cmd("setblock 15 -60 3 chest{Items:[" + iron + (kind.equals("refused") ? "" : ",{Slot:3b,id:\"minecraft:oak_log\",count:20}") + ",{Slot:4b,id:\"minecraft:cobblestone\",count:64}]}");
+                cmd("setblock 15 -60 3 chest{Items:[" + iron + (kind.equals("refused") || kind.equals("wireless") ? "" : ",{Slot:3b,id:\"minecraft:oak_log\",count:20}") + ",{Slot:4b,id:\"minecraft:cobblestone\",count:64}]}");
                 cmd("setblock 13 -60 3 refinedstorage:creative_controller");
                 cmd("setblock 14 -60 3 refinedstorage:external_storage[direction=east]");
                 cmd("setblock 12 -60 3 refinedstorage:grid");
@@ -2539,7 +2623,7 @@ public final class SelfTest {
                     }).join();
                 }
             } else {
-                cmd("setblock 14 -60 -2 chest[facing=west]{Items:[" + (kind.equals("stale") ? "" : mine || bare ? "{Slot:1b,id:\"minecraft:coal\",count:20}" : iron) + "]}");
+                cmd("setblock 14 -60 -2 chest[facing=west]{Items:[" + (kind.equals("stale") ? "" : mine || bare ? "{Slot:1b,id:\"minecraft:coal\",count:20}" : kind.equals("shrunk") ? iron.replaceFirst("count:20", "count:7") : iron) + "]}");
                 cmd("setblock 14 -60 2 chest[facing=west]{Items:[" + wood + "]}");
             }
             // Begins inside once and outside once.
@@ -2571,6 +2655,10 @@ public final class SelfTest {
                 var much = get(() -> Modules.PROCURE.last());
                 check("leaves a fifth in the storage", much.taken().getOrDefault("minecraft:raw_iron", 0L) == 16 && !much.missing().isEmpty(), much.toString());
             }
+            if (kind.equals("wireless")) {
+                wireless();
+                continue;
+            }
             boolean started = order("minecraft:iron_pickaxe", 2, 2);
             if (orders) check("plans to order, " + kind, get(() -> Modules.PROCURE.last().steps().stream().anyMatch(s -> s.machine().equals("kyrox:network"))), "");
             if (kind.equals("full")) stuff();
@@ -2579,10 +2667,11 @@ public final class SelfTest {
             Map<BlockPos, net.minecraft.world.level.block.Block> now = get(SelfTest::house);
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
             String state = started + " " + finished + ", pickaxes " + count("iron_pickaxe") + ", raw iron in the chest " + inBox(first, "raw_iron") + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
-            if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && tidy() && !get(() -> m("afkmining").enabled.value), state);
+            if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && count("raw_iron") >= 3 && tidy() && !get(() -> m("afkmining").enabled.value), state + ", named iron " + count("raw_iron"));
             else if (kind.equals("refused") || kind.equals("forgotten")) check("gives up when the network cannot make it, " + kind, started && finished && whole && count("iron_pickaxe") == 0, state);
             else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
             else if (kind.equals("full")) check("ends with a full inventory, all stays in the chest", started && finished && whole && count("iron_pickaxe") == 0 && tidy() && (inBox(first, "raw_iron") == 20 || inBox(first, "raw_iron") == -1), state);
+            else if (kind.equals("shrunk")) check("leaves a fifth of what is really there", started && finished && whole && count("iron_pickaxe") == 0 && count("raw_iron") == 5 && notice().contains("Reserve"), state + ", " + notice());
             else if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
             else {
                 int left = inBox(first, "raw_iron");

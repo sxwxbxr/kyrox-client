@@ -258,6 +258,11 @@ final class Depot {
 
     boolean spare(LocalPlayer p, ItemStack s) {
         if (s.isEmpty() || s.is(Items.CHEST) || Stores.BACKPACK.device(s) || com.sxwxbxr.kyrox.modules.Items.AutoTotem.totem(s)) return false;
+        // Mining for an order: named and enchanted ones stay with the player and do not stand in for the plain ones.
+        if (Modules.PROCURE.running()) {
+            String id = com.sxwxbxr.kyrox.Recipes.id(s);
+            if (s.getComponentsPatch().isEmpty() ? Procure.own(p).getOrDefault(id, 0) - s.getCount() < Modules.PROCURE.needed(id) : own.containsKey(s.getItem())) return false;
+        }
         if (p.getInventory().countItem(s.getItem()) - s.getCount() < Modules.RESTOCK.needed(s)) return false;
         if (s.getItem() instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())) return Modules.SHELTER.stock(p) - s.getCount() >= BLOCKS_KEPT;
         return p.getInventory().countItem(s.getItem()) - s.getCount() >= own.getOrDefault(s.getItem(), 0);

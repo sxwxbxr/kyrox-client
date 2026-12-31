@@ -101,6 +101,11 @@ public final class Modules {
         m.failed = true;
         message(m.name + " nach einem Fehler ausgeschaltet, siehe Log");
         if (m == AFK_MINING) AFK_MINING.abort();
+        if (m == PROCURE) try {
+            PROCURE.abort(Module.MC.player, "Fehler, siehe Log");
+        } catch (RuntimeException | LinkageError again) {
+            Kyrox.LOG.error("{} could not tidy up", m.id, again);
+        }
     }
 
     static void tick(LocalPlayer p) {
@@ -119,8 +124,9 @@ public final class Modules {
             SHELTER.reset();
             failed(SHELTER, e);
         }
-        if (ok && !PROCURE.failed) try {
-            PROCURE.step(p);
+        try {
+            if (!ok) PROCURE.abort(null, "die Welt wurde verlassen");
+            else if (!PROCURE.failed) PROCURE.step(p);
         } catch (RuntimeException | LinkageError e) {
             failed(PROCURE, e);
         }

@@ -12,6 +12,8 @@
 + Item Beschaffen: Fehlende Erze und Stein baut es vom Startpunkt aus selbst ab. Das macht AFK-Mining mit allen seinen Schutzfunktionen, danach geht die Figur heim und arbeitet weiter. Heimkehren muss dafür eingeschaltet und markiert sein.
 + Item Beschaffen: Hat Refined Storage ein Muster für ein Item, bestellt es dort. Kommt eine Minute lang nichts, bricht es ab und plant beim nächsten Mal ohne dieses Muster.
 + Warnungen: Melden auch, wenn getragene Rüstung oder die Elytra fast kaputt ist, auch die Elytra in einem Curios-Platz. Es gilt «Warnen ab übrigen Nutzungen», höchstens ein Viertel der Haltbarkeit.
++ Item Beschaffen: Endet die Arbeit vorzeitig, steht im Hinweis, was schon hergestellt ist, wo Werkbank oder Ofen noch stehen und ob Refined Storage weiter herstellt. Nach einem Verbindungsabbruch macht die Figur nicht von selbst weiter.
++ Item Beschaffen: Vor dem Herausnehmen prüft es am echten Inhalt der Kiste oder des Lagers, dass der eingestellte Teil liegen bleibt.
 ~ Warnungen: Kommen mehrere zugleich, stehen alle in einem Hinweis. Vorher verdeckte die letzte die anderen.
 ~ Item Beschaffen: Der Plan zählt Werkbank, Ofen und Kohle mit, wenn die Schritte sie brauchen.
 ! Item Beschaffen: Andere Maschinen als den Ofen bedient es noch nicht. Holz, Sand und Material aus Nether und End baut es nicht ab.
