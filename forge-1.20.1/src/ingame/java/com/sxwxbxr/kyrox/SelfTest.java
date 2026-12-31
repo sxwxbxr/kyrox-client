@@ -1832,6 +1832,11 @@ public final class SelfTest {
             long start = System.currentTimeMillis();
             turn("autofight", true);
             boolean won = until(() -> { low[0] = Math.min(low[0], p().getHealth()); return deaths > before || alive0("witch") + alive0("creeper") + alive0("skeleton") == 0; }, 90);
+            if (!won) on(() -> {
+                for (Entity e : MC().level.entitiesForRendering()) if (e instanceof net.minecraft.world.entity.monster.Enemy)
+                    LOG.info("SELFTEST left over: {} at {}, {} away, seen {}, player at {}, shelter {} closed {}, {}", e.getName().getString(), e.blockPosition(), p().distanceTo(e), p().hasLineOfSight(e), p().blockPosition(),
+                            Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status());
+            });
             check("siege, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
                     deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);

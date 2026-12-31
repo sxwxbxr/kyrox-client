@@ -1780,6 +1780,11 @@ public final class SelfTest {
                 return deaths > before || alive0("witch") + alive0("creeper") + alive0("skeleton") == 0;
             // One stay in the shelter alone may take a minute.
             }, 180);
+            if (!won) on(() -> {
+                for (Entity e : MC().world.loadedEntityList) if (e instanceof net.minecraft.entity.monster.IMob)
+                    LOG.info("SELFTEST left over: {} at {}, {} away, seen {}, player at {}, shelter {} closed {}, {}", e.getName(), e.getPosition(), p().getDistance(e), p().canEntityBeSeen(e), p().getPosition(),
+                            Modules.SHELTER.running(), Modules.SHELTER.closed(), Modules.AUTO_FIGHT.status());
+            });
             check("siege, run " + run, won && deaths == before, String.format("%.0f s, lowest health %.1f, deaths %d, left: witch %d creeper %d skeleton %d, %s", (System.currentTimeMillis() - start) / 1000.0, low[0],
                     deaths - before, alive("witch"), alive("creeper"), alive("skeleton"), get(() -> Modules.AUTO_FIGHT.status())));
             turn("autofight", false);
