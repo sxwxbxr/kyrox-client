@@ -2627,10 +2627,7 @@ public final class SelfTest {
             long since = System.currentTimeMillis();
             for (int i = 0; i < 200 && !finished; i++) {
                 if (power) server.submit(() -> {
-                    for (int x : new int[] {9, 11, 13}) {
-                        var in = server.overworld().getCapability(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.BLOCK, new BlockPos(x, -60, 4), net.minecraft.core.Direction.UP);
-                        if (in != null) in.receiveEnergy(1000000, false);
-                    }
+                    for (int x : new int[] {9, 11, 13}) MachinePower.fill(server.overworld(), new BlockPos(x, -60, 4));
                 }).join();
                 sleep(20);
                 finished = !get(() -> Modules.PROCURE.running());
