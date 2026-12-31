@@ -49,7 +49,7 @@ dependencies {
     compileOnly files('../libs/baritone-api-neoforge-1.11.3.jar')
     ingameCompileOnly files('../libs/baritone-api-neoforge-1.11.3.jar')
     // The second one is unpacked from JourneyMap 6.0.11 of ATM10, for its waypoints.
-    compileOnly files('../libs/curios-neoforge-9.6.1-1.21.1.jar', '../libs/journeymap-api-neoforge-2.0.0-1.21.1.jar')
+    compileOnly files('../libs/curios-neoforge-9.6.1-1.21.1.jar', '../libs/jei-1.21.1-neoforge-19.76.1.484.jar', '../libs/journeymap-api-neoforge-2.0.0-1.21.1.jar')
     // Opened for the tool supply, all jars from ATM10.
     compileOnly files('../libs/refinedstorage-neoforge-2.0.9.jar', '../libs/appliedenergistics2-19.2.20.jar',
             '../libs/sophisticatedbackpacks-1.21.1-3.26.27.2292.jar', '../libs/sophisticatedcore-1.21.1-1.5.51.2541.jar')

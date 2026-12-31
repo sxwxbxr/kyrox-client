@@ -526,7 +526,7 @@ final class MenuScreen extends Screen {
         for (String place : new java.util.ArrayList<>(l.value)) {
             y += row;
             ui.text(Type.BODY, place, x + ui.px(16), y, 0, row, 0, Ui.MUTED);
-            button(ui, id + "." + place, l.act, x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
+            if (!l.act.isEmpty()) button(ui, id + "." + place, l.act, x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
                 if (l.act.equals("HINGEHEN")) onClose();
                 l.go.accept(place);
             });
@@ -827,6 +827,13 @@ final class MenuScreen extends Screen {
         choosing = null;
         editing = null;
         focus = null;
+    }
+
+    /** Straight to the settings of one function. */
+    public static void open(Module m) {
+        MenuScreen s = new MenuScreen();
+        net.minecraft.client.Minecraft.getInstance().setScreen(s);
+        s.show(m.category, m);
     }
 
     /** For the screenshots of the test. */

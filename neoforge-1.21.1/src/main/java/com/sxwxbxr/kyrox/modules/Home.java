@@ -61,6 +61,7 @@ public final class Home extends Module {
     private static final java.nio.file.Path FILE = net.neoforged.fml.loading.FMLPaths.CONFIGDIR.get().resolve("kyrox-lager.properties");
     private static final int SHOWN = 8;
     private final Stock stock = new Stock();
+    private boolean loaded;
     private String asked;
     /** Ticks since the storage network was asked for something; it answers later. */
     private int asking;
@@ -378,7 +379,7 @@ public final class Home extends Module {
             if (asking == CONTENT) fetch(p);
             return;
         }
-        remember(p, m, network);
+        if (!network) remember(p, m, chest);
         p.closeContainer();
         Kyrox.LOG.info("Moved {} stacks at chest {}", moved, chest.toShortString());
         advance(p);
@@ -401,13 +402,33 @@ public final class Home extends Module {
         }
     }
 
-    private void remember(LocalPlayer p, AbstractContainerMenu m, boolean network) {
+    private void remember(LocalPlayer p, AbstractContainerMenu m, BlockPos at) {
         Map<String, Integer> items = new HashMap<>();
-        if (network) items.putAll(Stores.REFINED.read(p));
-        else for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem()) items.merge(Recipes.id(s.getItem()), s.getItem().getCount(), Integer::sum);
-        stock.put(name(p, chest), items);
+        for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem()) items.merge(Recipes.id(s.getItem()) + (s.getItem().getComponentsPatch().isEmpty() ? "" : Stock.OWN), s.getItem().getCount(), Integer::sum);
+        load();
+        if (items.equals(stock.at(name(p, at)))) return;
+        stock.put(name(p, at), items);
         Modules.write(FILE, stock.save());
         asked = null;
+    }
+
+    /** Notes what the player sees in an own chest. */
+    void look(LocalPlayer p, BlockPos at) {
+        Zone room = room();
+        if (running() || room == null || !room.contains(new Zone.Spot(at.getX(), at.getY(), at.getZ(), p.level().dimension().location().getPath())) || !storage(p.level().getBlockEntity(at))) return;
+        remember(p, p.containerMenu, at);
+    }
+
+    /** What may be used of the chests; storage networks count for themselves. */
+    Map<String, Integer> chests() {
+        load();
+        return stock.total();
+    }
+
+    private void load() {
+        if (loaded) return;
+        loaded = true;
+        stock.load(Modules.read(FILE));
     }
 
     private static String name(LocalPlayer p, BlockPos at) {
@@ -448,7 +469,7 @@ public final class Home extends Module {
     }
 
     @Override protected void onEnable(LocalPlayer p) {
-        stock.load(Modules.read(FILE));
+        load();
         asked = null;
         String why = incomplete();
         if (why != null) Modules.message("Heimkehren: " + why);

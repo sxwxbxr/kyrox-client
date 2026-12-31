@@ -15,6 +15,7 @@ import net.neoforged.neoforge.client.event.MovementInputUpdateEvent;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.event.RenderGuiEvent;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
+import net.neoforged.neoforge.client.event.ScreenEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 import org.lwjgl.glfw.GLFW;
@@ -49,6 +50,10 @@ public final class Kyrox {
         // Before the first hit at every new block, from the player or from Baritone.
         NeoForge.EVENT_BUS.addListener(PlayerInteractEvent.LeftClickBlock.class, e -> {
             if (e.getEntity() instanceof LocalPlayer p) Modules.AUTO_TOOL.before(p, e.getPos());
+        });
+        // Over an item in the recipe view of JEI.
+        NeoForge.EVENT_BUS.addListener(ScreenEvent.KeyPressed.Pre.class, e -> {
+            if (!(e.getScreen() instanceof MenuScreen) && Modules.PROCURE.key.matches(e.getKeyCode(), e.getScanCode()) && Modules.PROCURE.point()) e.setCanceled(true);
         });
         NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, Control::apply);
         NeoForge.EVENT_BUS.addListener(RenderGuiEvent.Post.class, e -> Hud.draw(e.getGuiGraphics(), e.getPartialTick().getGameTimeDeltaPartialTick(true)));

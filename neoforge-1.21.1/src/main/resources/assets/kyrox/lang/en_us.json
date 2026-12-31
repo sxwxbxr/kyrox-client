@@ -82,6 +82,8 @@
   "key.kyrox.stopp": "Kyrox Client: Stopp",
   "kyrox.info.stopp": "Bricht den laufenden Baritone-Auftrag ab.",
   "key.kyrox.afkmining": "Kyrox Client: AFK-Mining",
+  "key.kyrox.beschaffen": "Kyrox Client: Item beschaffen",
+  "kyrox.info.beschaffen": "Zeigt, was für ein Item da ist, was fehlt und welche Schritte nötig sind. Macht noch nichts selbst.",
   "key.kyrox.heimkehr": "Kyrox Client: Heimkehren",
   "kyrox.info.heimkehr": "Geht beim AFK-Mining zum Einlagern und Auffüllen in deine Basis und baut dort nichts ab.",
   "key.kyrox.handy": "Kyrox Client: Handy-Nachricht",

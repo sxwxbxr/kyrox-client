@@ -9,13 +9,29 @@ import java.util.Properties;
 import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 
-/** What lay in the storage at the last visit: place, item, amount. */
+/** What lay in the storage at the last visit: place, item, amount. An id with {@link #OWN} behind it is something of the player's own that nothing may use up. */
 public final class Stock {
+    /** Enchanted, named, damaged, or with something in it. */
+    public static final String OWN = "!";
     private final Map<String, Map<String, Integer>> places = new TreeMap<>();
 
     public void put(String place, Map<String, Integer> items) {
         if (items.isEmpty()) places.remove(place);
         else places.put(place, new TreeMap<>(items));
+    }
+
+    /** What lies at one place. */
+    public Map<String, Integer> at(String place) {
+        return places.getOrDefault(place, Map.of());
+    }
+
+    /** Everything that may be used, of all places together. */
+    public Map<String, Integer> total() {
+        Map<String, Integer> out = new TreeMap<>();
+        places.values().forEach(items -> items.forEach((id, n) -> {
+            if (!id.endsWith(OWN)) out.merge(id, n, Integer::sum);
+        }));
+        return out;
     }
 
     /** Forgets chests that are gone. */
@@ -30,8 +46,8 @@ public final class Stock {
         if (q.isEmpty()) return out;
         record Hit(String text, int amount) {}
         List<Hit> hits = new ArrayList<>();
-        places.forEach((place, items) -> items.forEach((id, n) -> {
-            String shown = name.apply(id);
+        places.forEach((place, items) -> items.forEach((key, n) -> {
+            String id = key.replace(OWN, ""), shown = name.apply(id) + (key.equals(id) ? "" : " (geschützt)");
             if (id.contains(q) || shown.toLowerCase(Locale.ROOT).contains(q)) hits.add(new Hit(place + " · " + n + " " + shown.replace(',', ' '), n));
         }));
         hits.stream().sorted(Comparator.comparingInt((Hit h) -> -h.amount)).limit(most).forEach(h -> out.add(h.text));
