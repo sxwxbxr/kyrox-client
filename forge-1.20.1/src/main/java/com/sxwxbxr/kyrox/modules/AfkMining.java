@@ -53,7 +53,7 @@ public final class AfkMining extends Module {
     private boolean hadTotem, running;
     /** Restarts count together until the player is this far away or this many ticks went well; walking to and fro is no progress. */
     private static final int AWAY = 24, WELL = 2400;
-    private int idle, full, restarts, trashWait, well;
+    private int idle, full, restarts, trashWait, well, toolless;
     /** From the same place Baritone would plan the same way again, so it goes some blocks away first. */
     private static final int DETOUR = 200;
     private int detour;
@@ -242,11 +242,14 @@ public final class AfkMining extends Module {
         if (free > 0) full = 0;
         // With chests there is more time to find a place for one.
         else if (!depot.running() && (!chests.value || Depot.chests(p) + Stores.backpacks(p) == 0 || p.tickCount % 6 == 0)) full++;
-        var d = Afk.decide(state(p, tools(p) || Modules.RESTOCK.running(), free, full, idle, restarts), leave.value);
+        boolean tools = tools(p);
+        if (tools) toolless = 0;
+        var d = Afk.decide(state(p, tools || Modules.RESTOCK.running(), free, full, idle, restarts), leave.value);
         switch (d.action()) {
             case LEAVE -> leaving = d.reason();
             case END -> {
-                if (!busy) park(p, d.reason());
+                // Out of a fight with worn tools: first a chance for a new one.
+                if (!busy && (tools || !Modules.RESTOCK.now(p) && (!Modules.RESTOCK.active() || ++toolless > 60))) park(p, d.reason());
             }
             case RESTART -> {
                 again(p);

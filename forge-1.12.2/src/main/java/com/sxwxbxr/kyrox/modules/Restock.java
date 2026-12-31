@@ -107,6 +107,12 @@ public final class Restock extends Module {
         return phase != Phase.IDLE;
     }
 
+    /** Begins at once instead of within the next second. @return whether it is at work */
+    boolean now(EntityPlayerSP p) {
+        if (active() && !running()) start(p);
+        return running();
+    }
+
     boolean fetching() {
         return goal != null && active();
     }

@@ -2152,6 +2152,7 @@ public final class SelfTest {
 
     /** The pickaxe wears out during unattended mining and something for the next one is missing. */
     private void fetch() throws Exception {
+        fetching("worn at once", 200, true, false, List.of("raw_iron 3", "coal 2", "stick 2"), List.of(), true, false);
         fetching("raw iron and coal", 40, true, false, List.of("raw_iron 3", "coal 2", "stick 2"), List.of(), true, false);
         fetching("coal has to be found, a zombie comes", 95, true, true, List.of("raw_iron 3", "stick 2"), List.of("coal_ore"), true, true);
         fetching("iron and coal have to be found", 95, true, false, List.of("stick 2"), List.of("coal_ore", "iron_ore"), true, true);
@@ -2187,6 +2188,12 @@ public final class SelfTest {
         boolean[] looked = new boolean[1];
         int before = deaths, diamonds = count("diamond");
         if (zombie) cmd("summon zombie 0 -60 -2 {PersistenceRequired:1b,ArmorItems:[{},{},{},{id:\"minecraft:iron_helmet\"}]}");
+        if (name.equals("worn at once")) {
+            // As after a long fight in which nobody had time to make a new one.
+            sleep(60);
+            cmd("clear @p iron_pickaxe");
+            cmd("give @p iron_pickaxe[damage=242]");
+        }
         long start = System.currentTimeMillis();
         boolean fresh = until(() -> {
             if (p() == null) return true;

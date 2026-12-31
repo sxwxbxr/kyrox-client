@@ -123,6 +123,12 @@ public final class Restock extends Module {
         return phase == Phase.PACK && halted == 0;
     }
 
+    /** Begins at once instead of within the next second. @return whether it is at work */
+    boolean now(LocalPlayer p) {
+        if (active() && !running()) start(p);
+        return running();
+    }
+
     boolean fetching() {
         return goal != null && active();
     }
