@@ -113,11 +113,13 @@ public final class Procure extends Module {
     private Map<String, Integer> ready = Map.of();
     /** What is left of the job's steps. */
     private final java.util.ArrayDeque<Order.Step> todo = new java.util.ArrayDeque<>();
-    /** Machines of the base with one kind of input. */
+    private static final String INFUSE = "mekanism:metallurgic_infusing";
+    /** Machines of the base that take their material by hand. */
     private static final Map<String, Pattern> OPERATED = Map.of(
             SMELT, Pattern.compile("mekanism:(energized_smelter|\\w+_smelting_factory)"),
             "mekanism:enriching", Pattern.compile("mekanism:(enrichment_chamber|\\w+_enriching_factory)"),
-            "mekanism:crushing", Pattern.compile("mekanism:(crusher|\\w+_crushing_factory)"));
+            "mekanism:crushing", Pattern.compile("mekanism:(crusher|\\w+_crushing_factory)"),
+            INFUSE, Pattern.compile("mekanism:(metallurgic_infuser|\\w+_infusing_factory)"));
     /** The smelter when it did not work; the next plan takes an oven. */
     private final Set<String> idle = new HashSet<>();
     static final String DEAD = "die Figur ist gestorben";
@@ -268,7 +270,7 @@ public final class Procure extends Module {
     }
 
     private boolean operated(Order.Step s) {
-        return s.uses().size() == 1 && (!s.machine().equals(SMELT) || smelter()) && seen.at(MACHINES).keySet().stream().anyMatch(b -> operates(s.machine(), b));
+        return s.uses().keySet().stream().noneMatch(id -> id.startsWith(Cookbook.CHEMICAL)) && (!s.machine().equals(SMELT) || smelter()) && seen.at(MACHINES).keySet().stream().anyMatch(b -> operates(s.machine(), b));
     }
 
     /** Without a marked base or after a failure an oven does it. */
@@ -808,6 +810,7 @@ public final class Procure extends Module {
                 if (same) break;
             }
             out = new Order.Plan(out.taken(), Order.toolsFirst(out.steps(), List.of(Craft.TABLE, Craft.FURNACE)), out.missing(), out.machines());
+            out = new Order.Plan(out.taken(), Order.infuse(out.steps(), INFUSE, Cookbook.INSIDE), out.missing(), out.machines());
             Kyrox.LOG.info("Plan for {} {}: {} steps, missing {}, machines {}, {} ms", n, target, out.steps().size(), out.missing(), out.machines(), (System.nanoTime() - start) / 1_000_000);
             return out;
         }, WORKER).whenCompleteAsync((out, e) -> {

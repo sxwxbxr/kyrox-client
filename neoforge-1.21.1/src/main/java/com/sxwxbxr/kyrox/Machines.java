@@ -14,17 +14,22 @@ public final class Machines {
     private Machines() {}
 
     public static List<Slot> inputs(AbstractContainerMenu m) {
-        return slots(m, true);
+        return slots(m, "INPUT");
+    }
+
+    /** Where an infuser takes the item for its chemical. */
+    public static List<Slot> extras(AbstractContainerMenu m) {
+        return slots(m, "EXTRA");
     }
 
     public static List<Slot> outputs(AbstractContainerMenu m) {
-        return slots(m, false);
+        return slots(m, "OUTPUT");
     }
 
-    private static List<Slot> slots(AbstractContainerMenu m, boolean in) {
+    private static List<Slot> slots(AbstractContainerMenu m, String type) {
         if (!usable || !ModList.get().isLoaded("mekanism")) return List.of();
         try {
-            return Link.slots(m, in);
+            return Link.slots(m, type);
         } catch (LinkageError e) {
             usable = false;
             Kyrox.LOG.error("This version of Mekanism does not fit", e);
@@ -34,8 +39,8 @@ public final class Machines {
 
     /** Own class, so that nothing of Mekanism is loaded when the mod is missing. */
     private static final class Link {
-        static List<Slot> slots(AbstractContainerMenu m, boolean in) {
-            return m.slots.stream().filter(s -> s instanceof InventoryContainerSlot i && i.getSlotType() == (in ? ContainerSlotType.INPUT : ContainerSlotType.OUTPUT)).toList();
+        static List<Slot> slots(AbstractContainerMenu m, String type) {
+            return m.slots.stream().filter(s -> s instanceof InventoryContainerSlot i && i.getSlotType() == ContainerSlotType.valueOf(type)).toList();
         }
     }
 }

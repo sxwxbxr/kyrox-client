@@ -89,8 +89,10 @@ public final class Home extends Module {
     /** Work at machines of the base for Procure; null when the way is another one. */
     private java.util.ArrayDeque<Order.Step> work;
     private java.util.function.BiPredicate<String, String> operates;
-    /** Of the current step: how many the inventory holds in the end, how much input is still to be put in. */
-    private int enough, input;
+    /** Of the current step: how many the inventory holds in the end. */
+    private int enough;
+    /** How much of each input is still to be put in, that for the chemical of an infuser first: another chemical in the machine shows there. */
+    private final Map<String, Integer> input = new java.util.LinkedHashMap<>();
     /** Own material lies in the machine. */
     private boolean loaded;
     /** Ticks without a new result after which a machine counts as standing still. */
@@ -186,7 +188,7 @@ public final class Home extends Module {
         begin(p, x -> true, s -> false);
     }
 
-    /** Lets machines in the base do these steps, each with a single kind of input. @param operates whether a kind of recipe is done by a block */
+    /** Lets machines in the base do these steps, each with one kind of input, or two for an infuser. @param operates whether a kind of recipe is done by a block */
     void operate(LocalPlayer p, List<Order.Step> steps, java.util.function.BiPredicate<String, String> operates) {
         errand = Map.of();
         work = new java.util.ArrayDeque<>(steps);
@@ -415,7 +417,10 @@ public final class Home extends Module {
                 }
         chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
         enough = p.getInventory().countItem(item(s.result())) + (int) s.made();
-        input = s.uses().values().iterator().next().intValue();
+        input.clear();
+        List<String> all = new java.util.ArrayList<>(s.uses().keySet());
+        java.util.Collections.reverse(all);
+        all.forEach(id -> input.put(id, s.uses().get(id).intValue()));
         Kyrox.LOG.info("{} {} at one of {} machines", s.made(), s.result(), chests.size());
         return another(p) ? Result.GOING : fail(p, "In der Basis steht keine passende Maschine");
     }
@@ -435,7 +440,8 @@ public final class Home extends Module {
         }
         if (age < CONTENT) return Result.GOING;
         Order.Step s = work.peek();
-        List<Slot> in = Machines.inputs(m), out = Machines.outputs(m);
+        String first = s.uses().keySet().iterator().next();
+        List<Slot> main = Machines.inputs(m), extra = Machines.extras(m), in = java.util.stream.Stream.concat(main.stream(), extra.stream()).toList(), out = Machines.outputs(m);
         if (loaded && (in.isEmpty() || out.isEmpty())) {
             // Not the window of this machine; on to another one would leave the material behind.
             p.closeContainer();
@@ -451,11 +457,13 @@ public final class Home extends Module {
         if (have != seen) stuck = 0;
         seen = have;
         if (have >= enough) {
+            // An infuser with a full tank leaves what it did not need; the next one would find the machine in use.
+            empty(p);
             p.closeContainer();
+            if (loaded) return fail(p, "Das Inventar ist voll");
             work.poll();
             return machine(p);
         }
-        String id = s.uses().keySet().iterator().next();
         for (List<Slot> all : List.of(in, out)) for (Slot o : all) if (o.hasItem() && !ours(o, s)) {
             empty(p);
             p.closeContainer();
@@ -470,18 +478,20 @@ public final class Home extends Module {
             if (stuck % 10 == 1) MC.gameMode.handleInventoryMouseClick(m.containerId, o.index, 0, ClickType.QUICK_MOVE, p);
             return Result.GOING;
         }
-        for (Slot to : in) if (input > 0 && (!to.hasItem() || Recipes.id(to.getItem()).equals(id) && to.getItem().getCount() < to.getItem().getMaxStackSize()))
+        for (String id : input.keySet()) for (Slot to : id.equals(first) ? main : extra) if (input.get(id) > 0 && (!to.hasItem() || Recipes.id(to.getItem()).equals(id) && to.getItem().getCount() < to.getItem().getMaxStackSize()))
             for (Slot from : m.slots) if (from.container == p.getInventory() && from.hasItem() && from.getItem().getComponentsPatch().isEmpty() && Recipes.id(from.getItem()).equals(id)) {
                 if (++stuck > ANSWER) {
                     empty(p);
                     p.closeContainer();
+                    // An infuser with another chemical in it; the next one may be free.
+                    if (!loaded && another(p)) return Result.GOING;
                     return fail(p, "Eine Maschine nimmt das Material nicht an");
                 }
                 if (stuck % 10 != 1) return Result.GOING;
                 int before = p.getInventory().countItem(item(id));
-                Stores.part(p, m, from, to, Math.min(input, to.getItem().isEmpty() ? 64 : to.getItem().getMaxStackSize() - to.getItem().getCount()));
+                Stores.part(p, m, from, to, Math.min(input.get(id), to.getItem().isEmpty() ? 64 : to.getItem().getMaxStackSize() - to.getItem().getCount()));
                 int put = before - p.getInventory().countItem(item(id));
-                input -= put;
+                input.merge(id, -put, Integer::sum);
                 if (put > 0) {
                     loaded = true;
                     stuck = 0;
@@ -505,10 +515,10 @@ public final class Home extends Module {
         AbstractContainerMenu m = p.containerMenu;
         Order.Step step = work.peek();
         if (!loaded || step == null || Machines.inputs(m).isEmpty()) return;
-        for (List<Slot> all : List.of(Machines.outputs(m), Machines.inputs(m))) for (Slot s : all)
+        for (List<Slot> all : List.of(Machines.outputs(m), Machines.inputs(m), Machines.extras(m))) for (Slot s : all)
             if (s.hasItem() && ours(s, step)) MC.gameMode.handleInventoryMouseClick(m.containerId, s.index, 0, ClickType.QUICK_MOVE, p);
         // With a full inventory something stays in it.
-        loaded = java.util.stream.Stream.concat(Machines.outputs(m).stream(), Machines.inputs(m).stream()).anyMatch(s -> s.hasItem() && ours(s, step));
+        loaded = java.util.stream.Stream.of(Machines.outputs(m), Machines.inputs(m), Machines.extras(m)).flatMap(List::stream).anyMatch(s -> s.hasItem() && ours(s, step));
     }
 
     private static boolean storage(BlockEntity e) {

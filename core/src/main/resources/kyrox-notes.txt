@@ -4,6 +4,13 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.5.0-prerelease2 | 31.12.2026 | 1.21.1
+> Item Beschaffen bedient jetzt auch den Metallurgic Infuser.
++ Item Beschaffen: Legt im Metallurgic Infuser (auch als Factory) Metall und Zusatz ein, etwa Kupfer und Redstone für Infused Alloy.
++ Item Beschaffen: Liegt im Infuser noch ein anderer Zusatz, nimmt es einen anderen Infuser.
+~ Item Beschaffen: Der Plan zeigt das Umwandeln des Zusatzes nicht mehr als eigenen Schritt.
+! Item Beschaffen: Bricht die Arbeit am Infuser ab, bleibt schon umgewandelter Zusatz in der Maschine.
+
 = 0.5.0-prerelease1 | 31.12.2026 | 1.21.1
 > Item Beschaffen bedient jetzt Maschinen von Mekanism in deiner Basis.
 + Item Beschaffen: Legt Material in Enrichment Chamber, Crusher und Energized Smelter (auch als Factory), wartet und nimmt das Ergebnis heraus.

@@ -2709,16 +2709,17 @@ public final class SelfTest {
         cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
         cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
         cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
-        cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:redstone\",count:64},{Slot:1b,id:\"minecraft:raw_iron\",count:64},{Slot:2b,id:\"minecraft:gold_ingot\",count:64}]}");
+        cmd("setblock 14 -60 -2 chest[facing=west]{Items:[{Slot:0b,id:\"minecraft:redstone\",count:64},{Slot:1b,id:\"minecraft:raw_iron\",count:64},{Slot:2b,id:\"minecraft:gold_ingot\",count:64},{Slot:3b,id:\"minecraft:copper_ingot\",count:64}]}");
         cmd("setblock 9 -60 4 mekanism:enrichment_chamber");
         cmd("setblock 11 -60 4 mekanism:crusher");
         cmd("setblock 13 -60 4 mekanism:energized_smelter");
+        cmd("setblock 15 -60 4 mekanism:metallurgic_infuser");
         cmd("tp @p 1.5 -60 6.5");
         sleep(20);
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
         on(() -> {
             var chests = new com.sxwxbxr.kyrox.core.Stock();
-            chests.put("14 -60 -2 overworld", Map.of("minecraft:redstone", 64, "minecraft:raw_iron", 64, "minecraft:gold_ingot", 64));
+            chests.put("14 -60 -2 overworld", Map.of("minecraft:redstone", 64, "minecraft:raw_iron", 64, "minecraft:gold_ingot", 64, "minecraft:copper_ingot", 64));
             Modules.keep("lager", chests.save());
             Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save());
             Modules.HOME.moved();
@@ -2726,21 +2727,27 @@ public final class SelfTest {
         });
         // ATM10 lets every crusher make the dust of All The Ores.
         String dust = net.neoforged.fml.ModList.get().isLoaded("alltheores") ? "alltheores:gold_dust" : "mekanism:dust_gold";
-        String[][] all = {{"mekanism:enriched_redstone", "redstone"}, {dust, "gold_ingot"}, {"minecraft:iron_ingot", "raw_iron"}, {"mekanism:enriched_redstone", null}};
+        String[][] all = {{"mekanism:enriched_redstone", "redstone"}, {dust, "gold_ingot"}, {"mekanism:alloy_infused", "copper_ingot"}, {"mekanism:alloy_infused", "full"}, {"minecraft:iron_ingot", "raw_iron"}, {"mekanism:enriched_redstone", null}};
         // Neither a block in the hand nor what works on a machine may change it or keep it from opening.
-        String[] hands = {"mekanism:configurator", "mekanism:upgrade_speed", "mekanism:basic_tier_installer", "minecraft:cobblestone"};
+        String[] hands = {"mekanism:configurator", "mekanism:upgrade_speed", "mekanism:basic_tier_installer", "mekanism:basic_tier_installer", "mekanism:basic_tier_installer", "minecraft:cobblestone"};
         for (int k = 0; k < all.length; k++) {
             String[] one = all[k];
             String hand = hands[k];
+            boolean tank = "full".equals(one[1]);
+            if (tank && server == null) continue;
             cmd("clear @p");
             cmd("item replace entity @p hotbar.0 with " + hand);
+            if (tank) {
+                cmd("give @p mekanism:enriched_redstone 2");
+                server.submit(() -> MachinePower.infuse(server.overworld(), new BlockPos(15, -60, 4))).join();
+            }
             on(() -> p().getInventory().selected = 0);
             boolean power = one[1] != null;
             var house = get(SelfTest::house);
             boolean started = order(one[0], 6, 2);
             boolean finished = false;
             long since = System.currentTimeMillis();
-            for (int i = 0; i < 200 && !finished; i++) {
+            for (int i = 0; i < 240 && !finished; i++) {
                 if (power) charge();
                 sleep(20);
                 finished = !get(() -> Modules.PROCURE.running());
@@ -2749,6 +2756,7 @@ public final class SelfTest {
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
             String state = started + " " + finished + ", made " + count(one[0]) + ", redstone " + count("redstone") + ", furnace " + count("furnace") + ", " + hand + " " + count(hand) + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
             whole &= count(hand) == 1;
+            if (tank) check("what a full infuser does not take comes back", count("mekanism:enriched_redstone") == 2, "" + count("mekanism:enriched_redstone"));
             if (power) check("makes six by machine: " + one[0], started && finished && whole && count(one[0]) == 6 && count("furnace") == 0 && get(() -> p().getX() < 6), state);
             else check("takes the material back from a machine without power", started && finished && whole && System.currentTimeMillis() - since > 60000 && count(one[0]) + count("redstone") == 6, state);
             // What is left of the power is gone with a new block.
@@ -2762,9 +2770,9 @@ public final class SelfTest {
 
     private static void charge() {
         var server = MC().getSingleplayerServer();
-        if (server == null) for (int x : new int[] {9, 11, 13}) cmd("data merge block " + x + " -60 4 {energy_containers:[{container:0b,stored:20000L}]}");
+        if (server == null) for (int x : new int[] {9, 11, 13, 15}) cmd("data merge block " + x + " -60 4 {energy_containers:[{container:0b,stored:20000L}]}");
         else server.submit(() -> {
-            for (int x : new int[] {9, 11, 13}) MachinePower.fill(server.overworld(), new BlockPos(x, -60, 4));
+            for (int x : new int[] {9, 11, 13, 15}) MachinePower.fill(server.overworld(), new BlockPos(x, -60, 4));
         }).join();
     }
 

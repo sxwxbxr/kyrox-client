@@ -4,8 +4,11 @@ import com.sxwxbxr.kyrox.core.Order;
 import java.util.List;
 import java.util.Map;
 import java.util.function.BiPredicate;
+import mekanism.api.chemical.ChemicalStack;
 import mekanism.common.inventory.slot.OutputInventorySlot;
+import mekanism.common.registries.MekanismChemicals;
 import mekanism.common.tile.base.TileEntityMekanism;
+import mekanism.common.tile.machine.TileEntityMetallurgicInfuser;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -21,6 +24,11 @@ final class MachinePower {
     /** Something of another one in the output, as pipes would put it. */
     static void put(ServerLevel level, BlockPos at, ItemStack s) {
         if (level.getBlockEntity(at) instanceof TileEntityMekanism m) m.getInventorySlots(null).stream().filter(o -> o instanceof OutputInventorySlot).findFirst().orElseThrow().setStack(s);
+    }
+
+    /** An infuser full of redstone takes no more for now. */
+    static void infuse(ServerLevel level, BlockPos at) {
+        if (level.getBlockEntity(at) instanceof TileEntityMetallurgicInfuser m) m.infusionTank.setStack(new ChemicalStack(MekanismChemicals.REDSTONE, m.infusionTank.getCapacity()));
     }
 
     /** Redstone in both forms. */

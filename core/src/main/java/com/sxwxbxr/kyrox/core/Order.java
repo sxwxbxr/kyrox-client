@@ -71,6 +71,32 @@ public final class Order {
         return out;
     }
 
+    /**
+     * An infuser turns an item into its chemical by itself, so both become one step with two inputs, the item for the chemical last.
+     * What one item gives too much stays in the machine for the next step.
+     * @param inside the machine of steps that make a chemical
+     */
+    public static List<Step> infuse(List<Step> steps, String machine, String inside) {
+        List<Step> out = new ArrayList<>(steps);
+        for (Step c : steps) {
+            if (!c.machine.equals(inside) || c.uses.size() != 1) continue;
+            List<Step> all = steps.stream().filter(s -> s.uses.containsKey(c.result)).toList();
+            String item = c.uses.keySet().iterator().next();
+            long each = c.made / c.uses.get(item), sum = 0, given = 0;
+            if (all.isEmpty() || each < 1 || all.stream().anyMatch(s -> !s.machine.equals(machine) || s.uses.size() != 2 || s.uses.containsKey(item))) continue;
+            for (Step s : all) {
+                Map<String, Long> in = new LinkedHashMap<>(s.uses);
+                sum += in.remove(c.result);
+                long upTo = (sum + each - 1) / each;
+                if (upTo > given) in.put(item, upTo - given);
+                given = upTo;
+                out.set(out.indexOf(s), new Step(s.result, s.made, s.machine, in));
+            }
+            out.remove(c);
+        }
+        return out;
+    }
+
     private static final class Way {
         final Recipe recipe;
         final String[] picked;
