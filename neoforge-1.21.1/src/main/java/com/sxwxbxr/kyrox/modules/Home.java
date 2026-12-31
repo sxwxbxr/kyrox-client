@@ -430,7 +430,7 @@ public final class Home extends Module {
         java.util.Collections.reverse(all);
         all.forEach(id -> input.put(id, s.uses().get(id).intValue()));
         Kyrox.LOG.info("{} {} at one of {} machines", s.made(), s.result(), chests.size());
-        return another(p) ? Result.GOING : fail(p, "In der Basis steht keine passende Maschine");
+        return another(p) ? Result.GOING : fail(p, same == null ? "In der Basis steht keine passende Maschine" : "Der Infuser mit dem Rest des Zusatzes bei " + same.toShortString() + " ist nicht mehr da");
     }
 
     private static net.minecraft.world.item.Item item(String id) {
@@ -513,12 +513,12 @@ public final class Home extends Module {
         return fail(p, "Eine Maschine arbeitet nicht oder gibt nichts heraus (kein Strom, oder sie schiebt das Ergebnis automatisch weiter)");
     }
 
-    /** Result or input of the step. */
     /** @return what an infuser turns into its chemical, null for other machines */
     private static String additive(Order.Step s) {
         return s.uses().size() == 2 ? List.copyOf(s.uses().keySet()).get(1) : null;
     }
 
+    /** Result or input of the step. */
     private static boolean ours(Slot o, Order.Step s) {
         String id = Recipes.id(o.getItem());
         return id.equals(s.result()) || s.uses().containsKey(id);

@@ -152,6 +152,7 @@ public final class SelfTest {
             part(parts, "worlds", this::worlds);
             part(parts, "procure", this::procure);
             part(parts, "away", this::away);
+            part(parts, "sources", this::sources);
             part(parts, "making", this::making);
             part(parts, "machines", this::machines);
             part(parts, "home", () -> home(parts.contains("long") ? 27 : 9));
@@ -2727,6 +2728,124 @@ public final class SelfTest {
         on(() -> MC().setScreen(null));
     }
 
+    /** What the other parts leave out: material from a backpack and AE2, more ores, more machines of a kind and more than a stack. */
+    private void sources() throws Exception {
+        var server = MC().getSingleplayerServer();
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
+        for (String kind : List.of("backpack", "ae2")) {
+            Stores store = kind.equals("ae2") ? Stores.APPLIED : Stores.BACKPACK;
+            if (!net.neoforged.fml.ModList.get().isLoaded(kind.equals("ae2") ? "ae2" : "sophisticatedbackpacks") || kind.equals("ae2") && server == null) continue;
+            plain(marks);
+            if (kind.equals("ae2")) {
+                cmd("setblock 4 -48 6 ae2:creative_energy_cell");
+                cmd("setblock 5 -48 6 ae2:drive");
+                cmd("setblock 4 -47 6 ae2:wireless_access_point[facing=up]");
+                sleep(100);
+                LOG.info("SELFTEST AE2: {}", server.submit(() -> AppliedNet.fill(server.overworld().getBlockEntity(new BlockPos(4, -47, 6)), Map.of(net.minecraft.world.item.Items.RAW_IRON, 20L, net.minecraft.world.item.Items.COAL, 20L,
+                        net.minecraft.world.item.Items.OAK_LOG, 20L, net.minecraft.world.item.Items.COBBLESTONE, 64L))).join());
+                cmd("give @p ae2:wireless_crafting_terminal[ae2:wireless_link_target={dimension:\"minecraft:overworld\",pos:[I;4,-47,6]},ae2:stored_energy=1000000d]");
+            } else {
+                cmd("item replace entity @p hotbar.6 with sophisticatedbackpacks:backpack");
+                for (String s : List.of("raw_iron 20", "coal 20", "oak_log 20", "cobblestone 64")) cmd("give @p " + s);
+            }
+            sleep(20);
+            on(() -> store.open(p()));
+            boolean open = until(() -> store.isOpen(p()), 10);
+            sleep(20);
+            if (kind.equals("backpack")) {
+                on(() -> {
+                    for (var s : p().containerMenu.slots) if (s.container == p().getInventory() && s.hasItem() && !store.device(s.getItem()))
+                        MC().gameMode.handleInventoryMouseClick(p().containerMenu.containerId, s.index, 0, net.minecraft.world.inventory.ClickType.QUICK_MOVE, p());
+                });
+                sleep(20);
+            }
+            int own = count("raw_iron");
+            on(() -> p().closeContainer());
+            sleep(10);
+            boolean started = order("minecraft:iron_pickaxe", 1, 2), finished = until(() -> !Modules.PROCURE.running(), 120);
+            sleep(20);
+            on(() -> store.open(p()));
+            until(() -> store.isOpen(p()), 10);
+            sleep(20);
+            int left = get(() -> store.isOpen(p()) ? store.read(p()).getOrDefault("minecraft:raw_iron", 0) : -1);
+            on(() -> p().closeContainer());
+            check("takes the material from " + kind, open && own == 0 && started && finished && count("iron_pickaxe") == 1 && left == 17 && tidy(), open + ", carried before " + own + ", " + started + " " + finished + ", pickaxes " + count("iron_pickaxe") + ", raw iron left " + left + ", " + notice());
+            if (kind.equals("ae2")) cmd("fill 3 -48 6 6 -47 6 air");
+        }
+        for (String ore : List.of("gold", "diamond")) {
+            plain(marks);
+            equip(true);
+            base(marks, Map.of("minecraft:coal", 20, "minecraft:oak_log", 20, "minecraft:cobblestone", 64));
+            cmd("fill -12 -60 -3 -12 -60 6 " + ore + "_ore");
+            turn("heimkehr", true);
+            sleep(20);
+            String wanted = ore.equals("gold") ? "gold_ingot" : "diamond_shovel";
+            int n = ore.equals("gold") ? 3 : 1;
+            boolean started = order("minecraft:" + wanted, n, 2), finished = until(() -> !Modules.PROCURE.running(), 300);
+            sleep(20);
+            check("mines " + ore + " and makes " + wanted, started && finished && count(wanted) >= n && !get(() -> m("afkmining").enabled.value), started + " " + finished + ", made " + count(wanted) + ", " + notice());
+            turn("heimkehr", false);
+        }
+        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) for (String kind : List.of("occupied", "twins", "factory", "80 at one")) {
+            boolean one = kind.equals("80 at one"), factory = kind.equals("factory"), occupied = kind.equals("occupied");
+            if ((one || occupied) && server == null) continue;
+            plain(marks);
+            base(marks, Map.of("minecraft:coal", 1));
+            cmd("setblock 9 -60 4 mekanism:" + (factory ? "ultimate_enriching_factory" : "enrichment_chamber"));
+            if (!one && !factory) cmd("setblock 11 -60 4 mekanism:enrichment_chamber");
+            sleep(20);
+            if (one) server.submit(() -> MachinePower.speed(server.overworld(), new BlockPos(9, -60, 4))).join();
+            if (occupied) server.submit(() -> MachinePower.put(server.overworld(), new BlockPos(9, -60, 4), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIRT))).join();
+            int n = factory ? 96 : one ? 80 : 3;
+            cmd("give @p redstone " + n);
+            cmd("tp @p 1.5 -60 6.5");
+            sleep(20);
+            boolean started = order("mekanism:enriched_redstone", n, 2), finished = worked();
+            int made = count("mekanism:enriched_redstone");
+            check("enriches " + n + ", " + kind, started && finished && made == n && count("redstone") == 0 && count("dirt") == 0, started + " " + finished + ", made " + made + ", redstone " + count("redstone") + ", dirt " + count("dirt") + ", " + notice());
+        }
+        if (server != null && net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) {
+            BlockPos at = new BlockPos(13, -60, 4);
+            cmd("setblock 13 -60 4 refinedstorage:autocrafter[direction=south]");
+            sleep(10);
+            LOG.info("SELFTEST pattern {}", server.submit(() -> {
+                try { PatternSetup.planks(server.overworld(), at); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
+                return server.overworld().getBlockEntity(at).saveWithoutMetadata(server.registryAccess()).toString();
+            }).join());
+        }
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> MC().setScreen(null));
+    }
+
+    /** Nothing carried, marked or known. */
+    private void plain(String[] marks) throws Exception {
+        reset();
+        cmd("clear @p");
+        cmd("gamerule doMobSpawning false");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> { Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("lager", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.HOME.moved(); Modules.PROCURE.moved(); });
+        sleep(10);
+    }
+
+    /** A small house with one chest, marked, and what is in the chest known. */
+    private static void base(String[] marks, Map<String, Integer> stock) throws Exception {
+        cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
+        cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
+        cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
+        StringBuilder items = new StringBuilder();
+        for (var e : stock.entrySet()) items.append(items.isEmpty() ? "" : ",").append("{Slot:").append(items.toString().split("Slot").length - 1).append("b,id:\"").append(e.getKey()).append("\",count:").append(e.getValue()).append('}');
+        cmd("setblock 14 -60 -2 chest[facing=west]{Items:[" + items + "]}");
+        sleep(20);
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+        on(() -> {
+            var chests = new com.sxwxbxr.kyrox.core.Stock();
+            chests.put("14 -60 -2 overworld", stock);
+            Modules.keep("lager", chests.save());
+            Modules.HOME.moved();
+            Modules.PROCURE.moved();
+        });
+    }
+
     /** Items made by machines in the base, and one machine without power. */
     private void machines() throws Exception {
         var server = MC().getSingleplayerServer();
@@ -2842,9 +2961,9 @@ public final class SelfTest {
 
     private static void charge() {
         var server = MC().getSingleplayerServer();
-        if (server == null) for (int x : new int[] {9, 11, 13, 15}) cmd("data merge block " + x + " -60 4 {energy_containers:[{container:0b,stored:20000L}]}");
+        if (server == null) for (int x : new int[] {9, 11, 13, 14, 15}) cmd("data merge block " + x + " -60 4 {energy_containers:[{container:0b,stored:20000L}]}");
         else server.submit(() -> {
-            for (int x : new int[] {9, 11, 13, 15}) MachinePower.fill(server.overworld(), new BlockPos(x, -60, 4));
+            for (int x : new int[] {9, 11, 13, 14, 15}) MachinePower.fill(server.overworld(), new BlockPos(x, -60, 4));
         }).join();
     }
 
@@ -3607,7 +3726,7 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
     /** Own class, so that nothing of the mod is loaded when it is missing. */
     private static final class AppliedNet {
         /** @return what the network behind this access point holds after filling up */
-        static String fill(net.minecraft.world.level.block.entity.BlockEntity be) {
+        static String fill(net.minecraft.world.level.block.entity.BlockEntity be, Map<net.minecraft.world.item.Item, Long> what) {
             if (!(be instanceof appeng.api.implementations.blockentities.IWirelessAccessPoint point)) return "no access point but " + be;
             var grid = point.getGrid();
             if (grid == null) return "no grid";
@@ -3618,7 +3737,7 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
             long[] got = {0};
             var all = grid.getStorageService().getInventory();
             String before = all.getAvailableStacks().toString();
-            for (var e : java.util.Map.of(net.minecraft.world.item.Items.IRON_INGOT, 9L, net.minecraft.world.item.Items.STICK, 6L, net.minecraft.world.item.Items.CRAFTING_TABLE, 1L).entrySet()) {
+            for (var e : what.entrySet()) {
                 var key = appeng.api.stacks.AEItemKey.of(e.getKey());
                 long there = all.getAvailableStacks().get(key);
                 if (there < e.getValue()) got[0] += all.insert(key, e.getValue() - there, appeng.api.config.Actionable.MODULATE, appeng.api.networking.security.IActionSource.empty());
@@ -3730,7 +3849,7 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
         sleep(100);
         var server = MC().getSingleplayerServer();
         for (BlockPos at : List.of(new BlockPos(4, -47, 6), new BlockPos(3, -48, 6)))
-            LOG.info("SELFTEST AE2 at {}: {}", at, server.submit(() -> AppliedNet.fill(server.overworld().getBlockEntity(at))).join());
+            LOG.info("SELFTEST AE2 at {}: {}", at, server.submit(() -> AppliedNet.fill(server.overworld().getBlockEntity(at), Map.of(net.minecraft.world.item.Items.IRON_INGOT, 9L, net.minecraft.world.item.Items.STICK, 6L, net.minecraft.world.item.Items.CRAFTING_TABLE, 1L))).join());
         for (String at : List.of("4,-47,6", "3,-48,6"))
             restock("from AE2, access point at " + at, true, null, List.of("ae2:wireless_crafting_terminal[ae2:wireless_link_target={dimension:\"minecraft:overworld\",pos:[I;" + at + "]},ae2:stored_energy=1000000d]"), "ae2:wireless_crafting_terminal 1");
         cmd("fill 3 -48 6 6 -47 6 air");

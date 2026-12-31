@@ -21,6 +21,11 @@ final class MachinePower {
         if (level.getBlockEntity(at) instanceof TileEntityMekanism m) m.getEnergyContainers(null).forEach(c -> c.setEnergy(c.getMaxEnergy()));
     }
 
+    /** As fast as a machine of this mod gets. */
+    static void speed(ServerLevel level, BlockPos at) {
+        if (level.getBlockEntity(at) instanceof TileEntityMekanism m) m.getComponent().addUpgrades(mekanism.api.Upgrade.SPEED, 8);
+    }
+
     /** Something of another one in the output, as pipes would put it. */
     static void put(ServerLevel level, BlockPos at, ItemStack s) {
         if (level.getBlockEntity(at) instanceof TileEntityMekanism m) m.getInventorySlots(null).stream().filter(o -> o instanceof OutputInventorySlot).findFirst().orElseThrow().setStack(s);
