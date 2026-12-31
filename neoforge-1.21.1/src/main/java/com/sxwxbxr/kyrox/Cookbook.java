@@ -162,8 +162,9 @@ public final class Cookbook {
         if (item.startsWith(CHEMICAL)) return 0;
         ItemStack s = BuiltInRegistries.ITEM.get(ResourceLocation.parse(item)).getDefaultInstance();
         boolean game = item.startsWith("minecraft:");
-        // Nobody finds a block of steel, it is only cheap per ingot.
-        if (!game && s.is(Tags.Items.STORAGE_BLOCKS)) return 9000;
+        // Nobody finds steel. Dearer than two machines that are not there yet, so the plan rather tells how to make it.
+        if (!game && s.is(Tags.Items.STORAGE_BLOCKS)) return 20000;
+        if (!game && any(s, MADE)) return 2000;
         // Wood and stone of mods mostly grow in other dimensions, their ores do not.
         if (any(s, LAND) || s.is(Items.CLAY_BALL)) return !game ? 300 : s.is(Items.OAK_LOG) ? 9 : 10;
         double cost = any(s, RAW) ? 10 : any(s, DROPS) ? 25 : any(s, RARE) || item.equals("ae2:sky_stone_block") ? 40
@@ -172,6 +173,7 @@ public final class Cookbook {
         return game ? cost : cost * 1.5;
     }
 
+    private static final List<TagKey<Item>> MADE = List.of(Tags.Items.INGOTS, Tags.Items.DUSTS, Tags.Items.NUGGETS);
     private static final List<TagKey<Item>> LAND = List.of(ItemTags.LOGS, Tags.Items.COBBLESTONES, Tags.Items.STONES, Tags.Items.SANDS, Tags.Items.GRAVELS, Tags.Items.CROPS, ItemTags.DIRT);
     private static final List<TagKey<Item>> RAW = List.of(Tags.Items.RAW_MATERIALS, ItemTags.COALS, Tags.Items.DUSTS_REDSTONE);
     private static final List<TagKey<Item>> DROPS = List.of(Tags.Items.LEATHERS, Tags.Items.STRINGS, Tags.Items.BONES, Tags.Items.FEATHERS, Tags.Items.GUNPOWDERS, Tags.Items.SLIMEBALLS);
