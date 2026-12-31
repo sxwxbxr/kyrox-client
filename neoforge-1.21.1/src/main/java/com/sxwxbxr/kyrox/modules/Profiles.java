@@ -61,7 +61,7 @@ public final class Profiles extends Module {
 
     /** Nobody is there to notice that a profile switched the protection off. */
     private static boolean busy() {
-        boolean busy = Modules.AFK_MINING.enabled.value || Modules.HOME.running();
+        boolean busy = Modules.AFK_MINING.enabled.value || Modules.HOME.running() || Modules.PROCURE.running();
         if (busy) Modules.message("Profile lassen sich erst laden, wenn AFK-Mining aus und die Figur daheim ist");
         return busy;
     }

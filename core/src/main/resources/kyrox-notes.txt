@@ -4,6 +4,16 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.4.0-prerelease3 | 31.12.2026 | 1.21.1
+> Item Beschaffen führt den Plan jetzt aus: Die Figur holt das Material aus dem Lager, schmilzt und craftet.
++ Item Beschaffen: «Herstellen» fragt einmal nach, der zweite Klick startet. Ein weiterer Klick bricht ab.
++ Item Beschaffen: Holt Material aus getragenen Lagern (Rucksack, Wireless Grid, Wireless Terminal) und zu Fuss aus dem Kistenraum von Heimkehren, auch aus dem Gitter von Refined Storage.
++ Item Beschaffen: Craftet und schmilzt am Startpunkt vor der Basis und packt Werkbank und Ofen danach wieder ein.
+~ Item Beschaffen: Der Plan zählt Werkbank, Ofen und Kohle mit, wenn die Schritte sie brauchen.
+! Item Beschaffen: Startet nur, wenn nichts fehlt. Abbauen, andere Maschinen und Bestellen in Refined Storage kann es noch nicht.
+! Item Beschaffen: Ein AE2-Lager nutzt es nur mit einem getragenen Wireless Terminal.
+% Item Beschaffen | Freie Plätze für Zwischenprodukte | – | 3 | Procure#ROOM=3
+
 = 0.4.0-prerelease1 | 31.12.2026 | 1.21.1
 > Zeigt dir für jedes Item, was da ist, was fehlt und welche Schritte nötig sind. Es ist nur der Plan, Kyrox holt und craftet dafür noch nichts.
 + Item Beschaffen (bei Alltag): Such ein Item, stell die Menge ein und sieh «Fehlt», «Aus dem Bestand» und «Schritte». Der Plan nimmt zuerst Vorhandenes und Maschinen, die schon stehen.

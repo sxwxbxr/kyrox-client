@@ -151,6 +151,7 @@ public final class SelfTest {
             part(parts, "deathmap", this::deathmap);
             part(parts, "worlds", this::worlds);
             part(parts, "procure", this::procure);
+            part(parts, "making", this::making);
             part(parts, "home", () -> home(parts.contains("long") ? 27 : 9));
             part(parts, "park", this::park);
             part(parts, "phone", this::phone);
@@ -2362,6 +2363,130 @@ public final class SelfTest {
         shot("panel-procure-search");
         set("beschaffen", "suche", "");
         fromViewer();
+        on(() -> MC().setScreen(null));
+    }
+
+    private void press() throws Exception {
+        on(() -> ((com.sxwxbxr.kyrox.core.Setting.Press) m("beschaffen").settings.stream().filter(v -> v.key.equals("herstellen")).findFirst().orElseThrow()).run.run());
+        sleep(3);
+    }
+
+    private static String button() throws Exception {
+        return get(() -> String.valueOf(m("beschaffen").settings.stream().filter(v -> v.key.equals("herstellen")).findFirst().orElseThrow().value));
+    }
+
+    private static int inBox(BlockPos at, String item) throws Exception {
+        var server = MC().getSingleplayerServer();
+        return server == null ? -1 : server.submit(() -> server.overworld().getBlockEntity(at) instanceof net.minecraft.world.Container c
+                ? c.countItem(net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse("minecraft:" + item))) : -1).join();
+    }
+
+    /** @param clicks 2 to start @return whether it began */
+    private boolean order(String id, int n, int clicks) throws Exception {
+        set("beschaffen", "menge", (double) n);
+        on(() -> { Modules.PROCURE.choose(id); MenuScreen.open(Modules.PROCURE); });
+        until(() -> Modules.PROCURE.last() != null, 60);
+        sleep(5);
+        var plan = get(() -> Modules.PROCURE.last());
+        LOG.info("SELFTEST order {} {}: {}", n, id, plan);
+        for (int i = 0; i < clicks; i++) press();
+        return get(() -> Modules.PROCURE.running());
+    }
+
+    /** Nothing of the work stays in the world, and no material lies around. */
+    private boolean tidy() throws Exception {
+        return get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-5, -1, -5), p().blockPosition().offset(5, 3, 5))
+                .noneMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE) || p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE))
+                && p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(8)).isEmpty());
+    }
+
+    /** Plans that are carried out: from the bag, from the chest room, from the storage network; one click only asks. */
+    private void making() throws Exception {
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
+        reset();
+        cmd("clear @p");
+        cmd("gamerule doMobSpawning false");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> { Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("lager", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.HOME.moved(); Modules.PROCURE.moved(); });
+        cmd("give @p oak_log 3");
+        cmd("give @p raw_iron 5");
+        cmd("give @p cobblestone 20");
+        cmd("give @p coal 3");
+        sleep(10);
+        boolean one = order("minecraft:iron_pickaxe", 1, 1);
+        check("one click only asks", !one && button().equals("WIRKLICH?"), button());
+        press();
+        boolean ran = get(() -> Modules.PROCURE.running());
+        boolean over = until(() -> !Modules.PROCURE.running(), 90);
+        sleep(10);
+        check("makes an iron pickaxe from the bag", ran && over && count("iron_pickaxe") == 1 && count("raw_iron") == 2 && count("cobblestone") == 12 && count("coal") == 2, ran + " " + over + ", iron " + count("raw_iron") + ", cobblestone " + count("cobblestone") + ", coal " + count("coal"));
+        check("packs up table and furnace", tidy() && count("crafting_table") == 1 && count("furnace") == 1, count("crafting_table") + " " + count("furnace"));
+
+        cmd("give @p oak_log 4");
+        cmd("give @p raw_iron 24");
+        cmd("give @p coal 8");
+        sleep(10);
+        boolean begun = order("minecraft:iron_block", 1, 2);
+        boolean burning = until(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-5, -1, -5), p().blockPosition().offset(5, 3, 5)).anyMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE)), 60);
+        sleep(100);
+        press();
+        boolean ended = until(() -> !Modules.PROCURE.running(), 30);
+        sleep(20);
+        check("stops on the button and loses nothing", begun && burning && ended && tidy() && count("raw_iron") + count("iron_ingot") == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", raw " + count("raw_iron") + ", ingots " + count("iron_ingot") + ", furnace " + count("furnace"));
+
+        for (String kind : List.of("chests", "stale", "grid")) {
+            boolean grid = kind.equals("grid");
+            if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
+            reset();
+            cmd("clear @p");
+            cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
+            cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
+            cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
+            String iron = "{Slot:0b,id:\"minecraft:raw_iron\",count:20},{Slot:1b,id:\"minecraft:coal\",count:20},{Slot:2b,id:\"minecraft:iron_ingot\",count:2,components:{\"minecraft:custom_name\":'\"Mine\"'}}";
+            String wood = "{Slot:0b,id:\"minecraft:oak_log\",count:20},{Slot:1b,id:\"minecraft:cobblestone\",count:64}";
+            BlockPos first = grid ? new BlockPos(15, -60, 3) : new BlockPos(14, -60, -2);
+            if (grid) {
+                cmd("setblock 15 -60 3 chest{Items:[" + iron + ",{Slot:3b,id:\"minecraft:oak_log\",count:20},{Slot:4b,id:\"minecraft:cobblestone\",count:64}]}");
+                cmd("setblock 13 -60 3 refinedstorage:creative_controller");
+                cmd("setblock 14 -60 3 refinedstorage:external_storage[direction=east]");
+                cmd("setblock 12 -60 3 refinedstorage:grid");
+            } else {
+                cmd("setblock 14 -60 -2 chest[facing=west]{Items:[" + (kind.equals("stale") ? "" : iron) + "]}");
+                cmd("setblock 14 -60 2 chest[facing=west]{Items:[" + wood + "]}");
+            }
+            // Begins inside once and outside once.
+            cmd(kind.equals("chests") ? "tp @p 9.5 -60 0.5" : "tp @p 1.5 -60 6.5");
+            sleep(20);
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            on(() -> {
+                var chests = new com.sxwxbxr.kyrox.core.Stock();
+                var network = new com.sxwxbxr.kyrox.core.Stock();
+                Map<String, Integer> all = Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20, "minecraft:oak_log", 20, "minecraft:cobblestone", 64);
+                if (grid) network.put(Stores.REFINED.label, all);
+                else {
+                    chests.put("14 -60 -2 overworld", Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20));
+                    chests.put("14 -60 2 overworld", Map.of("minecraft:oak_log", 20, "minecraft:cobblestone", 64));
+                }
+                Modules.keep("lager", chests.save());
+                Modules.keep("bestand", network.save());
+                Modules.HOME.moved();
+                Modules.PROCURE.moved();
+            });
+            Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
+            boolean started = order("minecraft:iron_pickaxe", 2, 2);
+            boolean finished = until(() -> !Modules.PROCURE.running(), 240);
+            sleep(20);
+            Map<BlockPos, net.minecraft.world.level.block.Block> now = get(SelfTest::house);
+            boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
+            String state = started + " " + finished + ", pickaxes " + count("iron_pickaxe") + ", raw iron in the chest " + inBox(first, "raw_iron") + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
+            if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
+            else {
+                int left = inBox(first, "raw_iron");
+                check("fetches and makes two pickaxes, " + kind, started && finished && whole && count("iron_pickaxe") == 2 && (left == 14 || left == -1) && tidy(), state);
+                check("leaves the named ingots, " + kind, count("iron_ingot") == 0 && (left == -1 || inBox(first, "iron_ingot") == 2), "");
+            }
+        }
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
     }
 

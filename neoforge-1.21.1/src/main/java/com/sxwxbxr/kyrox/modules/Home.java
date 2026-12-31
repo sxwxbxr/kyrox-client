@@ -82,6 +82,8 @@ public final class Home extends Module {
     /** What is mined, for the choice of a tool. */
     private Predicate<LocalPlayer> tooled;
     private Predicate<ItemStack> fits;
+    /** What still has to be brought out of the storage; null when the way is one of AFK mining. */
+    private Map<String, Integer> errand;
 
     public Home() {
         super(Category.BARITONE, "heimkehr", "Heimkehren");
@@ -158,6 +160,17 @@ public final class Home extends Module {
 
     /** @param tooled a usable tool is there @param fits this one would be */
     void go(LocalPlayer p, Predicate<LocalPlayer> tooled, Predicate<ItemStack> fits) {
+        errand = null;
+        begin(p, tooled, fits);
+    }
+
+    /** Only fetches these plain items, stores nothing. */
+    void fetch(LocalPlayer p, Map<String, Integer> items) {
+        errand = new HashMap<>(items);
+        begin(p, x -> true, s -> false);
+    }
+
+    private void begin(LocalPlayer p, Predicate<LocalPlayer> tooled, Predicate<ItemStack> fits) {
         this.tooled = tooled;
         this.fits = fits;
         unreachable = 0;
@@ -318,6 +331,7 @@ public final class Home extends Module {
                     if (room.contains(at.getX(), at.getY(), at.getZ()) && storage(e)) chests.add(at.immutable());
                 }
         chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
+        if (errand != null) chests.sort(Comparator.comparing(at -> java.util.Collections.disjoint(stock.at(name(p, at)).keySet(), errand.keySet())));
         Kyrox.LOG.info("At the start point, chests: {}", chests.size());
         var there = chests.stream().map(at -> name(p, at)).toList();
         stock.keep(there::contains);
@@ -343,7 +357,7 @@ public final class Home extends Module {
     }
 
     private boolean wants(LocalPlayer p) {
-        return !tooled.test(p) || Use.meals(p) < meals.value || spares(p);
+        return errand != null ? !errand.isEmpty() : !tooled.test(p) || Use.meals(p) < meals.value || spares(p);
     }
 
     private static boolean spares(LocalPlayer p) {
@@ -372,7 +386,18 @@ public final class Home extends Module {
             return;
         }
         if (age < CONTENT) return;
-        for (; next < 2 * m.slots.size(); next++) {
+        for (; errand != null && !Stores.REFINED.isOpen(p) && next < m.slots.size(); next++) {
+            Slot s = m.slots.get(next);
+            int n = s.container == p.getInventory() || !s.hasItem() || !s.getItem().getComponentsPatch().isEmpty() ? 0 : errand.getOrDefault(Recipes.id(s.getItem()), 0);
+            Slot to = n == 0 ? null : m.slots.stream().filter(t -> t.container == p.getInventory() && t.getContainerSlot() < 36 && !t.hasItem()).findFirst().orElse(null);
+            if (to == null) continue;
+            String id = Recipes.id(s.getItem());
+            got(id, Stores.part(p, m, s, to, n));
+            moved++;
+            next++;
+            return;
+        }
+        for (; errand == null && next < 2 * m.slots.size(); next++) {
             Slot s = m.slots.get(next % m.slots.size());
             boolean own = s.container == p.getInventory(), out = next >= m.slots.size();
             if (!s.hasItem() || own == out || !(out ? missing(p, s.getItem()) : Modules.AFK_MINING.spare(p, s.getItem()))) continue;
@@ -395,6 +420,16 @@ public final class Home extends Module {
 
     /** Food and a tool out of the storage network. */
     private void fetch(LocalPlayer p) {
+        if (errand != null) {
+            Map<String, Integer> there = Stores.REFINED.read(p);
+            for (String id : List.copyOf(errand.keySet())) {
+                int n = Math.min(errand.get(id), there.getOrDefault(id, 0));
+                if (n == 0) continue;
+                Stores.REFINED.take(p, id, n);
+                got(id, n);
+            }
+            return;
+        }
         int hungry = meals.asInt() - Use.meals(p);
         boolean bare = !tooled.test(p);
         for (var e : Stores.REFINED.read(p).entrySet()) {
@@ -408,6 +443,10 @@ public final class Home extends Module {
                 bare = false;
             }
         }
+    }
+
+    private void got(String id, int n) {
+        errand.compute(id, (k, v) -> v > n ? v - n : null);
     }
 
     private void remember(LocalPlayer p, AbstractContainerMenu m, BlockPos at) {

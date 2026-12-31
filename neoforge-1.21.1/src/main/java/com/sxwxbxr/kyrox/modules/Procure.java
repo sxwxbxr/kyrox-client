@@ -1,18 +1,22 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.BaritoneLink;
 import com.sxwxbxr.kyrox.Cookbook;
+import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
 import com.sxwxbxr.kyrox.MenuScreen;
 import com.sxwxbxr.kyrox.Module;
 import com.sxwxbxr.kyrox.Modules;
 import com.sxwxbxr.kyrox.Recipes;
 import com.sxwxbxr.kyrox.Stores;
+import com.sxwxbxr.kyrox.core.Craft;
 import com.sxwxbxr.kyrox.core.Order;
 import com.sxwxbxr.kyrox.core.Setting;
 import com.sxwxbxr.kyrox.core.Stock;
 import com.sxwxbxr.kyrox.core.Zone;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
@@ -34,18 +38,24 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 
-/** Shows how to get an item: what is there, what is missing, which steps. Only a plan, nothing is taken or made. */
+/** Shows how to get an item: what is there, what is missing, which steps. After a second click it fetches the material and does the steps. */
 public final class Procure extends Module {
     private static final int SHOWN = 8, LINES = 40;
     /** Without a marked base machines count this far away. */
     private static final int NEAR = 24;
     private static final String MACHINES = "Maschinen";
+    private static final String START = "HERSTELLEN", SURE = "WIRKLICH?", STOP = "ABBRECHEN";
+    /** Stands for the wanted items together with the tools for the work; never an item. */
+    private static final String ALL = "kyrox:all", SMELT = "minecraft:smelting", COAL = "minecraft:coal", CHARCOAL = "minecraft:charcoal", STICK = "crafting_on_a_stick:crafting_table";
+    /** Slots that stay free for what is made on the way. */
+    private static final int ROOM = 3;
 
     private final Setting.Text query = text("suche", "Item suchen", "");
     private final Setting.Places hits = places("treffer", "Treffer", this::choose);
     private final Setting.Press wish = press("wunsch", "Gewählt (Klick entfernt es)", "NOCH NICHTS", () -> choose(null));
     private final Setting.Num amount = num("menge", "Menge", 1, 1, 256, 1);
     private final Setting.Press favourite = press("favorit", "Favorit", "MERKEN", this::favour);
+    private final Setting.Press make = press("herstellen", "Holen und herstellen (zweiter Klick startet)", START, this::press);
     private final Setting.Places missing = places("fehlt", "Fehlt", l -> {});
     private final Setting.Places taken = places("nimmt", "Aus dem Bestand", l -> {});
     private final Setting.Places steps = places("schritte", "Schritte", l -> {});
@@ -74,6 +84,13 @@ public final class Procure extends Module {
     private int run;
     private Order.Plan plan;
 
+    private enum Phase { IDLE, TAKE, FETCH, MAKE }
+
+    private Phase phase = Phase.IDLE;
+    /** The plan at work; the one in the menu may be another one by then. */
+    private Order.Plan job;
+    private String jobName;
+
     public Procure() {
         super(Category.ALLTAG, "beschaffen", "Item Beschaffen", true);
         hits.none = "Nichts gefunden";
@@ -93,6 +110,12 @@ public final class Procure extends Module {
 
     /** Into another world: its storage is another one. */
     public void moved() {
+        if (running()) {
+            Modules.HOME.stop(null);
+            Modules.RESTOCK.done();
+            phase = Phase.IDLE;
+            make.value = START;
+        }
         seen.load(Modules.kept("bestand"));
         planned = null;
     }
@@ -127,8 +150,171 @@ public final class Procure extends Module {
         taken.value = new ArrayList<>();
         steps.value = new ArrayList<>();
         plan = null;
+        if (!running()) make.value = START;
         mark();
     }
+
+    // ---- Doing it
+
+    public boolean running() {
+        return phase != Phase.IDLE;
+    }
+
+    private void press() {
+        LocalPlayer p = MC.player;
+        if (p == null) return;
+        if (running()) {
+            cancel(p);
+            return;
+        }
+        String why = obstacle(p);
+        if (why != null) {
+            make.value = START;
+            Modules.message(why);
+        } else if (!make.value.equals(SURE)) make.value = SURE;
+        else begin(p);
+    }
+
+    /** @return why the plan cannot be carried out, or null */
+    private String obstacle(LocalPlayer p) {
+        if (plan == null) return "Wähle zuerst ein Item";
+        if (!plan.missing().isEmpty() || !plan.machines().isEmpty()) return "Es fehlt noch etwas, siehe «Fehlt»";
+        if (Modules.AFK_MINING.enabled.value) return "Zuerst AFK-Mining ausschalten";
+        if (Modules.HOME.running() || Modules.RESTOCK.running()) return "Die Figur ist gerade beschäftigt";
+        for (Order.Step s : plan.steps()) {
+            if (!s.machine().equals(Cookbook.HAND) && !s.machine().equals(Cookbook.POCKET) && !s.machine().equals(SMELT)) return "«" + machine(s.machine()) + "» bedient Kyrox noch nicht";
+            if (!Modules.RESTOCK.can(p, s)) return "Das Rezept für " + name(s.result()) + " kann Kyrox nicht";
+        }
+        Map<Stores, Map<String, Integer>> from = new EnumMap<>(Stores.class);
+        Map<String, Integer> chests = sources(p, plan, from);
+        int stacks = ROOM, free = 0;
+        for (Map<String, Integer> m : from.values()) stacks += stacks(m);
+        stacks += stacks(chests);
+        for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).isEmpty()) free++;
+        if (free < stacks) return "Zu wenig Platz: " + stacks + " Plätze müssen frei sein, es sind " + free;
+        if (chests.isEmpty()) return null;
+        if (!BaritoneLink.loaded()) return "Für den Weg zu den Kisten fehlt Baritone";
+        String home = Modules.HOME.only() ? "Basis und Kistenraum sind nicht markiert" : Modules.HOME.incomplete();
+        return home == null ? null : "Heimkehren: " + home;
+    }
+
+    private static int stacks(Map<String, Integer> items) {
+        return items.entrySet().stream().mapToInt(e -> {
+            int most = BuiltInRegistries.ITEM.get(ResourceLocation.parse(e.getKey())).getDefaultMaxStackSize();
+            return (e.getValue() + most - 1) / most;
+        }).sum();
+    }
+
+    /** @param from gets what carried storages give @return what is left for the chest room */
+    private Map<String, Integer> sources(LocalPlayer p, Order.Plan plan, Map<Stores, Map<String, Integer>> from) {
+        Map<String, Integer> own = own(p), out = new HashMap<>();
+        plan.taken().forEach((id, all) -> {
+            int rest = (int) (all - own.getOrDefault(id, 0));
+            for (Stores s : Stores.values()) {
+                int n = s.carried(p) ? Math.min(rest, seen.at(s.label).getOrDefault(id, 0)) : 0;
+                if (n <= 0) continue;
+                from.computeIfAbsent(s, k -> new HashMap<>()).put(id, n);
+                rest -= n;
+            }
+            if (rest > 0) out.put(id, rest);
+        });
+        return out;
+    }
+
+    private void begin(LocalPlayer p) {
+        job = plan;
+        jobName = amount.asInt() + " " + name(wanted);
+        make.value = STOP;
+        MC.setScreen(null);
+        Map<Stores, Map<String, Integer>> from = new EnumMap<>(Stores.class);
+        Map<String, Integer> chests = sources(p, job, from);
+        Kyrox.LOG.info("Making {}: {} from carried storages, {} from the chest room, {} steps", jobName, from, chests, job.steps().size());
+        Modules.message("Beschaffen: " + jobName);
+        phase = Phase.TAKE;
+        Modules.RESTOCK.order(p, from, List.of());
+    }
+
+    private void cancel(LocalPlayer p) {
+        if (phase == Phase.FETCH) {
+            Modules.HOME.stop(p);
+            BaritoneLink.stop();
+            end("abgebrochen");
+        } else Modules.RESTOCK.cancel(p);
+    }
+
+    private void end(String trouble) {
+        phase = Phase.IDLE;
+        make.value = START;
+        planned = null;
+        Kyrox.LOG.info("Making {}: {}", jobName, trouble == null ? "done" : trouble);
+        Modules.message(trouble == null ? jobName + " im Inventar" : "Beschaffen beendet: " + trouble + ". Das Material ist im Inventar.");
+    }
+
+    private void act(LocalPlayer p) {
+        if (Modules.AFK_MINING.enabled.value && phase == Phase.FETCH) {
+            cancel(p);
+            return;
+        }
+        if (phase == Phase.FETCH) {
+            boolean busy = Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using();
+            switch (p.isAlive() ? Modules.HOME.step(p, busy) : Home.Result.FAILED) {
+                case GOING -> {}
+                case FAILED -> {
+                    Modules.HOME.stop(p);
+                    end(p.isAlive() ? Modules.HOME.problem() : "die Figur ist gestorben");
+                }
+                case DONE -> make(p);
+            }
+            return;
+        }
+        if (Modules.RESTOCK.running()) {
+            Modules.RESTOCK.work(p);
+            return;
+        }
+        String trouble = Modules.RESTOCK.trouble();
+        Modules.RESTOCK.done();
+        if (trouble != null || phase == Phase.MAKE) {
+            end(trouble);
+            return;
+        }
+        Map<String, Integer> own = own(p), rest = new HashMap<>();
+        job.taken().forEach((id, n) -> {
+            if (n > own.getOrDefault(id, 0)) rest.put(id, (int) (n - own.getOrDefault(id, 0)));
+        });
+        Zone base = Modules.HOME.base();
+        // Table and oven are never put down in the base, so the work is done at the start point.
+        boolean inside = !job.steps().isEmpty() && base != null && Modules.HOME.incomplete() == null && base.contains(new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath()));
+        if (rest.isEmpty() && !inside) {
+            make(p);
+            return;
+        }
+        phase = Phase.FETCH;
+        Modules.HOME.fetch(p, rest);
+    }
+
+    private void make(LocalPlayer p) {
+        Map<String, Integer> own = own(p);
+        List<String> lacking = job.taken().entrySet().stream().filter(e -> own.getOrDefault(e.getKey(), 0) < e.getValue()).map(e -> e.getValue() - own.getOrDefault(e.getKey(), 0) + " " + name(e.getKey())).toList();
+        if (!lacking.isEmpty()) {
+            end("im Lager fehlt jetzt " + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))));
+            return;
+        }
+        phase = Phase.MAKE;
+        Modules.RESTOCK.order(p, Map.of(), job.steps());
+    }
+
+    /** Plain items in the inventory. */
+    private static Map<String, Integer> own(LocalPlayer p) {
+        Map<String, Integer> out = new HashMap<>();
+        // Worn armour and what is in the other hand stay there.
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (!s.isEmpty() && s.getComponentsPatch().isEmpty()) out.merge(Recipes.id(s), s.getCount(), Integer::sum);
+        }
+        return out;
+    }
+
+    // ---- The plan
 
     private void favour() {
         if (wanted == null) return;
@@ -165,6 +351,7 @@ public final class Procure extends Module {
     /** Every tick, whether it is switched on or not. */
     public void step(LocalPlayer p) {
         if (p.containerMenu != p.inventoryMenu && p.tickCount % 10 == 0) look(p);
+        if (running()) act(p);
         if (!(MC.screen instanceof MenuScreen) || p.tickCount % 5 != 0) return;
         if (!query.value.equals(asked)) search();
         if (wanted == null) return;
@@ -205,12 +392,7 @@ public final class Procure extends Module {
 
     /** The plain things that may be used up. Enchanted, named and filled ones are never counted. */
     private Map<String, Integer> have(LocalPlayer p) {
-        Map<String, Integer> out = new TreeMap<>(), storage = Modules.HOME.chests();
-        for (int i = 0; i < p.getInventory().getContainerSize(); i++) {
-            ItemStack s = p.getInventory().getItem(i);
-            // Worn armour and what is in the other hand stay there.
-            if (i < 36 && !s.isEmpty() && s.getComponentsPatch().isEmpty()) out.merge(Recipes.id(s), s.getCount(), Integer::sum);
-        }
+        Map<String, Integer> out = new TreeMap<>(own(p)), storage = Modules.HOME.chests();
         if (Stores.BACKPACK.carried(p)) seen.at(Stores.BACKPACK.label).forEach((id, n) -> out.merge(id, n, Integer::sum));
         for (Stores s : List.of(Stores.REFINED, Stores.APPLIED)) seen.at(s.label).forEach((id, n) -> storage.merge(id, n, Integer::sum));
         storage.forEach((id, n) -> {
@@ -247,7 +429,7 @@ public final class Procure extends Module {
             "mekanism:enriching", Pattern.compile("mekanism:(enrichment_chamber|\\w+_enriching_factory)"),
             "mekanism:crushing", Pattern.compile("mekanism:(crusher|\\w+_crushing_factory)"),
             "mekanism:metallurgic_infusing", Pattern.compile("mekanism:(metallurgic_infuser|\\w+_infusing_factory)"));
-    private static final Map<String, String> NAMES = Map.of(Cookbook.HAND, "Werkbank", Cookbook.INSIDE, "in der Maschine", "minecraft:smelting", "Ofen", "minecraft:blasting", "Schmelzofen",
+    private static final Map<String, String> NAMES = Map.of(Cookbook.HAND, "Werkbank", Cookbook.POCKET, "Inventar", Cookbook.INSIDE, "in der Maschine", "minecraft:smelting", "Ofen", "minecraft:blasting", "Schmelzofen",
             "minecraft:stonecutting", "Steinsäge", "mekanism:enriching", "Enrichment Chamber", "mekanism:crushing", "Crusher", "mekanism:metallurgic_infusing", "Metallurgic Infuser");
 
     private static String machine(String kind) {
@@ -263,14 +445,31 @@ public final class Procure extends Module {
         Set<String> standing = Set.copyOf(seen.at(MACHINES).keySet());
         Map<String, Boolean> ready = new HashMap<>();
         Map<String, Set<String>> known = catalysts;
+        List<Order.Recipe> whole = new ArrayList<>();
         CompletableFuture.supplyAsync(() -> {
             long start = System.nanoTime();
             if (book == null || bookOf != all) {
                 book = new Cookbook(all, access);
                 bookOf = all;
             }
-            Order.Plan out = new Order(book::of, kind -> ready.computeIfAbsent(kind, k -> k.equals(Cookbook.HAND) || k.equals(Cookbook.INSIDE)
-                    || standing.stream().anyMatch(b -> KNOWN.containsKey(k) && KNOWN.get(k).matcher(b).matches()) || known.getOrDefault(k, Set.of()).stream().anyMatch(standing::contains)), Cookbook::natural).plan(target, n, have);
+            // An oven is brought along or made, so smelting is always possible.
+            Order planner = new Order(id -> id.equals(ALL) ? whole : book.of(id), kind -> ready.computeIfAbsent(kind, k -> k.equals(Cookbook.HAND) || k.equals(Cookbook.POCKET) || k.equals(Cookbook.INSIDE) || k.equals(SMELT)
+                    || standing.stream().anyMatch(b -> KNOWN.containsKey(k) && KNOWN.get(k).matcher(b).matches()) || known.getOrDefault(k, Set.of()).stream().anyMatch(standing::contains)), id -> id.equals(ALL) ? 0 : Cookbook.natural(id));
+            Order.Plan out = planner.plan(target, n, have);
+            // A table, an oven and its coal belong to it too; making them can need more of them.
+            for (int i = 0; i < 3; i++) {
+                List<Order.Input> extra = tools(out, have);
+                if (extra.isEmpty()) break;
+                extra.add(new Order.Input(List.of(target), n));
+                whole.clear();
+                whole.add(new Order.Recipe(ALL, 1, Cookbook.INSIDE, extra));
+                Order.Plan more = planner.plan(ALL, 1, have);
+                List<Order.Step> steps = more.steps().stream().filter(s -> !s.result().equals(ALL)).toList();
+                boolean same = steps.equals(out.steps());
+                out = new Order.Plan(more.taken(), steps, more.missing(), more.machines());
+                if (same) break;
+            }
+            out = new Order.Plan(out.taken(), Order.toolsFirst(out.steps(), List.of(Craft.TABLE, Craft.FURNACE)), out.missing(), out.machines());
             Kyrox.LOG.info("Plan for {} {}: {} steps, missing {}, machines {}, {} ms", n, target, out.steps().size(), out.missing(), out.machines(), (System.nanoTime() - start) / 1_000_000);
             return out;
         }, WORKER).whenCompleteAsync((out, e) -> {
@@ -282,8 +481,22 @@ public final class Procure extends Module {
         }, MC);
     }
 
+    /** What the steps need besides their material. */
+    private static List<Order.Input> tools(Order.Plan p, Map<String, Integer> have) {
+        List<Order.Input> out = new ArrayList<>();
+        if (p.steps().stream().anyMatch(s -> s.machine().equals(Cookbook.HAND))) out.add(new Order.Input(List.of(have.containsKey(STICK) ? STICK : Craft.TABLE), 1));
+        // One piece of coal smelts eight items.
+        int coal = p.steps().stream().filter(s -> s.machine().equals(SMELT)).mapToInt(s -> (int) ((s.made() + 7) / 8)).sum();
+        if (coal > 0) {
+            out.add(new Order.Input(List.of(Craft.FURNACE), 1));
+            out.add(new Order.Input(have.getOrDefault(CHARCOAL, 0) >= coal ? List.of(COAL, CHARCOAL) : List.of(COAL), coal));
+        }
+        return out;
+    }
+
     private void show(Order.Plan p) {
         plan = p;
+        if (!running()) make.value = START;
         List<String> lacking = new ArrayList<>();
         p.machines().forEach(m -> lacking.add("Maschine · " + machine(m)));
         p.missing().forEach((id, n) -> lacking.add(n + " " + name(id)));

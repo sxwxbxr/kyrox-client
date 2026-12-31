@@ -10,6 +10,7 @@ import com.sxwxbxr.kyrox.Stores;
 import com.sxwxbxr.kyrox.Use;
 import com.sxwxbxr.kyrox.core.Afk;
 import com.sxwxbxr.kyrox.core.Craft;
+import com.sxwxbxr.kyrox.core.Order;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -112,6 +113,15 @@ public final class Restock extends Module {
     private String taking;
     private int opened;
 
+    /** The steps still to do for Procure, null while this makes tools. */
+    private ArrayDeque<Order.Step> order;
+    private Order.Step now;
+    /** Of the current step's item in the inventory once it is done. */
+    private int enough;
+    /** Why the order came to nothing, null when it is done. */
+    private String trouble;
+    private static final String HALTED = "unterbrochen", CANCELLED = "abgebrochen";
+
     public Restock() {
         super(Category.ALLTAG, "nachschub", "Werkzeug-Nachschub");
         for (Stores s : Stores.values()) stores.put(s, bool(s.name().toLowerCase(java.util.Locale.ROOT), "Material aus " + s.label + " nehmen", true));
@@ -119,6 +129,64 @@ public final class Restock extends Module {
 
     public boolean running() {
         return phase != Phase.IDLE;
+    }
+
+    // ---- Work for Procure, also while this function is switched off
+
+    /** @param from what to take out of carried storages first */
+    void order(LocalPlayer p, Map<Stores, Map<String, Integer>> from, List<Order.Step> steps) {
+        order = new ArrayDeque<>(steps);
+        now = null;
+        target = null;
+        trouble = HALTED;
+        walked = opened = calm = halted = 0;
+        taking = null;
+        floor.clear();
+        packed.clear();
+        refused.clear();
+        takes.clear();
+        takes.putAll(from);
+        queue.clear();
+        queue.addAll(from.keySet());
+        Recipes.refresh(p);
+        go(Phase.TAKE);
+    }
+
+    void work(LocalPlayer p) {
+        step(p);
+    }
+
+    String trouble() {
+        return trouble;
+    }
+
+    /** Stops the order; what stands around is still packed up. */
+    void cancel(LocalPlayer p) {
+        if (order == null || !running() || phase == Phase.PACK || phase == Phase.COLLECT) return;
+        order.clear();
+        now = null;
+        trouble = CANCELLED;
+        close(p);
+        // An oven at work is emptied first.
+        if (loaded) go(Phase.OPEN);
+        else finish();
+    }
+
+    void done() {
+        order = null;
+        now = null;
+        trouble = null;
+        forget();
+    }
+
+    /** @return whether this can carry out a step with what the step names */
+    boolean can(LocalPlayer p, Order.Step s) {
+        Map<String, Integer> have = new HashMap<>();
+        s.uses().forEach((id, n) -> have.put(id, (int) Math.min(n, 64 * 36)));
+        List.of(Craft.TABLE, Craft.FURNACE, "minecraft:coal").forEach(id -> have.merge(id, 1, Integer::sum));
+        have.remove(s.result());
+        Recipes.refresh(p);
+        return byHand(p).plan(s.result(), have) != null;
     }
 
     /** Asked by mixin.MinecraftMixin like the shelter. */
@@ -199,12 +267,14 @@ public final class Restock extends Module {
 
     /** How many of this item one replacement of every chosen tool takes; neither stored nor thrown away. */
     int needed(ItemStack s) {
+        if (Modules.PROCURE.running()) return 64 * 36;
         if (!active() || s.isEmpty()) return 0;
         String id = Recipes.id(s);
         return tools.value.contains(id) ? 64 * 36 : Math.max(needed.getOrDefault(id, 0), goal == null ? 0 : goal.getOrDefault(id, 0));
     }
 
     @Override protected void onEnable(LocalPlayer p) {
+        if (order != null) return;
         worn.clear();
         retry.clear();
         refused.clear();
@@ -213,6 +283,7 @@ public final class Restock extends Module {
     }
 
     @Override protected void onDisable(LocalPlayer p) {
+        if (order != null) return;
         if (p != null && running()) close(p);
         if (p != null) report();
         forget();
@@ -272,6 +343,10 @@ public final class Restock extends Module {
     }
 
     @Override protected void tick(LocalPlayer p) {
+        if (order == null) step(p);
+    }
+
+    private void step(LocalPlayer p) {
         if (!p.isAlive()) {
             report();
             forget();
@@ -394,8 +469,13 @@ public final class Restock extends Module {
 
     private void fail(LocalPlayer p, String why) {
         Kyrox.LOG.info("Making {} failed: {}", target, why);
-        Modules.message(label(target) + " konnte nicht gecraftet werden");
-        retry.put(target, RETRY);
+        if (order != null) {
+            trouble = target == null ? "Material war nicht zu bekommen" : label(target) + " konnte nicht hergestellt werden";
+            order.clear();
+        } else {
+            Modules.message(label(target) + " konnte nicht gecraftet werden");
+            retry.put(target, RETRY);
+        }
         close(p);
         finish();
     }
@@ -449,10 +529,14 @@ public final class Restock extends Module {
         return have;
     }
 
-    private Craft planner(LocalPlayer p) {
+    private static Map<String, Craft.Kind> ovens() {
         Map<String, Craft.Kind> ovens = new LinkedHashMap<>();
         ovens.put(BLAST, Craft.Kind.BLAST);
         ovens.put(Craft.FURNACE, Craft.Kind.SMELT);
+        return ovens;
+    }
+
+    private static Map<String, Integer> fuels() {
         Map<String, Integer> fuels = new LinkedHashMap<>();
         for (Item i : BuiltInRegistries.ITEM) {
             ItemStack s = i.getDefaultInstance();
@@ -460,16 +544,47 @@ public final class Restock extends Module {
             int burns = s.getBurnTime(RecipeType.SMELTING);
             if (burns > 0 && (s.is(ItemTags.COALS) || s.is(ItemTags.LOGS_THAT_BURN) || s.is(ItemTags.PLANKS))) fuels.put(Recipes.id(s), burns);
         }
+        return fuels;
+    }
+
+    private Craft planner(LocalPlayer p) {
         return new Craft(id -> Recipes.of(p, id).stream().filter(r -> !refused.contains(r.id())).toList(),
-                new Craft.Rules(steps.asInt(), smelt.value, makeOven.value, List.of(STICK, Craft.TABLE), ovens, fuels, searchable() ? WOOD : 0));
+                new Craft.Rules(steps.asInt(), smelt.value, makeOven.value, List.of(STICK, Craft.TABLE), ovens(), fuels(), searchable() ? WOOD : 0));
+    }
+
+    /** Takes the next step of the order when the last one is done. @return false at the end */
+    private boolean advance(LocalPlayer p) {
+        while (now == null || p.getInventory().countItem(item(target)) >= enough) {
+            now = order.poll();
+            if (now == null) return false;
+            target = now.result();
+            enough = p.getInventory().countItem(item(target)) + (int) now.made();
+        }
+        return true;
+    }
+
+    /** Only what the step names, a table, an oven and coal; everything else stays. */
+    private Map<String, Integer> material(LocalPlayer p) {
+        Map<String, Integer> have = stock(p);
+        have.keySet().removeIf(id -> id.equals(target) || !now.uses().containsKey(id) && !device(id) && !item(id).getDefaultInstance().is(ItemTags.COALS));
+        return have;
+    }
+
+    private Craft byHand(LocalPlayer p) {
+        return new Craft(id -> Recipes.of(p, id).stream().filter(r -> !refused.contains(r.id())).toList(), new Craft.Rules(0, true, false, List.of(STICK, Craft.TABLE), ovens(), fuels(), 0));
     }
 
     private void next(LocalPlayer p) {
+        if (order != null && !advance(p)) {
+            if (HALTED.equals(trouble)) trouble = null;
+            finish();
+            return;
+        }
         if (!Hands.claim(this) || !Hands.inventoryFree(p)) {
             if (age > ANSWER) fail(p, "hands or inventory are not free");
             return;
         }
-        int made = slot(p, target, this::usable);
+        int made = order != null ? -1 : slot(p, target, this::usable);
         if (made >= 0) {
             equip(p, made);
             Kyrox.LOG.info("New {} is ready", target);
@@ -478,13 +593,14 @@ public final class Restock extends Module {
             finish();
             return;
         }
-        plan = planner(p).plan(target, stock(p));
+        plan = order != null ? byHand(p).plan(target, Math.min(64, enough - p.getInventory().countItem(item(target))), material(p)) : planner(p).plan(target, stock(p));
         if (plan == null || plan.steps().isEmpty()) {
             fail(p, "the material is not enough any more");
             return;
         }
         step = plan.steps().get(0);
         batch = Math.min(step.times(), LARGEST_BATCH);
+        for (String s : step.items()) if (s != null) batch = Math.min(batch, item(s).getDefaultMaxStackSize());
         Kyrox.LOG.info("Step: {} times {} from {}", batch, step.recipe().result(), step.items());
         place = 0;
         before = p.getInventory().countItem(item(step.recipe().result()));
@@ -632,6 +748,10 @@ public final class Restock extends Module {
         if (age > ANSWER) {
             // In a narrow shaft: a few steps further on there is one, long before the tool breaks.
             Kyrox.LOG.info("No place for a block here, trying again soon");
+            if (order != null) {
+                fail(p, "no place for a block");
+                return;
+            }
             retry.put(target, SOON);
             finish();
             return;
@@ -760,7 +880,8 @@ public final class Restock extends Module {
             close(p);
             go(Phase.PLAN);
         } else if (out.is(wanted)) {
-            if (age % 10 == 1) click(p, 0, 0, ClickType.QUICK_MOVE);
+            if (age > 10 * ANSWER) fail(p, "no room for the result");
+            else if (age % 10 == 1) click(p, 0, 0, ClickType.QUICK_MOVE);
         } else if (age > ANSWER) {
             // The server knows this recipe differently, so another way is looked for.
             Kyrox.LOG.info("The server refused {}", step.recipe().id());
@@ -775,7 +896,7 @@ public final class Restock extends Module {
             if (age > ANSWER) fail(p, "the oven was closed");
             return;
         }
-        if (m.getSlot(0).hasItem() && m.isLit()) {
+        if (m.getSlot(0).hasItem() && m.isLit() && !CANCELLED.equals(trouble)) {
             burn = 40;
             p.closeContainer();
             go(Phase.BURN);
@@ -816,6 +937,12 @@ public final class Restock extends Module {
         walked = 0;
         switch (phase) {
             case READ, TAKE -> {
+                if (order != null) {
+                    // What was asked for still arrives.
+                    opened = 0;
+                    go(Phase.TAKE);
+                    return;
+                }
                 // Whatever has been taken already counts as inventory now.
                 queue.clear();
                 phase = Phase.IDLE;

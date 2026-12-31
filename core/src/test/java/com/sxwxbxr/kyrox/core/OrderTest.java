@@ -50,6 +50,18 @@ class OrderTest {
         assertTrue(p.machines().isEmpty());
     }
 
+    @Test void whatTheTableNeedsComesFirst() {
+        iron();
+        recipe("bench", 1, "pocket", "4 plank");
+        machines.add("pocket");
+        recipe("all", 1, "table", "1 pick", "1 bench");
+        List<Order.Step> steps = Order.toolsFirst(plan("all", 1, Map.of()).steps(), List.of("bench"));
+        List<String> made = steps.stream().map(Order.Step::result).toList();
+        assertEquals(plan("all", 1, Map.of()).steps().size(), made.size());
+        assertEquals(List.of("plank", "bench"), made.subList(0, 2));
+        assertEquals("all", made.get(made.size() - 1));
+    }
+
     @Test void stockGoesFirstAndOnlyTheRestIsMade() {
         iron();
         Order.Plan p = plan("pick", 1, Map.of("ingot", 2, "stick", 5));

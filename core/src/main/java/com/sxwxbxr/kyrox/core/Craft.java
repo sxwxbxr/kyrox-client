@@ -80,6 +80,10 @@ public final class Craft {
 
     /** @param have what may be used up, reserves already taken off @return null when it cannot be made */
     public Plan plan(String target, Map<String, Integer> have) {
+        return plan(target, 1, have);
+    }
+
+    public Plan plan(String target, int amount, Map<String, Integer> have) {
         budget = BUDGET;
         List<String> ovens = new ArrayList<>();
         ovens.add(null);
@@ -93,7 +97,7 @@ public final class Craft {
         if (benches.size() == 1) benches.add(TABLE);
         // Without smelting before with, without a table before with, and as few steps as possible.
         for (String o : ovens) for (String b : benches) for (int depth = 1; depth <= rules.steps + 1; depth++) {
-            Plan p = attempt(target, have, o, b, depth);
+            Plan p = attempt(target, amount, have, o, b, depth);
             if (p != null) return p;
         }
         return null;
@@ -117,7 +121,7 @@ public final class Craft {
         return null;
     }
 
-    private Plan attempt(String target, Map<String, Integer> have, String ovenItem, String benchItem, int depth) {
+    private Plan attempt(String target, int amount, Map<String, Integer> have, String ovenItem, String benchItem, int depth) {
         stock = new HashMap<>(have);
         steps = new ArrayList<>();
         oven = null;
@@ -126,7 +130,7 @@ public final class Craft {
         bench = benchItem != null;
         if (ovenItem != null && !need(ovenItem, 1, depth, new HashSet<>())) return null;
         oven = ovenItem == null ? null : rules.ovens.getOrDefault(ovenItem, Kind.SMELT);
-        if (!need(target, 1, depth, new HashSet<>())) return null;
+        if (!need(target, amount, depth, new HashSet<>())) return null;
         int smelted = steps.stream().filter(s -> s.recipe.kind != Kind.GRID).mapToInt(s -> s.times).sum();
         String fuel = null;
         int count = 0;

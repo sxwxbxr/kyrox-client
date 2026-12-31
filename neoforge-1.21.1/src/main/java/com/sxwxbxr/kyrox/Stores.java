@@ -172,6 +172,20 @@ public enum Stores {
         }
     }
 
+    /** Up to n out of one slot into an empty one. @return how many */
+    public static int part(LocalPlayer p, AbstractContainerMenu m, Slot from, Slot to, int n) {
+        click(p, m, from.index, 0);
+        int part = Math.min(n, m.getCarried().getCount());
+        if (part == m.getCarried().getCount()) click(p, m, to.index, 0);
+        else for (int i = 0; i < part; i++) click(p, m, to.index, 1);
+        if (!m.getCarried().isEmpty()) click(p, m, from.index, 0);
+        return part;
+    }
+
+    private static void click(LocalPlayer p, AbstractContainerMenu m, int slot, int button) {
+        Minecraft.getInstance().gameMode.handleInventoryMouseClick(m.containerId, slot, button, ClickType.PICKUP, p);
+    }
+
     private static int count(long n) {
         return (int) Math.min(n, 1_000_000);
     }
@@ -213,17 +227,8 @@ public enum Stores {
                 Slot to = m.slots.stream().filter(s -> s.container == p.getInventory() && s.getContainerSlot() < 36 && !s.hasItem()).findFirst().orElse(null);
                 if (n <= 0 || to == null) return;
                 if (!Recipes.id(from.getItem()).equals(item) || !from.getItem().getComponentsPatch().isEmpty()) continue;
-                click(p, m, from.index, 0);
-                int part = Math.min(n, m.getCarried().getCount());
-                if (part == m.getCarried().getCount()) click(p, m, to.index, 0);
-                else for (int i = 0; i < part; i++) click(p, m, to.index, 1);
-                if (!m.getCarried().isEmpty()) click(p, m, from.index, 0);
-                n -= part;
+                n -= part(p, m, from, to, n);
             }
-        }
-
-        private static void click(LocalPlayer p, AbstractContainerMenu m, int slot, int button) {
-            Minecraft.getInstance().gameMode.handleInventoryMouseClick(m.containerId, slot, button, ClickType.PICKUP, p);
         }
     }
 
@@ -245,7 +250,9 @@ public enum Stores {
 
         static void move(String item, int n) {
             ItemResource what = new ItemResource(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item)));
-            for (int i = 0; i < n; i++) C2SPackets.sendGridExtract(what, GridExtractMode.SINGLE_RESOURCE, false);
+            int stack = what.item().getDefaultMaxStackSize();
+            for (int i = 0; i < n / stack; i++) C2SPackets.sendGridExtract(what, GridExtractMode.ENTIRE_RESOURCE, false);
+            for (int i = 0; i < n % stack; i++) C2SPackets.sendGridExtract(what, GridExtractMode.SINGLE_RESOURCE, false);
         }
     }
 

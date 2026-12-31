@@ -55,6 +55,22 @@ public final class Order {
         return amount - (int) Math.ceil(amount * percent / 100.0);
     }
 
+    /** The same steps, but what leads to the first items comes before all others: they are the tools for the rest. */
+    public static List<Step> toolsFirst(List<Step> steps, List<String> tools) {
+        List<Step> out = new ArrayList<>();
+        for (String t : tools) {
+            Set<String> wanted = new HashSet<>(Set.of(t));
+            List<Step> way = new ArrayList<>();
+            for (int i = steps.size() - 1; i >= 0; i--) if (wanted.contains(steps.get(i).result)) {
+                wanted.addAll(steps.get(i).uses.keySet());
+                if (!out.contains(steps.get(i))) way.add(0, steps.get(i));
+            }
+            out.addAll(way);
+        }
+        for (Step s : steps) if (!out.contains(s)) out.add(s);
+        return out;
+    }
+
     private static final class Way {
         final Recipe recipe;
         final String[] picked;

@@ -37,6 +37,8 @@ public final class Cookbook {
     public static final String CHEMICAL = "chemical:";
     /** Of a recipe for crafting, and where a machine turns an item into a chemical by itself. */
     public static final String HAND = "minecraft:crafting", INSIDE = "";
+    /** Of a recipe that fits into the inventory. */
+    public static final String POCKET = "kyrox:pocket";
 
     private final Map<String, List<Recipe<?>>> byResult = new HashMap<>();
     private final Map<String, List<Order.Recipe>> read = new HashMap<>();
@@ -80,7 +82,7 @@ public final class Cookbook {
 
     private static String kind(Recipe<?> r) {
         ResourceLocation type = BuiltInRegistries.RECIPE_TYPE.getKey(r.getType());
-        return r instanceof CraftingRecipe ? HAND : type == null ? "unknown" : type.toString();
+        return r instanceof CraftingRecipe ? r.canCraftInDimensions(2, 2) ? POCKET : HAND : type == null ? "unknown" : type.toString();
     }
 
     // shortcut: tools that a recipe gives back count as used up, look at getRemainingItems when the steps are carried out.

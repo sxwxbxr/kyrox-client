@@ -124,7 +124,7 @@ public final class Modules {
         } catch (RuntimeException | LinkageError e) {
             failed(PROCURE, e);
         }
-        BaseGuard.set(HOME.base(), ok && (AFK_MINING.enabled.value || HOME.running() || BaritoneLink.working()));
+        BaseGuard.set(HOME.base(), ok && (AFK_MINING.enabled.value || HOME.running() || PROCURE.running() || BaritoneLink.working()));
         for (Module m : ALL) {
             while (m.key.consumeClick()) if (ok) pressed(m, p);
             try {
