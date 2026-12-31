@@ -452,6 +452,10 @@ public final class Procure extends Module {
     private void make(LocalPlayer p) {
         Map<String, Integer> own = own(p);
         List<String> lacking = job.taken().entrySet().stream().filter(e -> own.getOrDefault(e.getKey(), 0) < e.getValue()).map(e -> e.getValue() - own.getOrDefault(e.getKey(), 0) + " " + name(e.getKey())).toList();
+        if (!lacking.isEmpty() && p.getInventory().getFreeSlot() < 0) {
+            end("Das Inventar ist voll");
+            return;
+        }
         if (!lacking.isEmpty()) {
             end((job.taken().keySet().stream().anyMatch(refused::contains) ? "Refined Storage hat nicht alles hergestellt, es fehlt " : "im Lager fehlt jetzt ") + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))));
             return;

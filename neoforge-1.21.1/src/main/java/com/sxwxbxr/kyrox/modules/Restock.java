@@ -471,7 +471,7 @@ public final class Restock extends Module {
     private void fail(LocalPlayer p, String why) {
         Kyrox.LOG.info("Making {} failed: {}", target, why);
         if (order != null) {
-            trouble = target == null ? "Material war nicht zu bekommen" : label(target) + " konnte nicht hergestellt werden";
+            trouble = free(p) == 0 ? "Das Inventar ist voll" : target == null ? "Material war nicht zu bekommen" : label(target) + " konnte nicht hergestellt werden";
             order.clear();
         } else {
             Modules.message(label(target) + " konnte nicht gecraftet werden");
@@ -973,7 +973,8 @@ public final class Restock extends Module {
             drop(at);
             return;
         }
-        if (walked >= WALK || age > 400) {
+        // With a full inventory it would all lie on the ground and vanish.
+        if (walked >= WALK || age > 400 || free(p) < (at == oven && loaded ? 4 : 1)) {
             report();
             drop(at);
             return;

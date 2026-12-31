@@ -2429,6 +2429,13 @@ public final class SelfTest {
         return get(() -> Modules.PROCURE.running());
     }
 
+    /** Fills every free slot. */
+    private void stuff() throws Exception {
+        int free = get(() -> (int) p().getInventory().items.stream().filter(net.minecraft.world.item.ItemStack::isEmpty).count());
+        cmd("give @p dirt " + 64 * free);
+        sleep(5);
+    }
+
     /** Nothing of the work stays in the world, and no material lies around. */
     private boolean tidy() throws Exception {
         return get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-5, -1, -5), p().blockPosition().offset(5, 3, 5))
@@ -2470,7 +2477,23 @@ public final class SelfTest {
         sleep(20);
         check("stops on the button and loses nothing", begun && burning && ended && tidy() && count("raw_iron") + count("iron_ingot") == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", raw " + count("raw_iron") + ", ingots " + count("iron_ingot") + ", furnace " + count("furnace"));
 
-        for (String kind : List.of("chests", "stale", "grid", "ordered", "refused", "mine", "barehanded")) {
+        cmd("clear @p");
+        cmd("give @p oak_log 4");
+        cmd("give @p raw_iron 9");
+        cmd("give @p coal 8");
+        cmd("give @p cobblestone 20");
+        cmd("give @p stone_pickaxe");
+        sleep(10);
+        boolean smelts = order("minecraft:iron_block", 1, 2) && until(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-5, -1, -5), p().blockPosition().offset(5, 3, 5)).anyMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE)), 60);
+        sleep(60);
+        stuff();
+        boolean gaveUp = until(() -> !Modules.PROCURE.running(), 120);
+        sleep(20);
+        boolean stands = get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-6, -1, -6), p().blockPosition().offset(6, 3, 6)).anyMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE)));
+        boolean lies = get(() -> !p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(10)).isEmpty());
+        check("a full inventory at the oven loses nothing", smelts && gaveUp && !lies && (stands || count("raw_iron") + count("iron_ingot") + 9 * count("iron_block") == 9), smelts + " " + gaveUp + ", oven stands " + stands + ", on the ground " + lies + ", iron " + (count("raw_iron") + count("iron_ingot")));
+
+        for (String kind : List.of("chests", "full", "stale", "grid", "ordered", "refused", "mine", "barehanded")) {
             boolean orders = kind.equals("ordered") || kind.equals("refused"), grid = kind.equals("grid") || orders;
             if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
             reset();
@@ -2512,7 +2535,7 @@ public final class SelfTest {
                 Map<String, Integer> all = Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20, "minecraft:oak_log", 20, "minecraft:cobblestone", 64);
                 if (grid) network.put(Stores.REFINED.label, all);
                 if (orders) network.put("Muster in Refined Storage", Map.of("minecraft:oak_planks", 1));
-                else {
+                if (!grid) {
                     chests.put("14 -60 -2 overworld", mine || bare ? Map.of("minecraft:coal", 20) : Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20));
                     chests.put("14 -60 2 overworld", Map.of("minecraft:oak_log", 20, "minecraft:cobblestone", 64));
                 }
@@ -2523,8 +2546,17 @@ public final class SelfTest {
             });
             Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
             if (mine || bare) turn("heimkehr", true);
+            if (kind.equals("chests")) {
+                cmd("give @p raw_iron[custom_name='\"Mine\"'] 3");
+                cmd("give @p iron_sword[enchantments={levels:{sharpness:1}}]");
+                sleep(10);
+                order("minecraft:iron_pickaxe", 6, 0);
+                var much = get(() -> Modules.PROCURE.last());
+                check("leaves a fifth in the storage", much.taken().getOrDefault("minecraft:raw_iron", 0L) == 16 && !much.missing().isEmpty(), much.toString());
+            }
             boolean started = order("minecraft:iron_pickaxe", 2, 2);
             if (orders) check("plans to order, " + kind, get(() -> Modules.PROCURE.last().steps().stream().anyMatch(s -> s.machine().equals("kyrox:network"))), "");
+            if (kind.equals("full")) stuff();
             boolean finished = until(() -> !Modules.PROCURE.running(), 300);
             sleep(20);
             Map<BlockPos, net.minecraft.world.level.block.Block> now = get(SelfTest::house);
@@ -2533,10 +2565,12 @@ public final class SelfTest {
             if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && tidy() && !get(() -> m("afkmining").enabled.value), state);
             else if (kind.equals("refused")) check("gives up when the network cannot make it", started && finished && whole && count("iron_pickaxe") == 0, state);
             else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
+            else if (kind.equals("full")) check("ends with a full inventory, all stays in the chest", started && finished && whole && count("iron_pickaxe") == 0 && tidy() && (inBox(first, "raw_iron") == 20 || inBox(first, "raw_iron") == -1), state);
             else if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
             else {
                 int left = inBox(first, "raw_iron");
                 check("fetches and makes two pickaxes, " + kind, started && finished && whole && count("iron_pickaxe") == 2 && (left == 14 || left == -1) && tidy(), state);
+                if (kind.equals("chests")) check("named and enchanted things stay", count("raw_iron") == 3 && count("iron_sword") == 1, count("raw_iron") + " " + count("iron_sword"));
                 check("leaves the named ingots, " + kind, count("iron_ingot") == 0 && (left == -1 || inBox(first, "iron_ingot") == 2), "");
             }
         }
