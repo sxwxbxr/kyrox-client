@@ -4,6 +4,11 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.2.1 | 31.12.2026 | 1.21.1
+> Schützt deine Einstellungen. An den Funktionen hat sich nichts geändert.
+* Einstellungen: Stürzte das Spiel oder der PC genau beim Speichern ab, konnten alle Einstellungen verloren gehen. Jetzt bleibt immer die alte oder die neue Datei ganz erhalten.
+* Einstellungen: Eine beschädigte Datei überschreibt die Mod nicht mehr mit Vorgaben. Sie liegt danach als «kyrox.properties.bak» im Ordner config.
+
 = 0.2.0 | 31.12.2026 | 1.21.1
 > Erste fertige Version für ATM10. Sie fasst Vorab 1 bis 3 und Prerelease 4 bis 7 zusammen, die Einzelheiten stehen dort.
 > AFK-Mining arbeitet nach einer eingestellten Zeit, besorgt sich neues Werkzeug, mauert sich am Ende ein und meldet sich auf deinem Handy.

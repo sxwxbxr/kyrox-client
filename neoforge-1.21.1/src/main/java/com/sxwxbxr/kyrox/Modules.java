@@ -1,6 +1,7 @@
 package com.sxwxbxr.kyrox;
 
 import com.sxwxbxr.kyrox.core.Notes;
+import com.sxwxbxr.kyrox.core.Saved;
 import com.sxwxbxr.kyrox.core.Setting;
 import com.sxwxbxr.kyrox.modules.AfkMining;
 import com.sxwxbxr.kyrox.modules.Anti;
@@ -16,7 +17,6 @@ import com.sxwxbxr.kyrox.modules.Render;
 import com.sxwxbxr.kyrox.modules.Restock;
 import com.sxwxbxr.kyrox.modules.Shelter;
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -190,19 +190,17 @@ public final class Modules {
 
     public static Properties read(Path file) {
         Properties out = new Properties();
-        if (Files.exists(file)) {
-            try (var in = Files.newBufferedReader(file)) {
-                out.load(in);
-            } catch (IOException | IllegalArgumentException e) {
-                Kyrox.LOG.warn("Cannot read {}", file, e);
-            }
+        try {
+            Saved.read(file, out);
+        } catch (IOException e) {
+            Kyrox.LOG.warn("Cannot read all of {}, it stays as a copy beside it", file, e);
         }
         return out;
     }
 
     public static void write(Path file, Properties values) {
-        try (var out = Files.newBufferedWriter(file)) {
-            values.store(out, "Kyrox Client");
+        try {
+            Saved.write(file, values, "Kyrox Client");
         } catch (IOException e) {
             Kyrox.LOG.warn("Cannot write {}", file, e);
         }
