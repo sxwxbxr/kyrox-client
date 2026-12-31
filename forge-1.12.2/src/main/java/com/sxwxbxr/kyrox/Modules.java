@@ -103,6 +103,7 @@ public final class Modules {
         if (BaritoneLink.loaded()) RlLink.stillBlocks();
         BaritoneLink.setPause(Hands.using() || fighting() || AUTO_FIGHT.holdsJob() || SHELTER.running() || AFK_MINING.storing() || ANTI_FALL.rescuing() || RESTOCK.running());
         BaritoneLink.ownTools(ok && AUTO_TOOL.assigned());
+        if (ok) RlLink.sneakingEyes(p);
         if (ok) BaritoneLink.resume(p.posX, p.posY, p.posZ);
         AFK_MINING.leaveIfWanted(p);
     }

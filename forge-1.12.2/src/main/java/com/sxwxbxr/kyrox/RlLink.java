@@ -28,6 +28,21 @@ public final class RlLink {
         }
     }
 
+    private static boolean raised;
+
+    /** Baritone aims for eyes at 1.54 while sneaking. FermiumMixins lowers them, so it would look past the block it wants to place against and wait forever. */
+    static void sneakingEyes(EntityPlayer p) {
+        if (raised) {
+            p.eyeHeight = p.getDefaultEyeHeight();
+            raised = false;
+        }
+        if (!p.isSneaking() || p.isPlayerSleeping() || p.isElytraFlying() || !BaritoneLink.pathing()) return;
+        float now = p.getEyeHeight();
+        if (now <= 0 || Math.abs(now - 1.54F) < 0.01F) return;
+        p.eyeHeight *= 1.54F / now;
+        raised = true;
+    }
+
     public static boolean firstAid() {
         return FIRST_AID;
     }

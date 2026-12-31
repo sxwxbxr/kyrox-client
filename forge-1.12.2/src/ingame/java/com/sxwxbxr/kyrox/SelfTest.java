@@ -1554,6 +1554,8 @@ public final class SelfTest {
 
     /** A gorge six blocks wide between stone and the only diamond, without a way around it. */
     private void bridge() throws Exception {
+        // With 21 blocks there is no way across; leaving the world would end the test.
+        set("afkmining", "verlassen", false);
         for (String below : Arrays.asList("air", "lava")) for (int blocks : new int[] {64, 21}) {
             reset();
             equip(false);
@@ -1580,7 +1582,7 @@ public final class SelfTest {
             boolean there = until(() -> {
                 if (p() != null && System.currentTimeMillis() - said[0] > 1500) {
                     said[0] = System.currentTimeMillis();
-                    LOG.info("SELFTEST bridging {} s: at {} {} {}, hand {}, sneaking {}, baritone pathing {}", (said[0] - begun) / 1000, p().posX, p().posY, p().posZ, p().getHeldItemMainhand(), p().isSneaking(), BaritoneLink.pathing());
+                    LOG.info("SELFTEST bridging {} s: at {} {} {}, hand {}, sneaking {}, eyes {}, baritone pathing {}", (said[0] - begun) / 1000, p().posX, p().posY, p().posZ, p().getHeldItemMainhand(), p().isSneaking(), p().getEyeHeight(), BaritoneLink.pathing());
                 }
                 return p() == null || count0(net.minecraft.init.Items.DIAMOND) >= 1;
             }, blocks > 30 ? 90 : 15);
@@ -1590,6 +1592,7 @@ public final class SelfTest {
             check("baritone settings are back", get(() -> baritone.api.BaritoneAPI.getSettings().allowPlace.value && baritone.api.BaritoneAPI.getSettings().acceptableThrowawayItems.value.size() < 6), "");
             cmd("fill -3 36 -3 10 50 3 air");
         }
+        set("afkmining", "verlassen", true);
     }
 
     /** What lies in the chests around, asked at the server. */

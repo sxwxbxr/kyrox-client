@@ -2041,7 +2041,8 @@ public final class SelfTest {
             turn("autofight", true);
             on(() -> Modules.SHELTER.start(p(), 0, 1, false));
             boolean closed = until(() -> Modules.SHELTER.closed(), 5);
-            cmd("damage @p 1 minecraft:mob_attack by @e[type=skeleton,limit=1]");
+            // Magic, because the shield would stop a blow.
+            cmd("damage @p 1 minecraft:indirect_magic by @e[type=skeleton,limit=1]");
             boolean out = false;
             float low = 20;
             for (int i = 0; i < 20 && !out && deaths == before; i++) {
