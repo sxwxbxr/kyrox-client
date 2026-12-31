@@ -372,7 +372,7 @@ public final class AfkMining extends Module {
         fled = true;
         String why = leaving + " (" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ", Leben " + Math.round(p.getHealth()) + ")";
         leaving = null;
-        Kyrox.LOG.info("AFK mining left the world: {}, at {}", why, p.blockPosition().toShortString());
+        Kyrox.LOG.info("AFK mining left the world: {}, at {}, {}", why, p.blockPosition().toShortString(), Modules.SHELTER.state(p));
         onDisable(p);
         Component reason = Component.literal(why);
         MC.level.disconnect(reason);

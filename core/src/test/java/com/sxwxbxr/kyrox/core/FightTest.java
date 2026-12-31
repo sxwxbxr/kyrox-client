@@ -187,6 +187,9 @@ class FightTest {
     @Test void lowHealth() {
         assertEquals(Action.HEAL, Fight.decide(self(5, true, false, false), List.of(zombie(1, 8)), List.of(SWORD), after(Style.TIGHT)).action());
         assertEquals(Action.RETREAT, Fight.decide(self(5, false, false, false), List.of(zombie(1, 2)), List.of(SWORD), after(Style.TIGHT)).action());
+        // At arm's length every bite costs more than it brings.
+        assertEquals(Action.HEAL, Fight.decide(new Self(8, 20, 0.5, true, true, false, false, 0, false), List.of(zombie(1, 2.5), zombie(2, 2.5), zombie(3, 2.5)), List.of(SWORD), after(Style.BAD)).action());
+        assertEquals(Action.FIGHT, Fight.decide(new Self(8, 20, 0.5, true, true, false, false, 0, false), List.of(zombie(1, 0.3), zombie(2, 0.5), zombie(3, 0.5)), List.of(SWORD), after(Style.BAD)).action());
         // Healing needs room first.
         assertEquals(Action.RETREAT, Fight.decide(self(5, true, false, false), List.of(zombie(1, 2)), List.of(SWORD), after(Style.TIGHT)).action());
     }

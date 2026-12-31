@@ -21,6 +21,8 @@
 ~ AutoFight: Schwäche und Gift zählen mit, wenn es Angriff und Rückzug abwägt.
 ~ Benennung: Vorabversionen heissen neu «Prerelease».
 * AutoFight: Standen Gegner genau dort, wo die Bunkerwände hinsollen, blieb der Bunker offen und die Figur stand ungeschützt darin. Neu kämpft sie weiter und baut erst, wenn Platz ist.
+* AutoFight: Ass mitten unter Gegnern, statt zuzuschlagen. Steht einer direkt an der Figur, schlägt sie zuerst zu.
+* AFK-Mining: Verliess die Welt, wenn ein Pfeil die Figur gerade hochgestossen hatte. Neu wartet sie die Landung ab und mauert sich dann ein, vor Creepern auch früher.
 * AFK-Mining: Das Schwert blieb nicht in der Hotbar, wenn Baritone eine Spitzhacke holte.
 * AFK-Mining: Verliess die Welt, obwohl die Deckung schon im Bau war.
 * AutoFight: Auf dem Weg nach unten zu einer Hexe blieb die Figur an der Kante stehen und steckte Tränke ein.
@@ -64,7 +66,7 @@
 % AutoFight | Keine Flucht vor Schützen, wenn ein anderer Gegner näher ist als | – | 6 Blöcke | AutoFight~Targets.distance(p, e) < 6)
 % AutoFight | Ausser Sicht gilt, wer nicht gesehen wird bis | – | 48 Blöcke | Escape~seen(p, at, 48)
 % AutoFight | Ausweichen: Gewicht der Fluchtrichtung | 0 | 1,2 | Dodge~1.2 * (dx * gx + dz * gz)
-% AFK-Mining | Deckung, wenn das Leben höchstens so hoch ist | – | stärkster Treffer + Gift + 1 | AutoFight~<= worstHit + poison(p) + 1
+% AFK-Mining | Deckung, wenn das Leben höchstens so hoch ist | – | stärkster Treffer + Gift + 1 | AutoFight~<= soon + poison(p) + 1
 % AFK-Mining | In der Deckung zählt der Lebensverlust der letzten 3 s, aber nur seit | immer | Baubeginn der Deckung | AutoFight~held.lostLately(Modules.SHELTER.age())
 % AFK-Mining | Diese Deckung erneut versuchen nach | – | 5 s | AutoFight~covered = now + 100
 % AFK-Mining | Nach dem Beitreten auf Gegner achten | – | 5 s | AfkMining~++since > 100

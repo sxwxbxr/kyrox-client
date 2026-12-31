@@ -183,6 +183,11 @@ public final class Shelter extends Module {
         return hasBlocks(p) && room(p);
     }
 
+    /** For the log, when there was no cover. */
+    String state(LocalPlayer p) {
+        return "shelter " + phase + " for " + age + " ticks, blocks " + hasBlocks(p) + ", room " + room(p) + ", on ground " + p.onGround();
+    }
+
     private boolean hasBlocks(LocalPlayer p) {
         return broken == null && !failed && p.onGround() && stock(p) >= plan(p, p.blockPosition(), 1, 0).size();
     }
