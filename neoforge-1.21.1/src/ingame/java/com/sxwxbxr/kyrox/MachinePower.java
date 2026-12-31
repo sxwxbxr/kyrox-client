@@ -56,7 +56,7 @@ final class MachinePower {
             var go = Modules.HOME.getClass().getDeclaredMethod("operate", LocalPlayer.class, List.class, BiPredicate.class);
             go.setAccessible(true);
             BiPredicate<String, String> chamber = (kind, block) -> block.equals("mekanism:enrichment_chamber");
-            go.invoke(Modules.HOME, Minecraft.getInstance().player, List.of(new Order.Step("mekanism:enriched_redstone", 4, "mekanism:enriching", Map.of("minecraft:dirt", 4L))), chamber);
+            go.invoke(Modules.HOME, Minecraft.getInstance().player, List.of(new Order.Step("mekanism:enriched_redstone", 4, "mekanism:enriching", Map.of("minecraft:dirt", 4L), 4)), chamber);
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException(e);
         }

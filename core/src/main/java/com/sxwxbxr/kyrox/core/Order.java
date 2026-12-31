@@ -28,8 +28,8 @@ public final class Order {
     /** @param machine what it is made in, see {@link #there} */
     public record Recipe(String result, int count, String machine, List<Input> in) {}
 
-    /** @param made at least as much as is needed @param uses for all goes together */
-    public record Step(String result, long made, String machine, Map<String, Long> uses) {}
+    /** @param made at least as much as is needed @param uses for all goes together @param goes how often the recipe is done */
+    public record Step(String result, long made, String machine, Map<String, Long> uses, long goes) {}
 
     /** @param steps in the order they can be done @param machines that are needed and not there */
     public record Plan(Map<String, Long> taken, List<Step> steps, Map<String, Long> missing, Set<String> machines) {}
@@ -53,6 +53,12 @@ public final class Order {
     /** What may be used of a stock when some percent of it have to stay. */
     public static int usable(int amount, int percent) {
         return amount - (int) Math.ceil(amount * percent / 100.0);
+    }
+
+    /** How much goes into each slot of a machine: the same for all, always enough for whole goes, or a rest stays in every slot. */
+    public static int share(long amount, long goes, int slots, int stack) {
+        long each = Math.max(1, amount / goes);
+        return (int) Math.min((goes + slots - 1) / slots * each, Math.max(1, stack / each) * each);
     }
 
     /** The same steps, but what leads to the first items comes before all others: they are the tools for the rest. */
@@ -90,7 +96,7 @@ public final class Order {
                 long upTo = (sum + each - 1) / each;
                 in.put(item, upTo - given);
                 given = upTo;
-                out.set(out.indexOf(s), new Step(s.result, s.made, s.machine, in));
+                out.set(out.indexOf(s), new Step(s.result, s.made, s.machine, in, s.goes));
             }
             out.remove(c);
         }
@@ -197,7 +203,7 @@ public final class Order {
             Map<String, Long> in = new LinkedHashMap<>();
             for (int i = 0; i < w.picked.length; i++) in.merge(w.picked[i], times * w.recipe.in.get(i).n, Long::sum);
             in.forEach((k, n) -> wanted.merge(rank.get(k), n, Long::sum));
-            steps.add(new Step(item, times * w.recipe.count, w.recipe.machine, in));
+            steps.add(new Step(item, times * w.recipe.count, w.recipe.machine, in, times));
             if (!there.test(w.recipe.machine)) machines.add(w.recipe.machine);
         }
         if (scarce.size() > before) return null;

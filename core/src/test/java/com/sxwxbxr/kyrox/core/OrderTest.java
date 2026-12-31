@@ -117,7 +117,7 @@ class OrderTest {
         Order.Plan p = plan("chest", 1, Map.of("oak", 3));
         assertEquals(Map.of("oak", 3L), p.taken());
         assertEquals(Map.of(), p.missing());
-        assertEquals(new Order.Step("oak", 5, "network", Map.of()), p.steps().get(0));
+        assertEquals(new Order.Step("oak", 5, "network", Map.of(), 5), p.steps().get(0));
     }
 
     @Test void anInfuserTakesTheItemForItsChemical() {
@@ -127,7 +127,7 @@ class OrderTest {
         recipe("steel", 1, "infuser", "1 alloy", "50 gas");
         List<Order.Step> all = Order.infuse(plan("steel", 2, Map.of("dust", 9, "ingot", 9)).steps(), "infuser", "");
         // 20 of the chemical are one dust with 60 left, the 100 after that only need one more.
-        assertEquals(List.of(new Order.Step("alloy", 2, "infuser", Map.of("ingot", 2L, "dust", 1L)), new Order.Step("steel", 2, "infuser", Map.of("alloy", 2L, "dust", 1L))), all);
+        assertEquals(List.of(new Order.Step("alloy", 2, "infuser", Map.of("ingot", 2L, "dust", 1L), 2), new Order.Step("steel", 2, "infuser", Map.of("alloy", 2L, "dust", 1L), 2)), all);
         assertEquals(List.of("ingot", "dust"), List.copyOf(all.get(0).uses().keySet()));
         // What is left in the machine is enough for the second one.
         recipe("plating", 1, "infuser", "1 alloy", "10 gas");
@@ -148,5 +148,15 @@ class OrderTest {
     @Test void aHugeBookEndsInTime() {
         for (int i = 0; i < 30000; i++) recipe("i" + i, 1, "table", "1 i" + (i * 7L + 1) % 30000, "2 i" + (i * 13L + 5) % 30000);
         assertTimeout(java.time.Duration.ofSeconds(5), () -> plan("i0", 64, Map.of("i8", 3)));
+    }
+
+    @Test
+    void everySlotOfAFactoryGetsWholeGoes() {
+        assertEquals(3, Order.share(6, 2, 3, 64));
+        assertEquals(3, Order.share(18, 6, 9, 64));
+        assertEquals(6, Order.share(12, 4, 3, 64));
+        assertEquals(11, Order.share(96, 96, 9, 64));
+        assertEquals(63, Order.share(300, 100, 1, 64));
+        assertEquals(15, Order.share(300, 100, 1, 16));
     }
 }

@@ -487,8 +487,9 @@ public final class Home extends Module {
             if (stuck % 10 == 1) MC.gameMode.handleInventoryMouseClick(m.containerId, o.index, 0, ClickType.QUICK_MOVE, p);
             return Result.GOING;
         }
-        // The same for every slot of a factory, or only one of them works.
-        int share = (int) Math.min(64, (s.uses().get(first) + main.size() - 1) / main.size());
+        int share = Order.share(s.uses().get(first), s.goes(), main.size(), item(first).getDefaultMaxStackSize()), each = (int) (s.uses().get(first) / s.goes());
+        // A slot that got only a part of a go comes first, or the material runs out before it is whole.
+        main = main.stream().sorted(Comparator.comparing(o -> o.getItem().getCount() % each == 0)).toList();
         for (String id : input.keySet()) for (Slot to : id.equals(first) ? main : extra) if (input.get(id) > 0 && (!to.hasItem() || Recipes.id(to.getItem()).equals(id) && to.getItem().getCount() < Math.min(to.getItem().getMaxStackSize(), id.equals(first) ? share : 64)))
             for (Slot from : m.slots) if (from.container == p.getInventory() && from.hasItem() && from.getItem().getComponentsPatch().isEmpty() && Recipes.id(from.getItem()).equals(id)) {
                 if (++stuck > ANSWER) {

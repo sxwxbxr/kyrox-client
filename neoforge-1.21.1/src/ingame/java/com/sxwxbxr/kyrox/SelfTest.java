@@ -2568,10 +2568,10 @@ public final class SelfTest {
                 && p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(8)).isEmpty());
     }
 
-    /** Plans that are carried out: from the bag, from the chest room, from the storage network; one click only asks. */
     /** Written by the block itself after {@link PatternSetup}. */
     private static final String PLANKS = "{patterns:{i0:{components:{\"refinedstorage:crafting_pattern_state\":{fuzzyMode:0b,input:{input:{height:1,items:[{count:1,id:\"minecraft:oak_log\"}],width:1},left:0,top:0}},\"refinedstorage:pattern_state\":{id:[I;531838365,1479557597,-1373225647,-2002099565],type:\"crafting\"}},count:1,id:\"refinedstorage:pattern\"}}}";
 
+    /** Plans that are carried out: from the bag, from the chest room, from the storage network; one click only asks. */
     private void making() throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
         reset();
@@ -2788,8 +2788,8 @@ public final class SelfTest {
             check("mines " + ore + " and makes " + wanted, started && finished && count(wanted) >= n && !get(() -> m("afkmining").enabled.value), started + " " + finished + ", made " + count(wanted) + ", " + notice());
             turn("heimkehr", false);
         }
-        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) for (String kind : List.of("occupied", "twins", "factory", "80 at one")) {
-            boolean one = kind.equals("80 at one"), factory = kind.equals("factory"), occupied = kind.equals("occupied");
+        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) for (String kind : List.of("occupied", "twins", "factory", "three each", "80 at one")) {
+            boolean one = kind.equals("80 at one"), three = kind.equals("three each"), factory = three || kind.equals("factory"), occupied = kind.equals("occupied");
             if ((one || occupied) && server == null) continue;
             plain(marks);
             base(marks, Map.of("minecraft:coal", 1));
@@ -2798,13 +2798,14 @@ public final class SelfTest {
             sleep(20);
             if (one) server.submit(() -> MachinePower.speed(server.overworld(), new BlockPos(9, -60, 4))).join();
             if (occupied) server.submit(() -> MachinePower.put(server.overworld(), new BlockPos(9, -60, 4), new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.DIRT))).join();
-            int n = factory ? 96 : one ? 80 : 3;
-            cmd("give @p redstone " + n);
+            int n = three ? 6 : factory ? 96 : one ? 80 : 3, used = three ? 18 : n;
+            String from = three ? "mekanism:hdpe_pellet" : "redstone", to = three ? "mekanism:hdpe_sheet" : "mekanism:enriched_redstone";
+            cmd("give @p " + from + " " + used);
             cmd("tp @p 1.5 -60 6.5");
             sleep(20);
-            boolean started = order("mekanism:enriched_redstone", n, 2), finished = worked(one ? 700 : 240);
-            int made = count("mekanism:enriched_redstone");
-            check("enriches " + n + ", " + kind, started && finished && made == n && count("redstone") == 0 && count("dirt") == 0, started + " " + finished + ", made " + made + ", redstone " + count("redstone") + ", dirt " + count("dirt") + ", " + notice());
+            boolean started = order(to, n, 2), finished = worked(one ? 700 : 240);
+            int made = count(to);
+            check("enriches " + n + ", " + kind, started && finished && made == n && count(from) == 0 && count("dirt") == 0, started + " " + finished + ", made " + made + ", redstone " + count(from) + ", dirt " + count("dirt") + ", " + notice());
         }
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
