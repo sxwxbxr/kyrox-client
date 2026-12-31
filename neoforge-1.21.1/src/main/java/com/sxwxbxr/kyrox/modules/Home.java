@@ -323,7 +323,8 @@ public final class Home extends Module {
         stock.keep(there::contains);
         if (chests.isEmpty()) return fail(p, "Im Kistenraum steht keine Kiste");
         chest = null;
-        another(p);
+        // Nothing to store and nothing to fetch: that was all.
+        advance(p);
         return Result.GOING;
     }
 

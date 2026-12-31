@@ -150,7 +150,7 @@ public final class SelfTest {
             part(parts, "helpers", this::helpers);
             part(parts, "deathmap", this::deathmap);
             part(parts, "worlds", this::worlds);
-            part(parts, "home", () -> home(parts.contains("long") ? 24 : 8));
+            part(parts, "home", () -> home(parts.contains("long") ? 27 : 9));
             part(parts, "park", this::park);
             part(parts, "phone", this::phone);
             part(parts, "dive", this::dive);
@@ -2230,10 +2230,10 @@ public final class SelfTest {
     /** The base stands between the mine and the start point: the straight way home would go through its walls. */
     private void home(int rounds) throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
-        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid", "time", "typed", "buried");
+        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid", "time", "typed", "buried", "nothing");
         int good = 0;
         for (int round = 0; round < rounds; round++) {
-            String kind = cases.get(round % 8);
+            String kind = cases.get(round % cases.size());
             reset();
             equip(true);
             cmd("gamerule doMobSpawning false");
@@ -2258,7 +2258,7 @@ public final class SelfTest {
             for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], kind.equals("typed") ? "" : marks[i + 1]);
             // Three blocks too high, and no base at all.
             set("heimkehr", "koordinaten", kind.equals("typed") ? "3, -57, 0" : "");
-            set("afkmining", "minuten", kind.equals("time") ? 0.1 : 0.0);
+            set("afkmining", "minuten", kind.equals("time") || kind.equals("nothing") ? 0.1 : 0.0);
             set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
             turn("heimkehr", true);
             turn("afkmining", true);
@@ -2266,6 +2266,7 @@ public final class SelfTest {
             boolean started = get(() -> m("afkmining").enabled.value);
             if (kind.equals("buried")) cmd("fill 18 -60 -4 18 -56 4 stone");
             if (kind.equals("time")) cmd("give @p raw_iron 320");
+            if (kind.equals("nothing")) cmd("give @p cooked_beef 64");
             if (kind.equals("full") || kind.equals("shut") || kind.equals("typed") || kind.equals("buried")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
             if (kind.equals("hungry")) { cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("grid")) { cmd("give @p raw_iron 320"); cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
@@ -2281,6 +2282,7 @@ public final class SelfTest {
                 case "hungry" -> count("bread") >= 32 && end.equals("null");
                 case "toolless" -> count("diamond_pickaxe") == 1 && end.equals("null");
                 case "time" -> count("raw_iron") == 0 && end.contains("Zeit ist um, alles eingelagert");
+                case "nothing" -> end.contains("Zeit ist um");
                 case "typed" -> end.contains("Inventar voll, die Figur ist am Heimziel") && get(() -> p().blockPosition().distManhattan(new BlockPos(3, -60, 0))) <= 1;
                 default -> end.contains("ohne Abbauen");
             };
