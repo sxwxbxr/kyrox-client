@@ -124,6 +124,8 @@ public final class Procure extends Module {
     /** The smelter when it did not work; the next plan takes an oven. */
     private final Set<String> idle = new HashSet<>();
     static final String DEAD = "die Figur ist gestorben";
+    /** The server drops what lay in the crafting field before anything here can take it. */
+    private static final String AWAY = "die Figur ist in einer anderen Dimension. Was im Craftfeld lag, liegt am alten Ort am Boden";
     /** What storage networks held before anything was taken, and which of them were really seen since the start. */
     private final Map<Stores, Map<String, Integer>> shelf = new EnumMap<>(Stores.class);
     private final Set<Stores> sighted = new HashSet<>();
@@ -512,7 +514,7 @@ public final class Procure extends Module {
         make.value = START;
         planned = null;
         String text = trouble == null ? jobName + " im Inventar." : "Beschaffen beendet: " + trouble + ".";
-        if (trouble != null && !trouble.equals(DEAD)) text += (Modules.RESTOCK.elsewhere() || !Modules.HOME.left().isEmpty() ? "" : " Das Material ist im Inventar.") + halfway();
+        if (trouble != null && !trouble.equals(DEAD)) text += (trouble.equals(AWAY) || Modules.RESTOCK.elsewhere() || !Modules.HOME.left().isEmpty() ? "" : " Das Material ist im Inventar.") + halfway();
         text += Modules.RESTOCK.left() + Modules.HOME.left();
         if (before != null && !orders.isEmpty()) {
             text += " Refined Storage stellt weiter her: " + String.join(", ", orders.entrySet().stream().map(e -> e.getValue() + " " + name(e.getKey())).toList()) + ".";
@@ -528,7 +530,7 @@ public final class Procure extends Module {
     private void act(LocalPlayer p) {
         // Another player object: dead and back already, or in another dimension. Mining sees it by itself and tells the phone.
         if ((!p.isAlive() || p != self) && !(phase == Phase.GATHER && Modules.AFK_MINING.enabled.value)) {
-            String why = !p.isAlive() || self.getHealth() <= 0 || self.level().dimension() == p.level().dimension() ? DEAD : "die Figur ist in einer anderen Dimension";
+            String why = !p.isAlive() || self.getHealth() <= 0 || self.level().dimension() == p.level().dimension() ? DEAD : AWAY;
             if (phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.MACHINE) {
                 Modules.HOME.stop(p);
                 BaritoneLink.stop();

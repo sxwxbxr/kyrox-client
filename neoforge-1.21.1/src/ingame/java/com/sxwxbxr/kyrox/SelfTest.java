@@ -151,6 +151,7 @@ public final class SelfTest {
             part(parts, "deathmap", this::deathmap);
             part(parts, "worlds", this::worlds);
             part(parts, "procure", this::procure);
+            part(parts, "away", this::away);
             part(parts, "making", this::making);
             part(parts, "machines", this::machines);
             part(parts, "home", () -> home(parts.contains("long") ? 27 : 9));
@@ -2512,9 +2513,12 @@ public final class SelfTest {
         String text = told("anderen Dimension");
         sleep(60);
         boolean clean = get(() -> !Modules.PROCURE.running() && !Modules.RESTOCK.running() && java.util.stream.IntStream.rangeClosed(1, 4).noneMatch(i -> p().inventoryMenu.getSlot(i).hasItem()));
+        var server = MC().getSingleplayerServer();
+        // The server drops the field where the player stood.
+        int ground = server == null ? -1 : server.submit(() -> server.overworld().getEntities(net.minecraft.world.entity.EntityType.ITEM, i -> i.getItem().is(net.minecraft.world.item.Items.OAK_LOG)).stream().mapToInt(i -> i.getItem().getCount()).sum()).join();
         // In halves of a plank.
         int wood = count("oak_log") * 8 + count("oak_planks") * 2 + count("crafting_table") * 8 + count("stick");
-        check("ends in another dimension with nothing left in the crafting field", began && field && clean && wood == 32 && text.contains("anderen Dimension"), began + " " + field + " " + clean + ", wood " + wood + ", " + text);
+        check("ends in another dimension and tells where the crafting field went", began && field && clean && (ground < 0 || wood + ground * 8 == 32) && text.contains("am Boden") && !text.contains("ist im Inventar"), began + " " + field + " " + clean + ", wood " + wood + ", logs on the ground " + ground + ", " + text);
         cmd("execute in minecraft:overworld run tp @p 0.5 -60 0.5");
         until(() -> MC().level.dimension() == net.minecraft.world.level.Level.OVERWORLD, 60);
         sleep(40);
