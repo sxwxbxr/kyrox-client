@@ -96,6 +96,7 @@ public final class AfkMining extends Module {
 
     public AfkMining() {
         super(Category.BARITONE, "afkmining", "AFK-Mining");
+        places.perWorld = true;
     }
 
     private static List<String> blocks() {

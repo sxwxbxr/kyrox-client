@@ -179,7 +179,11 @@ public final class Modules {
         seen = stored.isEmpty() ? Notes.all().get(0).id() : stored.getProperty("menue.version", "");
         for (Module m : ALL) {
             m.enabled.load(stored.getProperty(m.id + ".an"));
-            for (Setting<?> s : m.settings) if (!s.perWorld) s.load(stored.getProperty(m.id + "." + s.key));
+            for (Setting<?> s : m.settings) {
+                String key = m.id + "." + s.key, value = stored.getProperty(key);
+                if (!s.perWorld) s.load(value);
+                else if (value != null) older.put(key, value);
+            }
         }
         // Never starts by itself after a crash.
         AFK_MINING.enabled.value = false;
@@ -193,6 +197,7 @@ public final class Modules {
             out.setProperty(m.id + ".an", m.enabled.save());
             for (Setting<?> s : m.settings) if (!s.perWorld) out.setProperty(m.id + "." + s.key, s.save());
         }
+        older.forEach(out::setProperty);
         write(FILE, out);
         if (world == null) return;
         Properties here = new Properties();
@@ -201,6 +206,8 @@ public final class Modules {
         if (!here.isEmpty() || Files.exists(file)) write(file, here);
     }
 
+    /** Was one for all worlds before 0.3, now belongs to the first world that is entered. */
+    private static final java.util.Map<String, String> older = new java.util.HashMap<>();
     private static Object level;
     /** The world the player is in, null when it cannot be told apart from others. */
     private static String world;
@@ -212,9 +219,13 @@ public final class Modules {
         Properties stored = id == null ? new Properties() : read(file("welt"));
         for (Module m : ALL) for (Setting<?> s : m.settings) if (s.perWorld) {
             s.reset();
-            s.load(stored.getProperty(m.id + "." + s.key));
+            String key = m.id + "." + s.key;
+            s.load(stored.getProperty(key, id == null ? null : older.get(key)));
         }
         HOME.moved();
+        if (id == null || older.isEmpty()) return;
+        older.clear();
+        save();
     }
 
     public static boolean known() {

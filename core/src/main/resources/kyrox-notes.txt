@@ -11,6 +11,7 @@
 + Basisschutz: In der markierten Basis bauen Kyrox und Baritone nichts ab und setzen nichts. Findet die Figur ohne Abbauen keinen Weg, bleibt sie stehen und meldet es. Von Hand kannst du dort weiterhin alles tun.
 + Lager durchsuchen: Zeigt, in welcher Kiste oder welchem Refined-Storage-Gitter im Kistenraum etwas liegt, Stand des letzten Besuchs.
 + Heimkehren: Die Markierungen und der Inhalt der Kisten gelten je Welt und Server. In einer anderen Welt geht die Figur nicht heim, bis du dort markierst.
+~ AFK-Mining: Auch «Kisten mit Erzen» gilt je Welt und Server. Deine bisherige Liste übernimmt die erste Welt, die du öffnest.
 ~ Baritone: In der markierten Basis gräbt es auch bei eigenen Aufträgen nichts ab.
 ! Heimkehren: Das Ziel muss in derselben Dimension liegen wie die Mine.
 ! Basisschutz: Zertrampelte Felder und Explosionen verhindert er nicht.
