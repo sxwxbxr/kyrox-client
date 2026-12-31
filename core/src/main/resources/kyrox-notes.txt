@@ -11,10 +11,14 @@
 + Item Beschaffen: Craftet und schmilzt am Startpunkt vor der Basis und packt Werkbank und Ofen danach wieder ein.
 + Item Beschaffen: Fehlende Erze und Stein baut es vom Startpunkt aus selbst ab. Das macht AFK-Mining mit allen seinen Schutzfunktionen, danach geht die Figur heim und arbeitet weiter. Heimkehren muss dafür eingeschaltet und markiert sein.
 + Item Beschaffen: Hat Refined Storage ein Muster für ein Item, bestellt es dort. Kommt eine Minute lang nichts, bricht es ab und plant beim nächsten Mal ohne dieses Muster.
++ Warnungen: Melden auch, wenn getragene Rüstung oder die Elytra fast kaputt ist, auch die Elytra in einem Curios-Platz. Es gilt «Warnen ab übrigen Nutzungen», höchstens ein Viertel der Haltbarkeit.
+~ Warnungen: Kommen mehrere zugleich, stehen alle in einem Hinweis. Vorher verdeckte die letzte die anderen.
 ~ Item Beschaffen: Der Plan zählt Werkbank, Ofen und Kohle mit, wenn die Schritte sie brauchen.
 ! Item Beschaffen: Andere Maschinen als den Ofen bedient es noch nicht. Holz, Sand und Material aus Nether und End baut es nicht ab.
 ! Item Beschaffen: Ein AE2-Lager nutzt es nur mit einem getragenen Wireless Terminal, bestellen kann es dort nicht.
+# Warnungen | Rüstung und Elytra fast kaputt | – | an | Warnings.ruestung=true
 # Item Beschaffen | In Refined Storage bestellen | – | an | Procure.bestellen=true
+* Werkzeug-Nachschub: War das Inventar beim Einpacken voll, lag der Ofen samt Inhalt danach am Boden. Jetzt bleibt er stehen und die Figur meldet, wo.
 % Item Beschaffen | Freie Plätze für Zwischenprodukte | – | 3 | Procure#ROOM=3
 % Item Beschaffen | Abbauen endet ohne neues Material nach | – | 10 Minuten | AfkMining#NO_GAIN=12000/1200
 % Item Beschaffen | Eine Bestellung gilt als gescheitert nach | – | 60 Sekunden ohne neues Item | Procure#PATIENCE=1200/20

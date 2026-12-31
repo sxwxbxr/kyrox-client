@@ -108,6 +108,18 @@ class OrderTest {
         assertEquals(Map.of("birch", 8L), plan("chest", 1, Map.of("birch", 9, "oak", 2)).taken());
     }
 
+    /** A recipe without material is an order; the stock still goes first. */
+    @Test void ordersBeforeItMakes() {
+        machines.add("network");
+        recipe("oak", 1, "network");
+        recipe("birch", 4, "table", "1 log");
+        recipe("chest", 1, "table", "8 oak|birch");
+        Order.Plan p = plan("chest", 1, Map.of("oak", 3));
+        assertEquals(Map.of("oak", 3L), p.taken());
+        assertEquals(Map.of(), p.missing());
+        assertEquals(new Order.Step("oak", 5, "network", Map.of()), p.steps().get(0));
+    }
+
     @Test void someOfTheStorageStays() {
         assertEquals(80, Order.usable(100, 20));
         assertEquals(0, Order.usable(1, 20));
