@@ -2502,8 +2502,8 @@ public final class SelfTest {
         boolean lies = get(() -> !p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(10)).isEmpty());
         check("a full inventory at the oven loses nothing", smelts && gaveUp && !lies && (stands || count("raw_iron") + count("iron_ingot") + 9 * count("iron_block") == 9), smelts + " " + gaveUp + ", oven stands " + stands + ", on the ground " + lies + ", iron " + (count("raw_iron") + count("iron_ingot")));
 
-        for (String kind : List.of("chests", "full", "stale", "grid", "ordered", "refused", "mine", "barehanded")) {
-            boolean orders = kind.equals("ordered") || kind.equals("refused"), grid = kind.equals("grid") || orders;
+        for (String kind : List.of("chests", "full", "stale", "grid", "ordered", "refused", "forgotten", "mine", "barehanded")) {
+            boolean orders = kind.equals("ordered") || kind.equals("refused") || kind.equals("forgotten"), grid = kind.equals("grid") || orders;
             if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
             reset();
             cmd("clear @p");
@@ -2524,9 +2524,10 @@ public final class SelfTest {
                 if (orders) {
                     var server = MC().getSingleplayerServer();
                     if (server == null) continue;
-                    cmd("setblock 13 -60 4 refinedstorage:autocrafter");
+                    // Its front does not connect.
+                    cmd("setblock 13 -60 4 refinedstorage:autocrafter[direction=south]");
                     sleep(10);
-                    server.submit(() -> {
+                    if (!kind.equals("forgotten")) server.submit(() -> {
                         try { PatternSetup.planks(server.overworld(), new BlockPos(13, -60, 4)); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
                     }).join();
                 }
@@ -2572,7 +2573,7 @@ public final class SelfTest {
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
             String state = started + " " + finished + ", pickaxes " + count("iron_pickaxe") + ", raw iron in the chest " + inBox(first, "raw_iron") + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
             if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && tidy() && !get(() -> m("afkmining").enabled.value), state);
-            else if (kind.equals("refused")) check("gives up when the network cannot make it", started && finished && whole && count("iron_pickaxe") == 0, state);
+            else if (kind.equals("refused") || kind.equals("forgotten")) check("gives up when the network cannot make it, " + kind, started && finished && whole && count("iron_pickaxe") == 0, state);
             else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
             else if (kind.equals("full")) check("ends with a full inventory, all stays in the chest", started && finished && whole && count("iron_pickaxe") == 0 && tidy() && (inBox(first, "raw_iron") == 20 || inBox(first, "raw_iron") == -1), state);
             else if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
