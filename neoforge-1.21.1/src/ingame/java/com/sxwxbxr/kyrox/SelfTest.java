@@ -156,7 +156,8 @@ public final class SelfTest {
             part(parts, "away", this::away);
             part(parts, "sources", this::sources);
             part(parts, "fields", this::fields);
-            part(parts, "hunt", this::hunt);
+            part(parts, "hunt", () -> hunt(List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "moved into the base", "only the right ones", "dead", "left", "night")));
+            part(parts, "den", () -> hunt(List.of("den 1", "den 2", "den 3")));
             part(parts, "disks", this::disks);
             part(parts, "making", this::making);
             part(parts, "machines", this::machines);
@@ -2892,13 +2893,13 @@ public final class SelfTest {
     }
 
     /** Drops of monsters from a marked place: alone, together with ore, and the reasons not to go. */
-    private void hunt() throws Exception {
+    private void hunt(List<String> kinds) throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
         // A value of its own shows whether the list comes back too.
         on(() -> baritone.api.BaritoneAPI.getSettings().allowBreakAnyway.value = new java.util.ArrayList<>(List.of(net.minecraft.world.level.block.Blocks.DIRT)));
         String rights = digging();
         if (SERVER == null) world = MC().getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
-        for (String kind : List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "moved into the base", "only the right ones", "dead", "left", "night")) {
+        for (String kind : kinds) {
             plain(marks);
             base(marks, Map.of("minecraft:oak_log", 20, "minecraft:coal", 8, "minecraft:cobblestone", 32));
             equip(true);
@@ -2911,6 +2912,15 @@ public final class SelfTest {
                 set("heimkehr", "jagd2", (base ? "12 -60 3" : "-32 -60 12") + " overworld");
             }
             if (both) cmd("fill -4 -60 -14 2 -60 -14 iron_ore");
+            // A closed room with a spawner and one way in, the player waits inside.
+            boolean den = kind.startsWith("den");
+            if (den) {
+                cmd("fill -33 -61 -1 -20 -56 11 stone_bricks hollow");
+                cmd("fill -20 -60 5 -20 -59 5 air");
+                cmd("setblock -28 -60 5 spawner{SpawnData:{entity:{id:\"minecraft:skeleton\"}}}");
+                set("heimkehr", "jagd1", "-22 -60 5 overworld");
+                set("heimkehr", "jagd2", "-32 -60 10 overworld");
+            }
             if (walled) cmd("fill -22 -61 -2 -18 -57 2 obsidian hollow");
             turn("heimkehr", true);
             cmd("tp @p 1.5 -60 6.5");
@@ -2926,7 +2936,7 @@ public final class SelfTest {
                 set("heimkehr", "jagd2", "12 -60 3 overworld");
             }
             float low = 20;
-            for (int i = 0; i < (night ? 9000 : 2400) && !over; i++) {
+            for (int i = 0; i < (night || den ? 9000 : 2400) && !over; i++) {
                 sleep(2);
                 if (get(() -> p() == null)) {
                     // In the night leaving in time is what it is meant to do.
@@ -2937,7 +2947,7 @@ public final class SelfTest {
                 over = !get(() -> Modules.PROCURE.running());
                 boolean there = get(() -> p().getX() < -14);
                 if (night && i % 600 == 0) LOG.info("SELFTEST night: health {}, bones {}, enemies {}, at {}, {}", get(() -> p().getHealth()), count("bone"), get(() -> Targets.near(p(), 32, false, false, false).size()), get(() -> p().blockPosition().toShortString()), get(() -> Modules.AUTO_FIGHT.status()));
-                if (over || !there || night || i % 40 != 0) continue;
+                if (over || !there || night || den || i % 40 != 0) continue;
                 if (kind.equals("stopped")) press();
                 else if (kind.equals("dead")) cmd("kill @p");
                 // The world is left when something that protects has failed.
