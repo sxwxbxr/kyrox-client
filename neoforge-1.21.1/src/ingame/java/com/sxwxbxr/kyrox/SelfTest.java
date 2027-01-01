@@ -154,6 +154,7 @@ public final class SelfTest {
             part(parts, "away", this::away);
             part(parts, "sources", this::sources);
             part(parts, "fields", this::fields);
+            part(parts, "hunt", this::hunt);
             part(parts, "disks", this::disks);
             part(parts, "making", this::making);
             part(parts, "machines", this::machines);
@@ -2867,6 +2868,72 @@ public final class SelfTest {
             int made = count(to);
             check("enriches " + n + ", " + kind, started && finished && made == n && count(from) == 0 && count("dirt") == 0, started + " " + finished + ", made " + made + ", redstone " + count(from) + ", dirt " + count("dirt") + ", " + notice());
         }
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> MC().setScreen(null));
+    }
+
+    /** Drops of monsters from a marked place: alone, together with ore, and the reasons not to go. */
+    private void hunt() throws Exception {
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
+        for (String kind : List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "night")) {
+            plain(marks);
+            base(marks, Map.of("minecraft:oak_log", 20, "minecraft:coal", 8, "minecraft:cobblestone", 32));
+            equip(true);
+            cmd("time set midnight");
+            boolean night = kind.equals("night");
+            cmd("difficulty " + (night && Boolean.getBoolean("kyrox.selftest.hard") ? "hard" : "normal"));
+            boolean both = kind.equals("string and iron"), base = kind.equals("in the base"), walled = kind.equals("walled off");
+            if (!kind.equals("unmarked")) {
+                set("heimkehr", "jagd1", (base ? "9 -60 0" : "-20 -60 0") + " overworld");
+                set("heimkehr", "jagd2", (base ? "12 -60 3" : "-32 -60 12") + " overworld");
+            }
+            if (both) cmd("fill -4 -60 -14 2 -60 -14 iron_ore");
+            if (walled) cmd("fill -22 -61 -2 -18 -57 2 obsidian hollow");
+            turn("heimkehr", true);
+            cmd("tp @p 1.5 -60 6.5");
+            sleep(40);
+            Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
+            String wanted = both ? "crossbow" : "bone_block";
+            if (night) cmd("gamerule doMobSpawning true");
+            int before = deaths;
+            long since = System.currentTimeMillis();
+            boolean started = order("minecraft:" + wanted, 1, 2), over = false;
+            float low = 20;
+            for (int i = 0; i < (night ? 9000 : 2400) && !over; i++) {
+                sleep(2);
+                if (get(() -> p() == null)) {
+                    // Leaving in time is what it is meant to do; the connection is then told as lost.
+                    check("gets through the night alive", deaths == before, "left the world after " + (System.currentTimeMillis() - since) / 1000 + " s, lowest health " + low);
+                    return;
+                }
+                low = Math.min(low, get(() -> p().getHealth()));
+                over = !get(() -> Modules.PROCURE.running());
+                boolean there = get(() -> p().getX() < -14);
+                if (night && i % 600 == 0) LOG.info("SELFTEST night: health {}, bones {}, enemies {}, at {}, {}", get(() -> p().getHealth()), count("bone"), get(() -> Targets.near(p(), 32, false, false, false).size()), get(() -> p().blockPosition().toShortString()), get(() -> Modules.AUTO_FIGHT.status()));
+                if (over || !there || night || i % 40 != 0) continue;
+                if (kind.equals("stopped")) press();
+                else if (!walled && alive(both ? "spider" : "skeleton") < 2) cmd("summon " + (both ? "spider" : "skeleton") + " -28 -60 " + (3 + i / 40 % 8));
+            }
+            sleep(20);
+            cmd("gamerule doMobSpawning false");
+            String told = notice();
+            var now = get(SelfTest::house);
+            boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at)), off = !get(() -> m("afkmining").enabled.value);
+            String state = started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, has " + count(wanted) + ", bones " + count("bone") + ", string " + count("string") + ", lowest health " + low + ", base whole " + whole + ", mining off " + off + ", at " + get(() -> p().blockPosition().toShortString()) + ", " + told;
+            boolean fine = over && whole && deaths == before;
+            switch (kind) {
+                case "unmarked" -> check("hunts nothing without marks", fine && !started && told.contains("Jagdplatz"), state);
+                case "in the base" -> check("does not hunt in the base", fine && !started && told.contains("in der Basis"), state);
+                case "walled off" -> check("no way to the place for hunting", fine && started && off && count(wanted) == 0 && told.contains("Kein Weg zum Jagdplatz"), state);
+                case "stopped" -> check("the button ends the hunt", fine && started && off && told.contains("abgebrochen"), state);
+                default -> check("hunts for " + kind, fine && started && off && count(wanted) >= 1, state);
+            }
+            turn("heimkehr", false);
+            for (String m : List.of("jagd1", "jagd2")) set("heimkehr", m, "");
+            cmd("kill @e[type=!player]");
+        }
+        cmd("time set noon");
+        cmd("difficulty normal");
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
     }

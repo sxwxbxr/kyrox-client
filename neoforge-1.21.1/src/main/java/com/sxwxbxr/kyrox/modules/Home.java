@@ -55,6 +55,7 @@ public final class Home extends Module {
     private final Setting.Places waypoints = places("wegpunkte", "Oder JourneyMap-Wegpunkt", line -> chosen(line));
     private final Setting.Spot room1 = spot("lager1", "Kistenraum, erste Ecke"), room2 = spot("lager2", "Kistenraum, gegenüberliegende Ecke");
     private final Setting.Spot field1 = spot("feld1", "Feld, erste Ecke"), field2 = spot("feld2", "Feld, gegenüberliegende Ecke");
+    private final Setting.Spot hunt1 = spot("jagd1", "Jagdplatz, erste Ecke (hier wartet die Figur)"), hunt2 = spot("jagd2", "Jagdplatz, gegenüberliegende Ecke");
     private final Setting.Num meals = num("essen", "Essen mitnehmen", 32, 8, 128, 8);
 
     private final Setting.Text query = text("suche", "Lager durchsuchen", "");
@@ -112,7 +113,7 @@ public final class Home extends Module {
         waypoints.none = "Keine in dieser Dimension";
         waypoints.act = "NEHMEN";
         found.own = waypoints.own = false;
-        for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2, field1, field2)) s.perWorld = true;
+        for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2, field1, field2, hunt1, hunt2)) s.perWorld = true;
     }
 
     public void waypoints(java.util.function.Function<LocalPlayer, List<String>> source) {
@@ -161,7 +162,25 @@ public final class Home extends Module {
     /** The marked field, null without one or when it is too large. */
     public Zone field() {
         Zone z = Zone.between(field1.value, field2.value);
-        return z == null || (long) (z.x2() - z.x1() + 1) * (z.y2() - z.y1() + 1) * (z.z2() - z.z1() + 1) > LARGEST ? null : z;
+        return z == null || z.blocks() > LARGEST ? null : z;
+    }
+
+    /** @return why the marked field does not count, or null */
+    String oversized() {
+        Zone z = Zone.between(field1.value, field2.value);
+        return z == null || z.blocks() <= LARGEST ? null : "Das markierte Feld hat " + z.blocks() + " Blöcke, höchstens " + LARGEST + " gehen";
+    }
+
+    /** Where monsters are hunted, null without marks; they are made on the floor. */
+    Zone hunting() {
+        Zone z = Zone.between(hunt1.value, hunt2.value);
+        return z == null ? null : z.grow(0, 2, 3);
+    }
+
+    /** The first mark, where the hunter waits. */
+    BlockPos post() {
+        Zone.Spot s = Zone.Spot.read(hunt1.value);
+        return new BlockPos(s.x(), s.y(), s.z());
     }
 
     private Zone room() {

@@ -53,7 +53,7 @@ public final class Procure extends Module {
     private static final String START = "HERSTELLEN", SURE = "WIRKLICH?", STOP = "ABBRECHEN";
     /** Stands for the wanted items together with the tools for the work; never an item. */
     private static final String ALL = "kyrox:all", SMELT = "minecraft:smelting", COAL = "minecraft:coal", CHARCOAL = "minecraft:charcoal", STICK = "crafting_on_a_stick:crafting_table";
-    /** What something from the marked field costs in a plan, as much as raw material. */
+    /** What something from the marked field or place for hunting costs in a plan, as much as raw material. */
     private static final double HARVEST = 10;
     /** Slots that stay free for what is made on the way. */
     private static final int ROOM = 3;
@@ -109,6 +109,8 @@ public final class Procure extends Module {
     /** Of the job: what the field has to give. */
     private final Map<String, Integer> reap = new HashMap<>();
     private final Field field = new Field();
+    /** Of the job: what monsters have to give. */
+    private final Map<String, Integer> prey = new HashMap<>();
     /** Still to come out of the storage network, and what was there before the order; null until it is sent. */
     private final Map<String, Integer> orders = new HashMap<>();
     private Map<String, Integer> before;
@@ -241,7 +243,7 @@ public final class Procure extends Module {
         for (Module m : List.of(this, Modules.HOME, Modules.RESTOCK)) if (m.broken != null) return m.name + ": " + m.broken;
         if (plan == null) return "Wähle zuerst ein Item";
         if (!plan.machines().isEmpty()) return "Es fehlt noch etwas, siehe «Fehlt»";
-        for (String id : plan.missing().keySet()) if (ores(id).isEmpty() && !grows(id)) return Modules.HOME.unseen() && seen.at(Stores.REFINED.label).isEmpty() ? "Kyrox kennt dein Lager noch nicht: öffne die Kisten oder das Terminal im Kistenraum einmal" : name(id) + " fehlt, das kann Kyrox weder abbauen noch im markierten Feld ernten";
+        for (String id : plan.missing().keySet()) if (ores(id).isEmpty() && !grows(id) && !hunts(id)) return seen.at(FIELD).containsKey(id) ? NO_FIELD : Modules.HOME.unseen() && seen.at(Stores.REFINED.label).isEmpty() ? "Kyrox kennt dein Lager noch nicht: öffne die Kisten oder das Terminal im Kistenraum einmal" : Prey.DROPS.contains(id) ? name(id) + " fehlt. Markiere bei Heimkehren einen Jagdplatz in dieser Dimension, dann jagt die Figur dort" : Modules.HOME.oversized() != null ? Modules.HOME.oversized() : name(id) + " fehlt, das kann Kyrox weder abbauen noch im markierten Feld ernten";
         if (Modules.AFK_MINING.enabled.value) return "Zuerst AFK-Mining ausschalten";
         if (Modules.HOME.running() || Modules.RESTOCK.running()) return "Die Figur ist gerade beschäftigt";
         Map<String, Integer> ordered = new HashMap<>();
@@ -274,8 +276,12 @@ public final class Procure extends Module {
         if (!BaritoneLink.loaded()) return "Für den Weg fehlt Baritone";
         String home = Modules.HOME.only() ? "Basis und Kistenraum sind nicht markiert" : Modules.HOME.incomplete();
         if (home != null) return "Heimkehren: " + home;
-        if (mined.keySet().stream().anyMatch(this::grows) && !reachable(Modules.HOME.base().dimension())) return NO_FIELD;
-        if (mined.keySet().stream().anyMatch(id -> !grows(id)) && !Modules.HOME.active()) return "Zum Abbauen muss Heimkehren eingeschaltet sein";
+        if (mined.keySet().stream().anyMatch(id -> !grows(id)) && !Modules.HOME.active()) return "Zum Abbauen und Jagen muss Heimkehren eingeschaltet sein";
+        if (mined.keySet().stream().anyMatch(this::hunts)) {
+            Zone hunting = Modules.HOME.hunting(), plants = Modules.HOME.field();
+            // No shelter can be built in the base, and a fight tramples the field.
+            if (hunting.overlaps(Modules.HOME.walls()) || plants != null && hunting.overlaps(plants.grow(0, 1, 1))) return "Der Jagdplatz liegt in der Basis oder im Feld, markiere ihn ausserhalb";
+        }
         return p.level().dimension().location().getPath().equals(Modules.HOME.base().dimension()) ? null : "Dafür musst du in der Dimension deiner Basis sein";
     }
 
@@ -323,8 +329,23 @@ public final class Procure extends Module {
         return z != null && z.dimension().equals(dimension);
     }
 
+    /** A field in another dimension gives nothing now. */
+    private Set<String> grown() {
+        return MC.level != null && reachable(MC.level.dimension().location().getPath()) ? seen.at(FIELD).keySet() : Set.of();
+    }
+
     private boolean grows(String id) {
-        return seen.at(FIELD).containsKey(id);
+        return grown().contains(id);
+    }
+
+    /** What can be had from monsters at the marked place. Nether and End are too dangerous for now. */
+    private static Set<String> hunted() {
+        Zone z = Modules.HOME.hunting();
+        return z != null && MC.level != null && MC.level.dimension() != Level.NETHER && MC.level.dimension() != Level.END && z.dimension().equals(MC.level.dimension().location().getPath()) ? Prey.DROPS : Set.of();
+    }
+
+    private boolean hunts(String id) {
+        return !grows(id) && hunted().contains(id);
     }
 
     /** The blocks an item can be mined from here, by the common tags; empty when there are none. */
@@ -358,6 +379,7 @@ public final class Procure extends Module {
         MC.setScreen(null);
         gather.clear();
         reap.clear();
+        prey.clear();
         field.fresh();
         keep.clear();
         orders.clear();
@@ -388,12 +410,12 @@ public final class Procure extends Module {
         Map<String, Long> all = new TreeMap<>(job.taken());
         job.missing().forEach((id, n) -> {
             all.merge(id, n, Long::sum);
-            (grows(id) ? reap : gather).put(id, (int) (own.getOrDefault(id, 0) + n));
+            (grows(id) ? reap : hunts(id) ? prey : gather).put(id, (int) (own.getOrDefault(id, 0) + n));
         });
-        all.forEach((id, n) -> keep.put(id, (int) Math.max(n, Math.max(gather.getOrDefault(id, 0), reap.getOrDefault(id, 0)))));
+        all.forEach((id, n) -> keep.put(id, (int) Math.max(n, Math.max(gather.getOrDefault(id, 0), Math.max(prey.getOrDefault(id, 0), reap.getOrDefault(id, 0))))));
         // Once it is mined it is there like everything else.
         job = new Order.Plan(all, job.steps(), Map.of(), job.machines());
-        Kyrox.LOG.info("Making {}: mining {}, harvesting {}", jobName, gather, reap);
+        Kyrox.LOG.info("Making {}: mining {}, harvesting {}, hunting {}", jobName, gather, reap, prey);
         phase = Phase.WALK;
         Modules.HOME.fetch(p, Map.of());
     }
@@ -574,8 +596,16 @@ public final class Procure extends Module {
             String over = Modules.AFK_MINING.gathered();
             if (over == null) return;
             Map<String, Integer> own = own(p);
-            if (!Modules.AFK_MINING.enabled.value && gather.entrySet().stream().allMatch(e -> own.getOrDefault(e.getKey(), 0) >= e.getValue())) fetch(p);
-            else end(over);
+            Map<String, Integer> done = prey.isEmpty() ? gather : prey;
+            if (Modules.AFK_MINING.enabled.value || !done.entrySet().stream().allMatch(e -> own.getOrDefault(e.getKey(), 0) >= e.getValue())) {
+                end(over);
+                return;
+            }
+            // Not before it has really ended, or it would not notice that it is switched on again.
+            if (Modules.AFK_MINING.active()) return;
+            done.clear();
+            if (gather.isEmpty()) fetch(p);
+            else gather(p);
             return;
         }
         if (Modules.AFK_MINING.enabled.value && walking()) {
@@ -603,14 +633,13 @@ public final class Procure extends Module {
                         }
                         phase = Phase.HARVEST;
                         field.start(p, reap, Modules.HOME.field());
-                    } else if (gather.isEmpty()) {
+                    } else if (gather.isEmpty() && prey.isEmpty()) {
                         field.stop(p);
                         BaritoneLink.stop();
                         fetch(p);
                     } else {
                         if (phase == Phase.HARVEST) field.stop(p);
-                        phase = Phase.GATHER;
-                        Modules.AFK_MINING.gather(gather, gather.keySet().stream().collect(java.util.stream.Collectors.toMap(id -> id, Procure::ores)));
+                        gather(p);
                     }
                 }
             }
@@ -646,6 +675,17 @@ public final class Procure extends Module {
         }
         phase = Phase.FETCH;
         Modules.HOME.fetch(p, rest);
+    }
+
+    /** From monsters first, then out of the ground; AFK mining looks after the player in both. */
+    private void gather(LocalPlayer p) {
+        if (!prey.isEmpty() && Modules.HOME.hunting() == null) {
+            abort(p, "Der Jagdplatz ist nicht mehr markiert");
+            return;
+        }
+        phase = Phase.GATHER;
+        if (!prey.isEmpty()) Modules.AFK_MINING.hunt(Map.copyOf(prey), new Prey(Modules.HOME.post(), Modules.HOME.hunting()));
+        else Modules.AFK_MINING.gather(Map.copyOf(gather), gather.keySet().stream().collect(java.util.stream.Collectors.toMap(id -> id, Procure::ores)));
     }
 
     private void make(LocalPlayer p) {
@@ -743,7 +783,7 @@ public final class Procure extends Module {
         if (wanted == null) return;
         if (p.tickCount % 40 == 0 || planned == null) machines(p);
         Map<String, Integer> have = have(p);
-        String now = wanted + " " + amount.asInt() + " " + have.hashCode() + " " + seen.at(MACHINES).keySet() + " " + seen.at(FIELD).keySet() + " " + (network.value ? seen.at(PATTERNS).size() : 0) + " " + refused + " " + idle;
+        String now = wanted + " " + amount.asInt() + " " + have.hashCode() + " " + seen.at(MACHINES).keySet() + " " + grown() + " " + hunted() + " " + (network.value ? seen.at(PATTERNS).size() : 0) + " " + refused + " " + idle;
         if (now.equals(planned)) return;
         planned = now;
         plan(p, have);
@@ -848,7 +888,7 @@ public final class Procure extends Module {
         var manager = p.level().getRecipeManager();
         var all = manager.getRecipes();
         var access = p.registryAccess();
-        Set<String> standing = Set.copyOf(seen.at(MACHINES).keySet()), grown = Set.copyOf(seen.at(FIELD).keySet());
+        Set<String> standing = Set.copyOf(seen.at(MACHINES).keySet()), grown = Set.copyOf(grown()), hunted = hunted();
         Map<String, Boolean> ready = new HashMap<>();
         Map<String, Set<String>> known = catalysts;
         List<Order.Recipe> whole = new ArrayList<>();
@@ -863,7 +903,7 @@ public final class Procure extends Module {
             }
             // An oven is brought along or made, so smelting is always possible.
             Order planner = new Order(id -> id.equals(ALL) ? whole : patterns.contains(id) ? List.of(new Order.Recipe(id, 1, NETWORK, List.of())) : book.of(id), kind -> ready.computeIfAbsent(kind, k -> k.equals(NETWORK) || k.equals(Cookbook.HAND) || k.equals(Cookbook.POCKET) || k.equals(Cookbook.INSIDE) || k.equals(SMELT)
-                    || standing.stream().anyMatch(b -> KNOWN.containsKey(k) && KNOWN.get(k).matcher(b).matches()) || known.getOrDefault(k, Set.of()).stream().anyMatch(standing::contains)), id -> id.equals(ALL) ? 0 : grown.contains(id) ? HARVEST : Cookbook.natural(id));
+                    || standing.stream().anyMatch(b -> KNOWN.containsKey(k) && KNOWN.get(k).matcher(b).matches()) || known.getOrDefault(k, Set.of()).stream().anyMatch(standing::contains)), id -> id.equals(ALL) ? 0 : grown.contains(id) || hunted.contains(id) ? HARVEST : Cookbook.natural(id));
             Order.Plan out = planner.plan(target, n, have);
             // A table, an oven and its coal belong to it too; making them can need more of them.
             for (int i = 0; i < 3; i++) {
@@ -909,7 +949,7 @@ public final class Procure extends Module {
         if (!running()) make.value = START;
         List<String> lacking = new ArrayList<>();
         p.machines().forEach(m -> lacking.add("Maschine · " + machine(m)));
-        p.missing().forEach((id, n) -> lacking.add(n + " " + name(id) + (grows(id) ? " · wird geerntet" : ores(id).isEmpty() ? "" : " · wird abgebaut")));
+        p.missing().forEach((id, n) -> lacking.add(n + " " + name(id) + (grows(id) ? " · wird geerntet" : hunts(id) ? " · wird gejagt" : ores(id).isEmpty() ? "" : " · wird abgebaut")));
         missing.value = shortened(lacking);
         List<String> from = new ArrayList<>();
         p.taken().forEach((id, n) -> from.add(n + " " + name(id)));

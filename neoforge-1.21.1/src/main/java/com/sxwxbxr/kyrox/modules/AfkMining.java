@@ -102,6 +102,8 @@ public final class AfkMining extends Module {
     /** For Procure: items wanted in the inventory and the blocks they come from; null for the usual work. */
     private Map<String, Integer> quarry;
     private Map<String, List<String>> sources;
+    /** The place when they come from monsters instead, else null. */
+    private Prey prey;
     /** Why the work for Procure has ended. */
     private String outcome;
     /** Ticks without one more of them, for example because the pickaxe takes the ores as blocks. */
@@ -112,9 +114,29 @@ public final class AfkMining extends Module {
     void gather(Map<String, Integer> items, Map<String, List<String>> from) {
         quarry = items;
         sources = from;
+        prey = null;
         outcome = null;
         gained = dry = 0;
         enabled.value = true;
+    }
+
+    /** The same by hunting. */
+    void hunt(Map<String, Integer> items, Prey place) {
+        gather(items, Map.of());
+        prey = place;
+    }
+
+    /** Instead of mining; not while ore for a new tool is fetched. */
+    private boolean hunting() {
+        return prey != null && !Modules.RESTOCK.fetching();
+    }
+
+    private void work() {
+        if (hunting()) prey.again();
+        else {
+            if (prey != null) BaritoneLink.gentle(false);
+            BaritoneLink.mine(blocks());
+        }
     }
 
     /** @return why gathering is over, null while it goes on */
@@ -122,9 +144,14 @@ public final class AfkMining extends Module {
         return parked != null ? cause : enabled.value ? null : outcome == null ? "abgebrochen" : outcome;
     }
 
-    private List<String> lacking() {
+    private List<String> open() {
         Map<String, Integer> own = Procure.own(MC.player);
-        List<String> open = quarry.keySet().stream().filter(id -> own.getOrDefault(id, 0) < quarry.get(id)).toList();
+        return quarry.keySet().stream().filter(id -> own.getOrDefault(id, 0) < quarry.get(id)).toList();
+    }
+
+    private List<String> lacking() {
+        if (prey != null) return List.of();
+        List<String> open = open();
         return (open.isEmpty() ? quarry.keySet() : open).stream().flatMap(id -> sources.get(id).stream()).distinct().toList();
     }
 
@@ -173,7 +200,7 @@ public final class AfkMining extends Module {
         boolean weapon = false;
         for (int i = 0; i < 9; i++) weapon |= Weapons.melee(p, p.getInventory().getItem(i)).damage() >= 4;
         hadTotem = totem(p);
-        var missing = Afk.missing(new Afk.Kit(!blocks().isEmpty(), tools(p), weapon, Use.meals(p), Modules.SHELTER.stock(p), free(p), hadTotem));
+        var missing = Afk.missing(new Afk.Kit(prey != null || !blocks().isEmpty(), tools(p), weapon, Use.meals(p), Modules.SHELTER.stock(p), free(p), hadTotem));
         Modules.AUTO_FIGHT.readPower(p);
         if (Modules.AUTO_FIGHT.uncharged()) missing.add("Ladung der Rüstung (" + Modules.AUTO_FIGHT.charged() + " %)");
         if (!missing.isEmpty()) {
@@ -197,7 +224,7 @@ public final class AfkMining extends Module {
         depot.begin(p);
         place = p.position();
         BaritoneLink.careful(TOOL_RESERVE, BuiltInRegistries.ITEM.stream().filter(i -> i instanceof BlockItem b && Modules.SHELTER.allowed(b.getBlock())).toList());
-        BaritoneLink.mine(blocks());
+        work();
         int brought = chests.value ? Depot.chests(p) : 0, bags = chests.value ? Stores.backpacks(p) : 0;
         Modules.message((hadTotem ? "AFK-Mining läuft" : "AFK-Mining läuft ohne Totem") + (bags > 0 ? ", Rucksäcke: " + bags : "") + (brought > 0 ? ", Kisten dabei: " + brought : ", ohne Kisten"));
     }
@@ -264,7 +291,7 @@ public final class AfkMining extends Module {
                 if (inside) parked = parked.replace("Bewegen öffnet den Bunker.", "Die Figur wartet in der Basis, Bewegen beendet das.");
             }
             case DONE -> {
-                if (quarry != null && (errand.equals(GATHERED) || errand.equals(FRUITLESS) || errand.equals(TIME_UP) || errand.equals(Afk.NO_WAY))) {
+                if (quarry != null && (errand.equals(GATHERED) || errand.equals(FRUITLESS) || errand.equals(TIME_UP) || errand.equals(Afk.NO_WAY) || errand.equals(Prey.NO_WAY))) {
                     outcome = errand;
                     enabled.value = false;
                     return;
@@ -276,7 +303,7 @@ public final class AfkMining extends Module {
                 visited = HELPED;
                 idle = full = restarts = trashWait = detour = drained = toolless = 0;
                 place = p.position();
-                BaritoneLink.mine(blocks());
+                work();
                 Modules.message("AFK-Mining geht weiter");
             }
         }
@@ -298,6 +325,7 @@ public final class AfkMining extends Module {
         Modules.message("AFK-Mining startet nicht. " + why);
         outcome = why;
         quarry = null;
+        prey = null;
     }
 
     /** Also after a lost connection: it never goes on by itself afterwards. */
@@ -306,6 +334,7 @@ public final class AfkMining extends Module {
         if (!running) return;
         running = false;
         quarry = null;
+        prey = null;
         if (p == null) gone = 100;
         depot.stop(p);
         if (Modules.HOME.running()) Modules.HOME.stop(p);
@@ -315,6 +344,7 @@ public final class AfkMining extends Module {
         before.forEach((m, on) -> m.enabled.value = on);
         before.clear();
         BaritoneLink.stop();
+        BaritoneLink.gentle(false);
         BaritoneLink.normal();
     }
 
@@ -364,7 +394,7 @@ public final class AfkMining extends Module {
             mined = blocks();
             idle = restarts = detour = 0;
             BaritoneLink.stop();
-            BaritoneLink.mine(mined);
+            work();
         }
         BaritoneLink.avoidWater(!p.isInWater());
         soaked = p.isInWater() ? soaked + 1 : Math.min(soaked, 0);
@@ -379,7 +409,7 @@ public final class AfkMining extends Module {
                 }
                 drying = 0;
                 BaritoneLink.stop();
-                BaritoneLink.mine(blocks());
+                work();
             }
         } else if (soaked > SOAKED && !busy) {
             Kyrox.LOG.info("Leaving the water at {}", p.blockPosition().toShortString());
@@ -391,11 +421,19 @@ public final class AfkMining extends Module {
         if (detour > 0 && !busy && (--detour == 0 || detour < DETOUR - 20 && !BaritoneLink.working())) {
             detour = 0;
             BaritoneLink.stop();
-            BaritoneLink.mine(blocks());
+            work();
         }
         // Bridges stop before the blocks for the shelter are used up; a step that has begun still takes one or two.
         BaritoneLink.building(Modules.SHELTER.stock(p) > Afk.BUNKER_BLOCKS + 3);
         if (restarts > 0 && (++well > WELL || p.position().distanceTo(trouble) > AWAY)) restarts = 0;
+        if (hunting()) {
+            // Waiting is part of it; what does not get on is told by the hunt itself.
+            idle = 0;
+            if (!busy && detour == 0 && drying == 0 && !prey.step(p, java.util.Set.copyOf(open()))) {
+                end(p, Prey.NO_WAY);
+                return;
+            }
+        }
         int free = free(p);
         if (visited > 0) visited--;
         if (free > 0) full = 0;
@@ -438,7 +476,7 @@ public final class AfkMining extends Module {
                 BaritoneLink.stop();
                 if (p.isInWater() && restarts % 2 == 1) {
                     surface.climb();
-                    BaritoneLink.mine(blocks());
+                    work();
                 } else {
                     BaritoneLink.leave(p.blockPosition().getX(), p.blockPosition().getY(), p.blockPosition().getZ());
                     detour = DETOUR;

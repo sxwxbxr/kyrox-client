@@ -35,6 +35,15 @@ class ZoneTest {
         assertFalse(z.contains(Zone.Spot.read("5 5 5 the_nether")));
     }
 
+    @Test void overlapsWhereOneBlockBelongsToBoth() {
+        Zone z = Zone.between("0 0 0 overworld", "9 9 9 overworld");
+        assertTrue(z.overlaps(Zone.between("9 9 9 overworld", "20 20 20 overworld")));
+        assertTrue(z.overlaps(Zone.between("-5 4 4 overworld", "20 5 5 overworld")));
+        assertFalse(z.overlaps(Zone.between("10 0 0 overworld", "20 9 9 overworld")));
+        assertFalse(z.overlaps(Zone.between("0 0 0 the_nether", "9 9 9 the_nether")));
+        assertEquals(1000, z.blocks());
+    }
+
     @Test void coordinatesWrittenByHand() {
         assertEquals("100 64 -200 overworld", Zone.Spot.typed(" 100, 64,-200", "overworld").toString());
         assertEquals("1 2 3 the_nether", Zone.Spot.typed("1 2 3 the_nether", "overworld").toString());

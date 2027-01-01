@@ -55,6 +55,14 @@ public record Zone(int x1, int y1, int z1, int x2, int y2, int z2, String dimens
         return s.dimension.equals(dimension) && contains(s.x, s.y, s.z);
     }
 
+    public boolean overlaps(Zone o) {
+        return o.dimension.equals(dimension) && x1 <= o.x2 && o.x1 <= x2 && y1 <= o.y2 && o.y1 <= y2 && z1 <= o.z2 && o.z1 <= z2;
+    }
+
+    public long blocks() {
+        return (long) (x2 - x1 + 1) * (y2 - y1 + 1) * (z2 - z1 + 1);
+    }
+
     public String size() {
         return (x2 - x1 + 1) + " x " + (y2 - y1 + 1) + " x " + (z2 - z1 + 1);
     }

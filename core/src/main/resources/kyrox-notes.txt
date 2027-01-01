@@ -4,6 +4,14 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.6.0-prerelease2 | 01.01.2027 | 1.21.1
+> Item Beschaffen jagt jetzt auch: Knochen, Fäden, Schwarzpulver und mehr, an einem Ort, den du markierst.
++ Heimkehren: Zwei neue Marken für einen Jagdplatz ausserhalb der Basis. An der ersten Ecke wartet die Figur. Ohne Marken wird nicht gejagt.
++ Item Beschaffen: Fehlen Rotten Flesh, Bone, String, Spider Eye, Gunpowder oder Slimeball, geht die Figur zum Jagdplatz, kämpft mit AutoFight gegen die Monster dort, sammelt das Nötige ein und geht heim. Es gelten dieselben Ausrüstung und Schutzregeln wie beim AFK-Mining.
+~ Item Beschaffen: Ein Feld in einer anderen Dimension zählt im Plan nicht mehr mit. Vorher lehnte Kyrox den ganzen Auftrag ab.
+~ Item Beschaffen: Ist das markierte Feld zu gross, nennt der Hinweis die Grösse.
+! Item Beschaffen: Tiere jagt die Figur nicht, und im Nether und im End jagt sie nicht. Am Tag kommen im Freien kaum Monster. Kommt 10 Minuten lang nichts Gesuchtes dazu, hört sie auf.
+
 = 0.6.0-prerelease1 | 31.12.2026 | 1.21.1
 > Item Beschaffen erntet jetzt auch dein Feld. Dazu viele Korrekturen aus einem Praxistest in einer echten Basis mit Refined Storage, Maschinen und fremdem Claim.
 + Heimkehren: Zwei neue Marken für die Ecken eines Feldes. Ohne Marken wird nichts geerntet.
