@@ -54,6 +54,7 @@ public final class Home extends Module {
     private final Setting.Text typed = text("koordinaten", "Oder Koordinaten eintippen (x y z)", "");
     private final Setting.Places waypoints = places("wegpunkte", "Oder JourneyMap-Wegpunkt", line -> chosen(line));
     private final Setting.Spot room1 = spot("lager1", "Kistenraum, erste Ecke"), room2 = spot("lager2", "Kistenraum, gegenüberliegende Ecke");
+    private final Setting.Spot field1 = spot("feld1", "Feld, erste Ecke"), field2 = spot("feld2", "Feld, gegenüberliegende Ecke");
     private final Setting.Num meals = num("essen", "Essen mitnehmen", 32, 8, 128, 8);
 
     private final Setting.Text query = text("suche", "Lager durchsuchen", "");
@@ -102,6 +103,8 @@ public final class Home extends Module {
     private int waiting, seen;
     /** Ticks in which a click on the machine moved nothing. */
     private int stuck;
+    private boolean dark;
+    private String shut;
 
     public Home() {
         super(Category.BARITONE, "heimkehr", "Heimkehren");
@@ -109,7 +112,7 @@ public final class Home extends Module {
         waypoints.none = "Keine in dieser Dimension";
         waypoints.act = "NEHMEN";
         found.own = waypoints.own = false;
-        for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2)) s.perWorld = true;
+        for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2, field1, field2)) s.perWorld = true;
     }
 
     public void waypoints(java.util.function.Function<LocalPlayer, List<String>> source) {
@@ -140,13 +143,31 @@ public final class Home extends Module {
         return corner1.value.isEmpty() && corner2.value.isEmpty() && room1.value.isEmpty() && room2.value.isEmpty();
     }
 
-    /** The marked base, or null. */
+    /** The marked base, or null. Marked from the floor alone it reaches from the cellar to above the roof; the floor always belongs to it. */
     public Zone base() {
-        return Zone.between(corner1.value, corner2.value);
+        Zone z = Zone.between(corner1.value, corner2.value);
+        return z == null ? null : z.flat() ? z.grow(0, 8, 24) : z.grow(0, 1, 1);
+    }
+
+    /** With the blocks around it: whoever marks from inside stands in front of the walls and of what lines them. */
+    public Zone walls() {
+        Zone z = base();
+        return z == null ? null : z.grow(1, 0, 0);
+    }
+
+    /** Looked through as a whole, so not without end. */
+    private static final long LARGEST = 65536;
+
+    /** The marked field, null without one or when it is too large. */
+    Zone field() {
+        Zone z = Zone.between(field1.value, field2.value);
+        return z == null || (long) (z.x2() - z.x1() + 1) * (z.y2() - z.y1() + 1) * (z.z2() - z.z1() + 1) > LARGEST ? null : z;
     }
 
     private Zone room() {
-        return Zone.between(room1.value, room2.value);
+        Zone z = Zone.between(room1.value, room2.value);
+        // Nobody can stand where a chest is, and those above each other are marked from the floor.
+        return z == null ? null : z.grow(1, 1, z.flat() ? 3 : 1);
     }
 
     public boolean running() {
@@ -155,6 +176,16 @@ public final class Home extends Module {
 
     String problem() {
         return problem;
+    }
+
+    /** Whether a terminal of the last way was off: no power, or not connected. */
+    boolean dark() {
+        return dark;
+    }
+
+    /** A storage of the last way that did not open, or null. */
+    String shut() {
+        return shut;
     }
 
     /** @return what is wrong with the marks, or null */
@@ -383,6 +414,8 @@ public final class Home extends Module {
     private Result begin(LocalPlayer p) {
         if (work != null) return machine(p);
         Zone room = room();
+        dark = false;
+        shut = null;
         chests.clear();
         for (int cx = SectionPos.blockToSectionCoord(room.x1()); cx <= SectionPos.blockToSectionCoord(room.x2()); cx++)
             for (int cz = SectionPos.blockToSectionCoord(room.z1()); cz <= SectionPos.blockToSectionCoord(room.z2()); cz++)
@@ -395,7 +428,7 @@ public final class Home extends Module {
         Kyrox.LOG.info("At the start point, chests: {}", chests.size());
         var there = chests.stream().map(at -> name(p, at)).toList();
         stock.keep(there::contains);
-        if (chests.isEmpty()) return fail(p, "Im Kistenraum steht keine Kiste");
+        if (chests.isEmpty() && (errand == null || !errand.isEmpty())) return fail(p, "Im Kistenraum steht keine Kiste");
         chest = null;
         // Nothing to store and nothing to fetch: that was all.
         advance(p);
@@ -410,7 +443,7 @@ public final class Home extends Module {
             enter(p, Leg.BACK);
             return Result.GOING;
         }
-        Zone base = base();
+        Zone base = walls();
         chests.clear();
         for (int cx = SectionPos.blockToSectionCoord(base.x1()); cx <= SectionPos.blockToSectionCoord(base.x2()); cx++)
             for (int cz = SectionPos.blockToSectionCoord(base.z1()); cz <= SectionPos.blockToSectionCoord(base.z2()); cz++)
@@ -538,8 +571,8 @@ public final class Home extends Module {
         loaded = java.util.stream.Stream.of(Machines.outputs(m), Machines.inputs(m), Machines.extras(m)).flatMap(List::stream).anyMatch(s -> s.hasItem() && ours(s, step));
     }
 
-    private static boolean storage(BlockEntity e) {
-        if (e instanceof TrappedChestBlockEntity) return false;
+    public static boolean storage(BlockEntity e) {
+        if (e == null || e instanceof TrappedChestBlockEntity) return false;
         ResourceLocation id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(e.getType());
         return e instanceof ChestBlockEntity || e instanceof BarrelBlockEntity || id.getNamespace().equals("sophisticatedstorage") || id.toString().matches("refinedstorage:(crafting_)?grid");
     }
@@ -565,17 +598,20 @@ public final class Home extends Module {
         if (p.containerMenu != p.inventoryMenu) {
             leg = Leg.WORK;
             cap = null;
+            dark |= Stores.REFINED.isOpen(p) && p.level().getBlockState(chest).getValues().entrySet().stream().anyMatch(e -> e.getKey().getName().equals("active") && e.getValue().equals(false));
             age = next = moved = asking = stuck = 0;
         } else if (age > ANSWER) {
             Kyrox.LOG.info("Chest does not open: {}", chest.toShortString());
+            shut = chest.toShortString();
             advance(p);
         } else if (age % 20 == 1 && Hands.claim(this)) {
-            // An upgrade, installer or configurator would work on the machine, and the base guard refuses a block.
-            if (work != null && !harmless(p.getMainHandItem())) {
+            // An upgrade, installer or configurator would work on the machine, a dye on a terminal, and the base guard refuses a block.
+            boolean plain = work == null && p.level().getBlockState(chest).getMenuProvider(p.level(), chest) != null;
+            if (!plain && !harmless(p.getMainHandItem())) {
                 int to = -1;
                 for (int i = 35; i >= 0; i--) if (harmless(p.getInventory().getItem(i)) && (to < 0 || p.getInventory().getItem(i).isEmpty() || !p.getInventory().getItem(to).isEmpty())) to = i;
                 if (to >= 0) Hands.select(p, to);
-                return;
+                if (to >= 0 || work != null) return;
             }
             Control.look(p, Vec3.atCenterOf(chest));
             MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(chest), net.minecraft.core.Direction.UP, chest, false));
@@ -698,6 +734,11 @@ public final class Home extends Module {
 
     private static String name(LocalPlayer p, BlockPos at) {
         return at.getX() + " " + at.getY() + " " + at.getZ() + " " + p.level().dimension().location().getPath();
+    }
+
+    /** A chest room is marked, but no chest in it was ever opened. */
+    boolean unseen() {
+        return room() != null && stock.total().isEmpty();
     }
 
     private void visit(String line) {

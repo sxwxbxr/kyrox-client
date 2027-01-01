@@ -33,6 +33,15 @@ public record Zone(int x1, int y1, int z1, int x2, int y2, int z2, String dimens
         return new Zone(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.y, q.y), Math.max(p.z, q.z), p.dimension);
     }
 
+    /** Both corners were marked on about the same floor, so they tell nothing about the height. */
+    public boolean flat() {
+        return y2 - y1 < 3;
+    }
+
+    public Zone grow(int side, int down, int up) {
+        return new Zone(x1 - side, y1 - down, z1 - side, x2 + side, y2 + up, z2 + side, dimension);
+    }
+
     public boolean contains(int x, int y, int z) {
         return x >= x1 && x <= x2 && y >= y1 && y <= y2 && z >= z1 && z <= z2;
     }

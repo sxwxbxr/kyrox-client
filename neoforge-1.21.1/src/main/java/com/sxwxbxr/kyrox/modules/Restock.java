@@ -120,6 +120,7 @@ public final class Restock extends Module {
     private int enough;
     /** Why the order came to nothing, null when it is done. */
     private String trouble;
+    private static final String REFUSED = "the block was refused", NO_PLACE = "no place for a block";
     /** What of ours still stands in the world, and whether material is in it. */
     private String left = "";
     private boolean elsewhere;
@@ -510,7 +511,7 @@ public final class Restock extends Module {
     private void fail(LocalPlayer p, String why) {
         Kyrox.LOG.info("Making {} failed: {}", target, why);
         if (order != null) {
-            trouble = free(p) == 0 ? "Das Inventar ist voll" : target == null ? "Material war nicht zu bekommen" : label(target) + " konnte nicht hergestellt werden";
+            trouble = free(p) == 0 ? "Das Inventar ist voll" : why.equals(REFUSED) ? "der Server lässt hier keinen Block setzen (fremdes Gebiet?)" : why.equals(NO_PLACE) ? "hier ist kein Platz für Werkbank oder Ofen" : target == null ? "Material war nicht zu bekommen" : label(target) + " konnte nicht hergestellt werden";
             order.clear();
         } else {
             Modules.message(label(target) + " konnte nicht gecraftet werden");
@@ -798,7 +799,7 @@ public final class Restock extends Module {
             if (!there(p, at, smelting() ? ovenItem : Craft.TABLE)) {
                 if (smelting()) oven = null;
                 else table = null;
-                fail(p, "the block was refused");
+                fail(p, REFUSED);
             } else if (age > CONFIRMED) go(Phase.OPEN);
             return;
         }
@@ -806,7 +807,7 @@ public final class Restock extends Module {
             // In a narrow shaft: a few steps further on there is one, long before the tool breaks.
             Kyrox.LOG.info("No place for a block here, trying again soon");
             if (order != null) {
-                fail(p, "no place for a block");
+                fail(p, NO_PLACE);
                 return;
             }
             retry.put(target, SOON);

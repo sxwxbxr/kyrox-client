@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.mixin;
 
+import com.sxwxbxr.kyrox.BaseGuard;
 import com.sxwxbxr.kyrox.Modules;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Unique;
@@ -20,7 +21,7 @@ class LocalPlayerMixin {
         kyrox$real = p.onGround();
         boolean fly = Modules.FLIGHT.active();
         // The server adds up fall distance during a descending flight, which the client does not see.
-        if (fly || Modules.NO_FALL.active() && p.fallDistance > 2) p.setOnGround(true);
+        if (fly || Modules.NO_FALL.active() && p.fallDistance > 2 || BaseGuard.landsOnField(p)) p.setOnGround(true);
     }
 
     /** AntiHunger: the server charges sprinting only if it knows of it. Swimming needs it, for the size of the player. */

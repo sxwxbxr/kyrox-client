@@ -12,6 +12,12 @@ class ZoneTest {
         assertEquals("14 x 11 x 14", z.size());
     }
 
+    @Test void cornersOnOneFloorTellNoHeight() {
+        assertTrue(Zone.between("0 70 0 overworld", "9 72 9 overworld").flat());
+        assertFalse(Zone.between("0 70 0 overworld", "9 73 9 overworld").flat());
+        assertEquals(new Zone(-1, 62, -1, 10, 94, 10, "overworld"), Zone.between("0 70 0 overworld", "9 70 9 overworld").grow(1, 8, 24));
+    }
+
     @Test void needsTwoCornersInOneDimension() {
         assertNull(Zone.between("", "1 2 3 overworld"));
         assertNull(Zone.between("1 2 x overworld", "1 2 3 overworld"));

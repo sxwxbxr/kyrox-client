@@ -21,6 +21,10 @@ final class MachinePower {
         if (level.getBlockEntity(at) instanceof TileEntityMekanism m) m.getEnergyContainers(null).forEach(c -> c.setEnergy(c.getMaxEnergy()));
     }
 
+    static long energy(ServerLevel level, BlockPos at) {
+        return level.getBlockEntity(at) instanceof TileEntityMekanism m ? m.getEnergyContainers(null).stream().mapToLong(c -> c.getEnergy()).sum() : -1;
+    }
+
     /** As fast as a machine of this mod gets, without running dry between two charges. */
     static void speed(ServerLevel level, BlockPos at) {
         if (!(level.getBlockEntity(at) instanceof TileEntityMekanism m)) return;

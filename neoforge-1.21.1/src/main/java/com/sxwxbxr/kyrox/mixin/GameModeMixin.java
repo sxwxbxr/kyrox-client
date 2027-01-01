@@ -1,6 +1,7 @@
 package com.sxwxbxr.kyrox.mixin;
 
 import com.sxwxbxr.kyrox.BaseGuard;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
@@ -23,6 +24,12 @@ class GameModeMixin {
     @Inject(method = "destroyBlock", at = @At("HEAD"), cancellable = true)
     private void kyrox$keepBlock(BlockPos at, CallbackInfoReturnable<Boolean> ci) {
         if (BaseGuard.refusesDigging(at)) ci.setReturnValue(false);
+        else BaseGuard.breaking(Minecraft.getInstance().level.getBlockState(at));
+    }
+
+    @Inject(method = "destroyBlock", at = @At("RETURN"))
+    private void kyrox$broke(BlockPos at, CallbackInfoReturnable<Boolean> ci) {
+        if (ci.getReturnValueZ()) BaseGuard.broke(at);
     }
 
     @Inject(method = "useItemOn", at = @At("HEAD"), cancellable = true)

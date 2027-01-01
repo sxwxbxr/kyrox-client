@@ -327,8 +327,7 @@ public final class Items {
             for (BlockPos pos : BlockPos.betweenClosed(p.blockPosition().offset(-RADIUS, -2, -RADIUS), p.blockPosition().offset(RADIUS, 2, RADIUS))) {
                 if (!p.canInteractWithBlock(pos, 0)) continue;
                 BlockState s = p.level().getBlockState(pos);
-                boolean ripe = s.getBlock() instanceof CropBlock c ? c.isMaxAge(s) : s.getBlock() instanceof NetherWartBlock && s.getValue(NetherWartBlock.AGE) == 3;
-                if (ripe) {
+                if (ripe(s)) {
                     if (!Hands.claim(this)) return;
                     // Some plants of mods have no seed that is known by the plant; there any seed will do.
                     if (s.getBlock().asItem() instanceof BlockItem b && b.getBlock() == s.getBlock()) grew.put(pos.immutable(), b);
@@ -337,19 +336,31 @@ public final class Items {
                     p.swing(InteractionHand.MAIN_HAND);
                     return;
                 }
-                if (plant == null && s.isAir() && seed(p, pos) >= 0) plant = pos.immutable();
+                if (plant == null && s.isAir() && seed(p, pos, grew.get(pos)) >= 0) plant = pos.immutable();
             }
             if (plant == null || !Hands.claim(this)) return;
-            int slot = seed(p, plant);
+            int slot = seed(p, plant, grew.get(plant));
             if (!Hands.select(p, slot)) return;
-            BlockPos soil = plant.below();
-            MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(soil).add(0, 0.45, 0), Direction.UP, soil, false));
+            plant(p, plant);
             grew.remove(plant);
         }
 
-        /** The same as before, so that a field with several sorts stays as it was; elsewhere any seed. */
-        private int seed(LocalPlayer p, BlockPos pos) {
-            Item same = grew.get(pos);
+        /** With the seed in the main hand. */
+        static void plant(LocalPlayer p, BlockPos at) {
+            BlockPos soil = at.below();
+            MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(soil).add(0, 0.45, 0), Direction.UP, soil, false));
+        }
+
+        static boolean plant(BlockState s) {
+            return s.getBlock() instanceof CropBlock || s.getBlock() instanceof NetherWartBlock;
+        }
+
+        static boolean ripe(BlockState s) {
+            return s.getBlock() instanceof CropBlock c ? c.isMaxAge(s) : s.getBlock() instanceof NetherWartBlock && s.getValue(NetherWartBlock.AGE) == 3;
+        }
+
+        /** @param same the one from before, so that a field with several sorts stays as it was; null for any seed */
+        static int seed(LocalPlayer p, BlockPos pos, Item same) {
             var soil = p.level().getBlockState(pos.below()).getBlock();
             if (soil instanceof FarmBlock) return Use.find(p, s -> s.getItem() instanceof BlockItem b && b.getBlock() instanceof CropBlock && (same == null || s.is(same)) ? 1 : 0);
             if (soil instanceof SoulSandBlock) return Use.find(p, s -> s.getItem() instanceof BlockItem b && b.getBlock() instanceof NetherWartBlock && (same == null || s.is(same)) ? 1 : 0);

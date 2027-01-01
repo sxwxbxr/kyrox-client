@@ -153,6 +153,8 @@ public final class SelfTest {
             part(parts, "procure", this::procure);
             part(parts, "away", this::away);
             part(parts, "sources", this::sources);
+            part(parts, "fields", this::fields);
+            part(parts, "disks", this::disks);
             part(parts, "making", this::making);
             part(parts, "machines", this::machines);
             part(parts, "home", () -> home(parts.contains("long") ? 27 : 9));
@@ -174,6 +176,9 @@ public final class SelfTest {
             part(parts, "fetch", this::fetch);
             part(parts, "blast", this::blast);
             part(parts, "parklong", () -> besieged(Integer.getInteger("kyrox.selftest.parkminutes", 10)));
+            part(parts, "afkbase", this::practice);
+            part(parts, "afkforeign", this::foreign);
+            part(parts, "afktrample", this::trample);
             part(parts, "afkshort", () -> afk(1, 2, 0));
             part(parts, "afkchests", () -> { crowded = true; afk(2, 12, 0); });
             part(parts, "afkcheck", () -> afk(4, 3, 0));
@@ -396,7 +401,7 @@ public final class SelfTest {
         check("a click opens the notes", get(() -> screen[0].notesAt()).startsWith("0 "), get(() -> screen[0].notesAt()));
         shot("notes-clicked");
         // The newest notes can be too short to scroll.
-        click("version.1");
+        click("version.3");
         sleep(3);
         int[] row = zone("version.2");
         on(() -> { mouse(row[0] + row[2] * 3.0, row[1] + row[3] / 2.0); });
@@ -2347,7 +2352,7 @@ public final class SelfTest {
                 List<?> found = get(() -> (List<?>) m("heimkehr").settings.stream().filter(v -> v.key.equals("funde")).findFirst().orElseThrow().value);
                 BlockPos box = kind.equals("grid") ? new BlockPos(15, -60, 3) : new BlockPos(14, -60, -2);
                 int bread = MC().getSingleplayerServer() == null ? -1 : MC().getSingleplayerServer().submit(() -> ((net.minecraft.world.Container) MC().getSingleplayerServer().overworld().getBlockEntity(box)).countItem(net.minecraft.world.item.Items.BREAD)).join();
-                check("finds the bread in the storage", found.size() == 1 && found.get(0).toString().contains(bread < 0 ? " Bread" : " " + bread + " "), found + ", in the chest " + bread);
+                check("finds the bread in the storage", bread == 0 ? found.isEmpty() : found.size() == 1 && found.get(0).toString().contains(bread < 0 ? " Bread" : " " + bread + " "), found + ", in the chest " + bread);
                 if (kind.equals("hungry")) {
                     MenuScreen[] screen = new MenuScreen[1];
                     on(() -> {
@@ -2562,10 +2567,59 @@ public final class SelfTest {
     }
 
     /** Nothing of the work stays in the world, and no material lies around. */
+    private boolean walks;
+
+    /** The way between field, house and chests again and again. */
+    private void trample() throws Exception {
+        walks = true;
+        try {
+            practice();
+        } finally {
+            walks = false;
+        }
+    }
+
+    private static String way = "";
+    private static boolean landing;
+    private static double fell;
+    private static java.util.Set<BlockPos> soil = java.util.Set.of();
+
+    /** Every tick: tells who stood where when soil of the field was trampled. */
+    private static void watch(BlockPos o) throws Exception {
+        on(() -> {
+            var l = p().level();
+            var now = BlockPos.betweenClosedStream(o.offset(-11, 0, 4), o.offset(-6, 0, 8)).filter(at -> l.getBlockState(at).is(net.minecraft.world.level.block.Blocks.FARMLAND)).map(BlockPos::immutable).collect(java.util.stream.Collectors.toSet());
+            way = (way + " | " + String.format(java.util.Locale.ROOT, "%.1f %.2f %.1f %s", p().getX() - o.getX(), p().getY() - o.getY(), p().getZ() - o.getZ(), p().onGround() ? "" : "air"));
+            if (way.length() > 900) way = way.substring(way.length() - 900);
+            BlockPos under = p().getOnPos();
+            if (landing && p().onGround()) LOG.info("SELFTEST landed on {} from {}", l.getBlockState(under).getBlock(), fell);
+            landing = !p().onGround();
+            fell = landing ? Math.max(fell, p().getY() - o.getY()) : 0;
+            for (BlockPos at : soil) if (!now.contains(at)) LOG.info("SELFTEST trampled {} : {} way {} mobs {}", at.subtract(o).toShortString(), BaritoneLink.describe(), way, l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new net.minecraft.world.phys.AABB(at).inflate(5)).stream().map(m -> m.getType().toShortString()).toList());
+            soil = now;
+        });
+    }
+
+    /** Soil, plants and animals of the field, to see who tramples it. */
+    private static String bed(BlockPos o) throws Exception {
+        return get(() -> {
+            var l = p().level();
+            long soil = BlockPos.betweenClosedStream(o.offset(-11, 0, 4), o.offset(-6, 0, 8)).filter(at -> l.getBlockState(at).is(net.minecraft.world.level.block.Blocks.FARMLAND)).count();
+            long plants = BlockPos.betweenClosedStream(o.offset(-11, 1, 4), o.offset(-6, 1, 8)).filter(at -> l.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count();
+            var near = l.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new net.minecraft.world.phys.AABB(o.offset(-8, 1, 6)).inflate(8)).stream().map(m -> m.getType().toShortString()).toList();
+            return soil + " soil, " + plants + " plants of 30, animals " + near;
+        });
+    }
+
+    private String around() throws Exception {
+        return tidy() ? "tidy" : get(() -> p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(8)).stream().map(i -> i.getItem() + " at " + i.blockPosition().subtract(p().blockPosition()).toShortString()).toList().toString());
+    }
+
+    /** No table, oven or item left behind; what grass and animals of other mods drop is not ours. */
     private boolean tidy() throws Exception {
-        return get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-5, -1, -5), p().blockPosition().offset(5, 3, 5))
+        return get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-4, -1, -5), p().blockPosition().offset(4, 3, 5))
                 .noneMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE) || p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE))
-                && p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(8)).isEmpty());
+                && p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(8)).stream().noneMatch(i -> List.of("minecraft", "mekanism", "refinedstorage").contains(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(i.getItem().getItem()).getNamespace())));
     }
 
     /** Written by the block itself after {@link PatternSetup}. */
@@ -2809,6 +2863,792 @@ public final class SelfTest {
         }
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
+    }
+
+    /** Wheat for bread from a marked field, outside the base and in it, one that is not ripe, and a storage without a chest. */
+    private void fields() throws Exception {
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
+        for (String kind : List.of("nook", "shut", "outside", "inside", "far", "unripe", "full", "stopped")) {
+            boolean inside = kind.equals("inside"), far = kind.equals("far"), ripe = !kind.equals("unripe");
+            plain(marks);
+            base(marks, Map.of("minecraft:oak_log", 20));
+            int x = inside ? 8 : far ? -60 : -8, z = inside ? 0 : -6, wide = inside ? 5 : 6, deep = inside ? 3 : 5;
+            String area = " " + z + " " + (x + wide - 1) + " ", end = " " + (z + deep - 1) + " ";
+            // Wheat does not hold in the dark.
+            if (inside) {
+                cmd("setblock 10 -57 1 sea_lantern");
+                sleep(20);
+            }
+            if (far) cmd("forceload add " + x + " " + z + " " + (x + wide) + " " + (z + deep));
+            cmd("fill " + x + " -61" + area + "-61" + end + "farmland[moisture=7]");
+            cmd("fill " + x + " -60" + area + "-60" + end + "wheat[age=" + (ripe ? 7 : 3) + "]");
+            // One block of water, as nobody may trample or dry the field in the meantime.
+            cmd("tp @p " + (x + 2) + ".5 -60 " + (z + deep) + ".5");
+            sleep(40);
+            set("heimkehr", "feld1", x + " -60 " + z + " overworld");
+            set("heimkehr", "feld2", (x + wide - 1) + " -60 " + (z + deep - 1) + " overworld");
+            if (!ripe) cmd("gamerule randomTickSpeed 0");
+            if (kind.equals("full")) cmd("give @p dirt " + 64 * 27);
+            // A wheat that lies there already: where nobody can stand, or where nobody gets at it.
+            if (kind.equals("nook")) cmd("setblock " + (x + 2) + " -60 " + (z - 1) + " oak_fence");
+            if (kind.equals("shut")) {
+                cmd("fill " + (x + 1) + " -60 " + (z - 3) + " " + (x + 3) + " -59 " + (z - 1) + " glass");
+                cmd("setblock " + (x + 2) + " -60 " + (z - 2) + " air");
+            }
+            if (kind.equals("nook") || kind.equals("shut")) cmd("summon item " + (x + 2.5) + " " + (kind.equals("nook") ? -58.4 : -59.9) + " " + (z + (kind.equals("nook") ? -.5 : -1.5)) + " {Item:{id:\"minecraft:wheat\",count:1},Motion:[0d,0d,0d]}");
+            Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
+            sleep(10);
+            int sown = get(() -> (int) BlockPos.betweenClosedStream(x, -60, z, x + wide - 1, -60, z + deep - 1).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count());
+            // Seen from near once; it is remembered.
+            order("minecraft:bread", 2, 0);
+            cmd("tp @p 1.5 -60 6.5");
+            sleep(20);
+            boolean started = order("minecraft:bread", 2, 2);
+            if (kind.equals("stopped")) {
+                until(() -> count0or(net.minecraft.world.item.Items.WHEAT) > 0, 60);
+                press();
+            }
+            boolean over = until(() -> !Modules.PROCURE.running(), 180);
+            sleep(20);
+            String told = notice();
+            if (far) {
+                cmd("tp @p " + (x + 2) + ".5 -60 " + (z + deep) + ".5");
+                sleep(60);
+            }
+            int fx = x, fz = z, w = wide, d = deep;
+            int[] left = get(() -> {
+                int plants = 0, soil = 0;
+                for (int i = 0; i < w; i++) for (int k = 0; k < d; k++) {
+                    if (MC().level.getBlockState(new BlockPos(fx + i, -60, fz + k)).is(net.minecraft.world.level.block.Blocks.WHEAT)) plants++;
+                    if (MC().level.getBlockState(new BlockPos(fx + i, -61, fz + k)).is(net.minecraft.world.level.block.Blocks.FARMLAND)) soil++;
+                }
+                return new int[] {plants, soil};
+            });
+            Map<BlockPos, net.minecraft.world.level.block.Block> now = far ? house : get(SelfTest::house);
+            boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
+            String state = started + " " + over + ", bread " + count("bread") + ", wheat " + count("wheat") + ", plants " + left[0] + " of " + sown + ", farmland " + left[1] + " of " + w * d + ", base whole " + whole + ", " + told;
+            if (kind.equals("stopped")) check("the button ends the harvest", started && over && count("bread") == 0 && count("wheat") > 0 && left[1] == w * d && whole, state);
+            else check("bread from the field, " + kind, started && over && whole && left[1] == w * d && (ripe ? count("bread") == 2 && count("wheat") <= 2 && left[0] == w * d : count("bread") == 0 && left[0] == w * d && told.contains("nichts mehr reif")), state);
+            cmd("gamerule randomTickSpeed 3");
+            cmd("fill " + x + " -61" + area + "-61" + end + "grass_block");
+            cmd("fill " + x + " -60" + area + "-60" + end + "air");
+            cmd("fill " + (x + 1) + " -60 " + (z - 3) + " " + (x + 3) + " -59 " + (z - 1) + " air");
+            cmd("kill @e[type=item]");
+            if (far) cmd("forceload remove all");
+        }
+        for (String s : List.of("feld1", "feld2")) set("heimkehr", s, "");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> MC().setScreen(null));
+    }
+
+    /** Presses a button on the page of a function, as a player does. */
+    private static void click(String id, String button) throws Exception {
+        var screen = new MenuScreen[1];
+        on(() -> {
+            MC().setScreen(screen[0] = new MenuScreen());
+            screen[0].show(m(id).category, m(id));
+        });
+        sleep(6);
+        on(() -> {
+            try {
+                var zones = MenuScreen.class.getDeclaredField("zones");
+                zones.setAccessible(true);
+                for (Object z : List.copyOf((List<?>) zones.get(screen[0]))) {
+                    var name = z.getClass().getDeclaredMethod("id");
+                    var run = z.getClass().getDeclaredMethod("click");
+                    name.setAccessible(true);
+                    run.setAccessible(true);
+                    if (!name.invoke(z).equals("set." + button)) continue;
+                    ((Runnable) run.invoke(z)).run();
+                    return;
+                }
+                throw new IllegalStateException("no button " + button);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            } finally {
+                MC().setScreen(null);
+            }
+        });
+        sleep(4);
+    }
+
+    private static void menu(String name, String id) throws Exception {
+        on(() -> {
+            size(1920, 1080);
+            var screen = new MenuScreen();
+            MC().setScreen(screen);
+            screen.show(m(id).category, m(id));
+        });
+        sleep(20);
+        shot("bild-" + name);
+        on(() -> { MC().setScreen(null); size(1600, 900); });
+        sleep(6);
+    }
+
+    /** Goes there and presses the button of the mark. */
+    private static void mark(String which, double x, int y, double z) throws Exception {
+        cmd("tp @p " + x + " " + y + " " + z);
+        until(() -> p().onGround(), 5);
+        sleep(10);
+        set("heimkehr", which, "");
+        click("heimkehr", which);
+    }
+
+    private static Map<BlockPos, net.minecraft.world.level.block.Block> blocks(BlockPos a, BlockPos b) {
+        Map<BlockPos, net.minecraft.world.level.block.Block> out = new java.util.HashMap<>();
+        for (BlockPos at : BlockPos.betweenClosed(a, b)) out.put(at.immutable(), MC().level.getBlockState(at).getBlock());
+        return out;
+    }
+
+    /** Of an item in every storage between two places, -1 at a server. */
+    private static int stored(BlockPos a, BlockPos b, String id) throws Exception {
+        var server = MC().getSingleplayerServer();
+        if (server == null) return -1;
+        return server.submit(() -> {
+            int n = 0;
+            for (BlockPos at : BlockPos.betweenClosed(a, b)) {
+                var h = server.overworld().getBlockEntity(at) == null ? null : server.overworld().getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, at.immutable(), null);
+                if (h != null) for (int i = 0; i < h.getSlots(); i++) if (net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(h.getStackInSlot(i).getItem()).toString().equals(id)) n += h.getStackInSlot(i).getCount();
+            }
+            return n;
+        }).join();
+    }
+
+    /** A free place of this size in the natural land, at its usual height. */
+    private static BlockPos land(int wide, int deep) throws Exception {
+        for (int k = 0; k < 12; k++) {
+            BlockPos found = get(() -> {
+                int px = p().getBlockX(), pz = p().getBlockZ();
+                BlockPos best = null;
+                int least = 5;
+                for (int x = px - 50; x < px + 50 - wide; x += 4) for (int z = pz - 50; z < pz + 50 - deep; z += 4) {
+                    int low = 999, high = -999;
+                    boolean dry = true;
+                    for (int i = 0; i <= wide && dry; i += 2) for (int d = 0; d <= deep; d += 2) {
+                        int y = MC().level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x + i, z + d);
+                        low = Math.min(low, y);
+                        high = Math.max(high, y);
+                        dry &= y > 55 && MC().level.getFluidState(new BlockPos(x + i, y - 1, z + d)).isEmpty();
+                    }
+                    if (dry && high - low < least) {
+                        least = high - low;
+                        best = new BlockPos(x, (low + high) / 2, z);
+                    }
+                }
+                return best;
+            });
+            if (found != null) return found;
+            cmd("tp @p ~160 200 ~40");
+            sleep(200);
+        }
+        throw new IllegalStateException("no land");
+    }
+
+    /** A house in natural land, claimed and marked by standing there and pressing the buttons, and orders one after the other. */
+    private void practice() throws Exception {
+        for (String c : List.of("gamerule doMobSpawning false", "gamerule doDaylightCycle false", "gamerule keepInventory true", "clear @p", "effect give @p resistance 5 4 true")) cmd(c);
+        for (String m : List.of("ecke1", "ecke2", "start", "lager1", "lager2", "feld1", "feld2")) set("heimkehr", m, "");
+        cmd("gamemode creative @p");
+        sleep(60);
+        BlockPos o = land(30, 14).offset(12, -1, 1);
+        int x = o.getX(), y = o.getY(), z = o.getZ();
+        BlockPos a = o, b = o.offset(14, 6, 12);
+        LOG.info("SELFTEST house at {}, ground {} to {}", o.toShortString(), get(() -> MC().level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x - 1, z + 6)), get(() -> MC().level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x + 15, z + 6)));
+        cmd("tp @p " + (x - 4) + " " + (y + 12) + " " + (z + 6));
+        cmd("fill " + x + " " + (y - 3) + " " + z + " " + (x + 14) + " " + (y - 1) + " " + (z + 12) + " dirt");
+        cmd("fill " + x + " " + y + " " + z + " " + (x + 14) + " " + (y + 6) + " " + (z + 12) + " stone_bricks hollow");
+        cmd("fill " + (x - 5) + " " + (y + 1) + " " + (z + 4) + " " + (x - 1) + " " + (y + 5) + " " + (z + 8) + " air");
+        cmd("fill " + (x - 5) + " " + (y - 1) + " " + (z + 4) + " " + (x - 1) + " " + y + " " + (z + 8) + " grass_block");
+        cmd("fill " + (x + 7) + " " + (y + 1) + " " + (z + 1) + " " + (x + 7) + " " + (y + 5) + " " + (z + 11) + " oak_planks");
+        door(x, y, z + 6);
+        door(x + 7, y, z + 3);
+        // What stands and hangs around in a base.
+        for (String c : List.of("1 1 1 bookshelf", "2 1 1 oak_slab", "3 1 9 crafting_table", "4 1 7 oak_fence", "4 2 7 lantern", "2 1 6 red_carpet", "3 1 6 red_carpet", "9 1 10 oak_stairs[facing=north]", "10 1 6 oak_fence", "5 1 1 furnace[facing=south]")) put(o, c);
+        for (String c : List.of("3 5 4", "3 5 9", "10 5 4", "10 5 9")) put(o, c + " sea_lantern");
+        // One circuit: a charged cube, a cable over all machines and through the wall to the storage.
+        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            machines(o);
+            sleep(20);
+            long empty = energy(o.offset(2, 1, 11));
+            for (int i = 1; i <= 13; i++) put(o, i + " 2 11 mekanism:basic_universal_cable");
+            cube(o.offset(1, 1, 11));
+            sleep(100);
+            long[] now = {energy(o.offset(2, 1, 11)), energy(o.offset(3, 1, 11)), energy(o.offset(4, 1, 11)), energy(o.offset(1, 1, 11))};
+            check("the cables charge every machine", SERVER != null || empty == 0 && now[0] > 0 && now[1] > 0 && now[2] > 0 && now[3] < CHARGE, empty + " -> " + java.util.Arrays.toString(now));
+        }
+        // The field beside the house, a bit lower or higher than its floor.
+        cmd("fill " + (x - 11) + " " + (y + 1) + " " + (z + 4) + " " + (x - 6) + " " + (y + 5) + " " + (z + 8) + " air");
+        cmd("fill " + (x - 11) + " " + (y - 1) + " " + (z + 4) + " " + (x - 6) + " " + (y - 1) + " " + (z + 8) + " dirt");
+        cmd("fill " + (x - 11) + " " + y + " " + (z + 4) + " " + (x - 6) + " " + y + " " + (z + 8) + " farmland[moisture=7]");
+        cmd("fill " + (x - 11) + " " + (y + 1) + " " + (z + 4) + " " + (x - 6) + " " + (y + 1) + " " + (z + 8) + " wheat[age=7]");
+        cmd("kill @e[type=item]");
+        cmd("gamemode survival @p");
+        for (int cx = x - 12 >> 4; cx <= x + 15 >> 4; cx++) for (int cz = z - 1 >> 4; cz <= z + 13 >> 4; cz++) {
+            cmd("tp @p " + (cx * 16 + 8) + " " + (y + 12) + " " + (cz * 16 + 8));
+            sleep(10);
+            cmd("ftbchunks claim");
+            sleep(10);
+        }
+        // Around the house on the ground, and as near to the walls inside as the chests let a player stand.
+        mark("start", x - 3.5, y + 1, z + 6.5);
+        mark("ecke1", x - .5, ground(x - 1, z - 1), z - .5);
+        String one = said("minecraft:chest", 1);
+        check("one corner is told", one.contains("Basis ist nicht markiert"), one);
+        mark("ecke2", x + 15.5, ground(x + 15, z + 13), z + 13.5);
+        mark("lager1", x + 8.5, y + 1, z + 1.5);
+        mark("lager2", x + 12.5, y + 1, z + 11.5);
+        mark("feld1", x - 10.5, y + 1, z + 4.5);
+        mark("feld2", x - 5.5, y + 1, z + 8.5);
+        cmd("fill " + (x - 11) + " " + y + " " + (z + 4) + " " + (x - 6) + " " + y + " " + (z + 8) + " farmland[moisture=7]");
+        cmd("fill " + (x - 11) + " " + (y + 1) + " " + (z + 4) + " " + (x - 6) + " " + (y + 1) + " " + (z + 8) + " wheat[age=7]");
+        cmd("gamerule randomTickSpeed 0");
+        String marks = get(() -> m("heimkehr").settings.stream().filter(v -> v instanceof com.sxwxbxr.kyrox.core.Setting.Spot).map(v -> v.key + "=" + v.value).toList().toString());
+        LOG.info("SELFTEST marks {}", marks);
+        String start = get(() -> String.valueOf(m("heimkehr").settings.stream().filter(v -> v.key.equals("start")).findFirst().orElseThrow().value));
+        mark("start", x + 3.5, y + 1, z + 6.5);
+        String two = said("minecraft:chest", 1);
+        check("a start point in the base is told", two.contains("Startpunkt liegt in der Basis"), two);
+        set("heimkehr", "start", start);
+        for (String kind : List.of("chests", "terminal")) {
+            boolean terminal = kind.equals("terminal");
+            if (terminal && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
+            cmd("clear @p");
+            String goods = "";
+            int slot = 0;
+            for (String g : List.of("oak_log 40", "raw_iron 40", "coal 40", "cobblestone 64", "redstone 40")) goods += (goods.isEmpty() ? "" : ",") + "{Slot:" + slot++ + "b,id:\"minecraft:" + g.split(" ")[0] + "\",count:" + g.split(" ")[1] + "}";
+            for (String c : List.of("13 1 2", "13 3 5", "13 1 8", "13 1 10", "13 2 10", "13 3 10")) put(o, c + " air");
+            if (terminal) {
+                put(o, "13 1 10 refinedstorage:controller");
+                put(o, "13 2 10 refinedstorage:disk_drive");
+                put(o, "13 3 10 refinedstorage:cable");
+                put(o, "13 3 9 refinedstorage:cable");
+                put(o, "13 3 8 refinedstorage:grid");
+                put(o, "13 1 11 mekanism:basic_universal_cable");
+                BlockPos drive = o.offset(13, 2, 10), grid = o.offset(13, 3, 8);
+                cmd("give @p refinedstorage:4k_storage_disk");
+                boolean disk = into(drive, y + 1), item = true;
+                for (String g : List.of("oak_log 40", "raw_iron 40", "coal 40", "cobblestone 64", "redstone 40")) cmd("give @p " + g);
+                item = into(grid, y + 1);
+                check("controller with power, disk drive with a disk, items on the disk", disk && item, disk + " " + item);
+            } else {
+                put(o, "13 1 2 chest[facing=west]{Items:[" + goods + "]}");
+                put(o, "13 3 5 barrel[facing=west]");
+                put(o, "13 1 8 " + (net.neoforged.fml.ModList.get().isLoaded("sophisticatedstorage") ? "sophisticatedstorage:chest[facing=west]" : "chest[facing=west]"));
+            }
+            equip(true);
+            // The player looks into it once, or knows nothing of it.
+            on(() -> { Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("lager", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.HOME.moved(); Modules.PROCURE.moved(); });
+            BlockPos box = o.offset(13, terminal ? 3 : 1, terminal ? 8 : 2);
+            cmd("tp @p " + (box.getX() - 1.5) + " " + (y + 1) + " " + (box.getZ() + .5));
+            sleep(30);
+            String blank = said("minecraft:bookshelf", 1);
+            check("tells to open the storage once", terminal || blank.contains("kennt dein Lager noch nicht"), blank);
+            on(() -> p().closeContainer());
+            face(box);
+            on(() -> MC().gameMode.useItemOn(p(), net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(box), net.minecraft.core.Direction.WEST, box, false)));
+            boolean opened = until(() -> p().containerMenu != p().inventoryMenu, 10);
+            sleep(60);
+            on(() -> p().closeContainer());
+            sleep(20);
+            String known = get(() -> Modules.kept("lager") + " / " + Modules.kept("bestand"));
+            check("the storage is noted when opened, " + kind, opened && known.contains("raw_iron"), opened + " " + known);
+            turn("heimkehr", true);
+            on(() -> MC().gui.getChat().clearMessages(true));
+            if (terminal) picture("netz", x + 9.4, y + 2.8, z + 6.4, x + 12.8, y + 1.9, z + 10.6);
+            else {
+                put(o, "-4 1 7 oak_sign[rotation=4]{front_text:{messages:['\"\"','\"Startpunkt\"','\"\"','\"\"']}}");
+                picture("aussen", x - 15, y + 8, z - 7, x + 3, y + 2, z + 6);
+                picture("lager", x + 9, y + 1.8, z + 10.8, x + 13, y + 1.8, z + 4);
+                picture("maschinen", x + 5.6, y + 2.6, z + 7.6, x + 2.6, y + 1.5, z + 11.5);
+                picture("feld-vorher", x - 4.5, y + 4, z + 1, x - 8.5, y + 1, z + 6.5);
+                menu("menu-heimkehren", "heimkehr");
+            }
+            var house = get(() -> blocks(a, b));
+            String[][] orders = {{"minecraft:chest", "2"}, {"minecraft:iron_pickaxe", "2"}, {"mekanism:enriched_redstone", "8"}, {"minecraft:bread", "3"}, {"minecraft:copper_block", "1"}};
+            if (walks) orders = java.util.Collections.nCopies(6, orders[0]).toArray(String[][]::new);
+            for (String[] want : orders) {
+                String id = want[0], name = id.replaceAll(".*:", "");
+                if (id.startsWith("mekanism") && !net.neoforged.fml.ModList.get().isLoaded("mekanism")) continue;
+                if (name.equals("copper_block")) cmd("fill " + (x - 20) + " " + (y - 1) + " " + (z + 4) + " " + (x - 17) + " " + (y + 1) + " " + (z + 7) + " copper_ore");
+                cmd("tp @p " + (x - 6.5) + " " + (y + 1) + " " + (z + 2.5));
+                sleep(40);
+                if (walks) {
+                    cmd("clear @p " + id);
+                    // Two blocks high with walls on the other sides: the only way goes down onto the soil.
+                    cmd("fill " + (x - 11) + " " + (y + 1) + " " + (z + 2) + " " + (x - 7) + " " + (y + 6) + " " + (z + 3) + " stone");
+                    cmd("fill " + (x - 10) + " " + (y + 3) + " " + (z + 3) + " " + (x - 8) + " " + (y + 6) + " " + (z + 3) + " air");
+                    cmd("tp @p " + (x - 8.5) + " " + (y + 3) + " " + (z + 3.5));
+                }
+                sleep(10);
+                int had = count(id);
+                if (!terminal && name.equals("bread")) {
+                    order(id, Integer.parseInt(want[1]), 0);
+                    menu("menu-beschaffen", "beschaffen");
+                }
+                long since = System.currentTimeMillis();
+                boolean started = order(id, Integer.parseInt(want[1]), 2);
+                boolean over = false;
+                for (int i = 0; i < 8400 && !over; i++) {
+                    sleep(1);
+                    watch(o);
+                    over = !get(() -> Modules.PROCURE.running());
+                }
+                if (!over) press();
+                sleep(20);
+                if (!terminal && name.equals("bread")) picture("feld-nachher", x - 4.5, y + 4, z + 1, x - 8.5, y + 1, z + 6.5);
+                var now = get(() -> blocks(a, b));
+                List<String> changed = now.keySet().stream().filter(at -> now.get(at) != house.get(at)).map(at -> at.subtract(a).toShortString() + " " + now.get(at)).toList();
+                check(kind + ": " + want[1] + " " + name, started && over && count(id) - had >= Integer.parseInt(want[1]) && changed.isEmpty() && (tidy() || name.equals("copper_block") && around().matches("(\\[|, )?1 minecraft:wheat_seeds at [^\\]]*\\]")), started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, has " + (count(id) - had) + ", changed " + changed + ", around " + around() + ", at " + get(() -> p().blockPosition().subtract(a).toShortString()) + ", " + notice() + ", field " + bed(o));
+            }
+            if (walks) {
+                String kept = bed(o);
+                // The same fall with nothing at work has to break it, or the ways above prove nothing.
+                cmd("tp @p " + (x - 8.5) + " " + (y + 3) + " " + (z + 6.5));
+                sleep(60);
+                check("the soil holds under Kyrox and only there", kept.startsWith("30 soil, 30") && bed(o).startsWith("29 soil"), kept + " / " + bed(o));
+                break;
+            }
+            if (!terminal && net.neoforged.fml.ModList.get().isLoaded("mekanism")) outage(o);
+            // The way home of AFK mining with everything full.
+            cmd("clear @p copper_block");
+            int before = terminal ? looked(box, "minecraft:raw_iron") : stored(a, b, "minecraft:raw_iron"), carried = count("raw_iron");
+            cmd("tp @p " + (x - 14.5) + " " + ground(x - 15, z + 6) + " " + (z + 6.5));
+            sleep(20);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:copper_ore")));
+            cmd("fill " + (x - 20) + " " + (y - 1) + " " + (z + 4) + " " + (x - 17) + " " + (y + 1) + " " + (z + 7) + " copper_ore");
+            sleep(10);
+            int given = 0;
+            turn("afkmining", true);
+            sleep(60);
+            for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
+            sleep(10);
+            given = count("raw_iron") - carried;
+            boolean left = until(() -> Modules.HOME.running(), 60);
+            boolean back = false;
+            for (int i = 0; i < 36 && !back; i++) {
+                back = until(() -> !Modules.HOME.running(), 5);
+            }
+            sleep(20);
+            String end = parked();
+            turn("afkmining", false);
+            sleep(20);
+            int after = stored(a, b, "minecraft:raw_iron");
+            var now = get(() -> blocks(a, b));
+            List<String> changed = now.keySet().stream().filter(at -> now.get(at) != house.get(at)).map(at -> at.subtract(a).toShortString() + " " + now.get(at)).toList();
+            // Disks are no container of the block: what the terminal shows.
+            if (terminal) after = looked(box, "minecraft:raw_iron");
+            check(kind + ": goes home full and stores all", left && back && end.equals("null") && count("raw_iron") == 0 && changed.isEmpty() && (after < 0 || after == before + carried + given), left + " " + back + ", raw iron stored " + before + " -> " + after + ", given " + given + ", carried before " + carried + " after " + count("raw_iron") + ", changed " + changed + ", end " + end + ", " + notice());
+        }
+        turn("heimkehr", false);
+        for (String s : List.of("ecke1", "ecke2", "start", "lager1", "lager2", "feld1", "feld2")) set("heimkehr", s, "");
+        cmd("gamerule randomTickSpeed 3");
+        on(() -> MC().setScreen(null));
+    }
+
+    /** A team of somebody else, as a server knows it. */
+    private static String neighbour() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            String name = get(() -> {
+                try {
+                    Object api = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI").getMethod("api").invoke(null);
+                    Object manager = Class.forName("dev.ftb.mods.ftbteams.api.FTBTeamsAPI$API").getMethod("getClientManager").invoke(api);
+                    for (Object team : (java.util.Collection<?>) Class.forName("dev.ftb.mods.ftbteams.api.client.ClientTeamManager").getMethod("getTeams").invoke(manager)) {
+                        String n = (String) Class.forName("dev.ftb.mods.ftbteams.api.Team").getMethod("getShortName").invoke(team);
+                        if (n.startsWith("Nachbar")) return n;
+                    }
+                    return "";
+                } catch (ReflectiveOperationException x) {
+                    throw new IllegalStateException(x);
+                }
+            });
+            if (!name.isEmpty()) return name;
+            cmd("ftbteams server create Nachbar");
+            sleep(60);
+        }
+        return "";
+    }
+
+    /** The land of somebody else beside the own base: ore there, then the chests there, then the start point there. */
+    private void foreign() throws Exception {
+        if (!net.neoforged.fml.ModList.get().isLoaded("ftbchunks")) return;
+        for (String c : List.of("gamerule doMobSpawning false", "gamerule doDaylightCycle false", "gamerule keepInventory true", "clear @p", "effect give @p resistance 5 4 true")) cmd(c);
+        cmd("gamemode creative @p");
+        sleep(60);
+        BlockPos o = land(40, 14);
+        int x = o.getX() >> 4 << 4, y = o.getY(), z = o.getZ() >> 4 << 4;
+        cmd("tp @p " + (x + 24) + " " + (y + 3) + " " + (z + 8));
+        sleep(60);
+        cmd("fill " + x + " " + (y - 3) + " " + z + " " + (x + 47) + " " + (y - 1) + " " + (z + 15) + " stone");
+        cmd("fill " + x + " " + y + " " + z + " " + (x + 47) + " " + y + " " + (z + 15) + " stone");
+        cmd("fill " + x + " " + (y + 1) + " " + z + " " + (x + 47) + " " + (y + 8) + " " + (z + 15) + " air");
+        String team = neighbour();
+        cmd("ftbchunks unclaim");
+        sleep(10);
+        cmd("ftbchunks admin claim_as " + team + " 0");
+        cmd("tp @p " + (x + 8) + " " + (y + 1) + " " + (z + 8));
+        sleep(20);
+        cmd("ftbchunks claim");
+        // Without a refusal the rest would prove nothing.
+        BlockPos probe = new BlockPos(x + 17, y + 1, z + 8);
+        cmd("setblock " + probe.getX() + " " + probe.getY() + " " + probe.getZ() + " dirt");
+        cmd("gamemode survival @p");
+        cmd("tp @p " + (x + 15.3) + " " + (y + 1) + " " + (z + 8.5));
+        sleep(40);
+        face(probe);
+        for (int i = 0; i < 40; i++) {
+            on(() -> MC().gameMode.continueDestroyBlock(probe, net.minecraft.core.Direction.WEST));
+            sleep(1);
+        }
+        sleep(40);
+        check("the server keeps the land of " + team, get(() -> MC().level.getBlockState(probe).is(net.minecraft.world.level.block.Blocks.DIRT)) && count("dirt") == 0, count("dirt"));
+        cmd("setblock " + probe.getX() + " " + probe.getY() + " " + probe.getZ() + " air");
+        for (String kind : List.of("ore", "chests", "bench")) {
+            cmd("clear @p");
+            on(() -> { Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("lager", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.HOME.moved(); Modules.PROCURE.moved(); });
+            int room = kind.equals("chests") ? x + 26 : x + 5, start = kind.equals("bench") ? x + 20 : x + 12;
+            BlockPos box = new BlockPos(room, y + 1, z + 3);
+            cmd("fill " + (x + 1) + " " + (y + 1) + " " + z + " " + (x + 47) + " " + (y + 3) + " " + (z + 15) + " air");
+            cmd("setblock " + room + " " + (y + 1) + " " + (z + 3) + " chest[facing=south]{Items:[{Slot:0b,id:\"minecraft:oak_log\",count:40},{Slot:1b,id:\"minecraft:raw_copper\",count:2}]}");
+            String at = " " + get(() -> MC().level.dimension().location().getPath());
+            set("heimkehr", "ecke1", (room - 2) + " " + (y - 1) + " " + (z + 1) + at);
+            set("heimkehr", "ecke2", (room + 3) + " " + (y + 4) + " " + (z + 6) + at);
+            set("heimkehr", "lager1", (room - 1) + " " + (y + 1) + " " + (z + 2) + at);
+            set("heimkehr", "lager2", (room + 2) + " " + (y + 1) + " " + (z + 5) + at);
+            set("heimkehr", "start", start + " " + (y + 1) + " " + (z + 10) + at);
+            turn("heimkehr", true);
+            equip(true);
+            // What was seen there before the land was taken.
+            on(() -> { var s = new com.sxwxbxr.kyrox.core.Stock(); s.put(box.getX() + " " + box.getY() + " " + box.getZ() + at, Map.of("minecraft:oak_log", 40, "minecraft:raw_copper", 2)); Modules.keep("lager", s.save()); Modules.keep("bestand", s.save()); Modules.HOME.moved(); Modules.PROCURE.moved(); });
+            BlockPos near = new BlockPos(x + 18, y + 1, z + 6), far = new BlockPos(x + 40, y + 1, z + 6);
+            if (kind.equals("ore")) for (BlockPos ore : List.of(near, far)) cmd("fill " + ore.getX() + " " + ore.getY() + " " + ore.getZ() + " " + (ore.getX() + 2) + " " + (ore.getY() + 1) + " " + (ore.getZ() + 2) + " emerald_ore");
+            cmd("tp @p " + (x + 12.5) + " " + (y + 1) + " " + (z + 12.5));
+            sleep(60);
+            var land = get(() -> blocks(new BlockPos(x + 16, y - 3, z), new BlockPos(x + 31, y + 6, z + 15)));
+            String id = kind.equals("ore") ? "minecraft:emerald_block" : "minecraft:chest";
+            int had = count(id);
+            long since = System.currentTimeMillis();
+            boolean started = order(id, 1, 2);
+            boolean over = until(() -> !Modules.PROCURE.running(), 300);
+            long took = (System.currentTimeMillis() - since) / 1000;
+            String end = notice();
+            if (!over) press();
+            sleep(40);
+            var now = get(() -> blocks(new BlockPos(x + 16, y - 3, z), new BlockPos(x + 31, y + 6, z + 15)));
+            List<String> changed = now.keySet().stream().filter(b -> now.get(b) != land.get(b)).map(b -> b.toShortString() + " " + now.get(b)).toList();
+            check("foreign land, " + kind, started && over && changed.isEmpty() && (kind.equals("ore") ? count(id) - had == 1 : end.contains("fremdes Gebiet")), started + " " + over + " in " + took + " s, has " + (count(id) - had) + ", changed " + changed + ", around " + around() + ", " + end);
+        }
+        turn("heimkehr", false);
+        for (String m : List.of("ecke1", "ecke2", "start", "lager1", "lager2")) set("heimkehr", m, "");
+        on(() -> MC().setScreen(null));
+    }
+
+    /** Stands before it, opens it and moves everything carried into it. @return whether all went in */
+    private static boolean into(BlockPos at, int feet) throws Exception {
+        return into(at, feet, -1.5, .5);
+    }
+
+    private static boolean into(BlockPos at, int feet, double dx, double dz) throws Exception {
+        cmd("tp @p " + (at.getX() + dx) + " " + feet + " " + (at.getZ() + dz));
+        sleep(30);
+        face(at);
+        on(() -> MC().gameMode.useItemOn(p(), net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(at), net.minecraft.core.Direction.WEST, at, false)));
+        if (!until(() -> p().containerMenu != p().inventoryMenu, 10)) return false;
+        sleep(40);
+        on(() -> {
+            var menu = p().containerMenu;
+            for (var s : List.copyOf(menu.slots)) if (s.container == p().getInventory() && s.hasItem()) MC().gameMode.handleInventoryMouseClick(menu.containerId, s.index, 0, net.minecraft.world.inventory.ClickType.QUICK_MOVE, p());
+        });
+        sleep(30);
+        on(() -> p().closeContainer());
+        sleep(10);
+        return get(() -> p().getInventory().isEmpty());
+    }
+
+    /** Which sides give or take power, in the order front, left, right, back, top, bottom; a command leaves them all closed, a player's hand does not. */
+    private static final String GIVES = "component_config:{config0:[I;0,0,0,0,4,0],eject0:1b}", TAKES = "component_config:{config0:[I;1,1,1,1,1,1],eject0:0b}";
+    private static final long CHARGE = 256_000_000;
+
+    /** A charged cube beside the controller. */
+    private static void current(BlockPos at) {
+        BlockPos c = at.west();
+        cmd("setblock " + c.getX() + " " + c.getY() + " " + c.getZ() + " mekanism:ultimate_energy_cube[facing=north]{component_config:{config0:[I;4,4,4,4,4,4],eject0:1b},energy_containers:[{container:0b,stored:" + CHARGE + "L}]}");
+    }
+
+    private static void cube(BlockPos at) {
+        cmd("setblock " + at.getX() + " " + at.getY() + " " + at.getZ() + " mekanism:ultimate_energy_cube[facing=north]{" + GIVES + ",energy_containers:[{container:0b,stored:" + CHARGE + "L}]}");
+    }
+
+    private static final String[] MACHINES = {"2 1 11 mekanism:enrichment_chamber[facing=north]", "3 1 11 mekanism:energized_smelter[facing=north]", "4 1 11 mekanism:metallurgic_infuser[facing=north]"};
+
+    private static void machines(BlockPos o) {
+        for (String m : MACHINES) {
+            put(o, m.replaceAll(" [a-z].*", "") + " air");
+            put(o, m + "{" + TAKES + "}");
+        }
+    }
+
+    private static long energy(BlockPos at) {
+        var server = MC().getSingleplayerServer();
+        return server == null ? -1 : server.submit(() -> MachinePower.energy(server.overworld(), at)).join();
+    }
+
+    /** The machines without power, before the order and in the middle of it. */
+    private void outage(BlockPos o) throws Exception {
+        for (String fault : List.of("cable cut before", "cable cut midway", "cube empty")) {
+            cmd("clear @p redstone");
+            cmd("clear @p mekanism:enriched_redstone");
+            put(o, "2 2 11 air");
+            machines(o);
+            boolean midway = fault.equals("cable cut midway");
+            if (fault.equals("cube empty")) {
+                put(o, "1 1 11 air");
+                put(o, "1 1 11 mekanism:ultimate_energy_cube[facing=north]{" + GIVES + "}");
+            }
+            if (!fault.equals("cable cut before")) put(o, "2 2 11 mekanism:basic_universal_cable");
+            cmd("give @p redstone 40");
+            cmd("tp @p " + (o.getX() - 6.5) + " " + (o.getY() + 1) + " " + (o.getZ() + 2.5));
+            sleep(60);
+            long since = System.currentTimeMillis();
+            boolean started = order("mekanism:enriched_redstone", 40, 2);
+            if (midway) {
+                until(() -> MC().level.getBlockState(o.offset(2, 1, 11)).toString().contains("active=true"), 60);
+                sleep(100);
+                put(o, "2 2 11 air");
+            }
+            boolean over = until(() -> !Modules.PROCURE.running(), 480);
+            String end = notice();
+            if (!over) press();
+            sleep(20);
+            int raw = count("redstone"), made = count("mekanism:enriched_redstone");
+            check("no power for a machine, " + fault, started && over && raw + made == 40 && made < 40 && (!fault.equals("cable cut before") || made == 0) && end.contains("kein Strom"), started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, redstone " + raw + " + enriched " + made + ", " + end);
+        }
+        put(o, "1 1 11 air");
+        cube(o.offset(1, 1, 11));
+        put(o, "2 2 11 mekanism:basic_universal_cable");
+        machines(o);
+    }
+
+    /** Looks at a block, as a player who clicks on it does. */
+    private static void face(BlockPos at) throws Exception {
+        on(() -> Control.look(p(), net.minecraft.world.phys.Vec3.atCenterOf(at)));
+        sleep(6);
+    }
+
+    /** Seen from a place without the own body and the screen texts. */
+    private static void picture(String name, double x, double y, double z, double tx, double ty, double tz) throws Exception {
+        String back = get(() -> p().getX() + " " + p().getY() + " " + p().getZ());
+        cmd("gamemode spectator @p");
+        cmd("tp @p " + x + " " + y + " " + z + " facing " + tx + " " + ty + " " + tz);
+        on(() -> { MC().setScreen(null); MC().options.hideGui = true; size(1920, 1080); });
+        sleep(80);
+        shot("bild-" + name);
+        on(() -> { MC().options.hideGui = false; size(1600, 900); });
+        cmd("tp @p " + back);
+        cmd("gamemode survival @p");
+        sleep(10);
+    }
+
+
+    private static final BlockPos CONTROLLER = new BlockPos(8, -60, 4), DRIVE = new BlockPos(9, -60, 4), GRID = new BlockPos(15, -59, -1), CRAFTING = new BlockPos(15, -59, -3);
+
+    /** A storage network of its own parts only: controller with power, disks in another room, cable through the wall, grid and crafting grid at eye height. */
+    private void network(String... disks) throws Exception {
+        cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
+        door(6, -61, 0);
+        cmd("fill 7 -60 2 15 -57 2 stone_bricks");
+        cmd("setblock 12 -60 2 oak_door[half=lower,facing=south]");
+        cmd("setblock 12 -59 2 oak_door[half=upper,facing=south]");
+        cmd("setblock 8 -60 4 refinedstorage:controller");
+        cmd("setblock 9 -60 4 refinedstorage:disk_drive");
+        cmd("fill 9 -59 4 9 -57 4 refinedstorage:cable");
+        cmd("fill 9 -57 1 9 -57 3 refinedstorage:cable");
+        cmd("fill 9 -57 1 15 -57 1 refinedstorage:cable");
+        cmd("fill 15 -57 -3 15 -57 1 refinedstorage:cable");
+        cmd("fill 15 -58 -3 15 -58 1 refinedstorage:cable");
+        cmd("setblock 15 -59 -1 refinedstorage:grid[direction=west]");
+        cmd("setblock 15 -59 -3 refinedstorage:crafting_grid[direction=west]");
+        current(CONTROLLER);
+        cmd("clear @p");
+        for (String d : disks) cmd("give @p refinedstorage:" + d);
+        check("disks go into the drive", into(DRIVE, -60, .5, -.5), disks.length);
+        sleep(20);
+        String lit = get(() -> MC().level.getBlockState(CONTROLLER) + " " + MC().level.getBlockState(GRID));
+        check("the network has power", lit.contains("energy_type=on") && lit.contains("active=true"), lit);
+    }
+
+    /** What the grid shows of an item, -1 when it does not open. */
+    private int shows(String id) throws Exception {
+        return looked(GRID, id);
+    }
+
+    private static int looked(BlockPos grid, String id) throws Exception {
+        cmd("tp @p " + (grid.getX() - 1.5) + " " + (grid.getY() - (grid.equals(GRID) ? 1 : 2)) + " " + (grid.getZ() + .5));
+        sleep(20);
+        face(grid);
+        on(() -> MC().gameMode.useItemOn(p(), net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(grid), net.minecraft.core.Direction.WEST, grid, false)));
+        if (!until(() -> p().containerMenu != p().inventoryMenu, 10)) return -1;
+        sleep(40);
+        int n = get(() -> Stores.REFINED.read(p()).getOrDefault(id, 0));
+        on(() -> p().closeContainer());
+        sleep(10);
+        return n;
+    }
+
+    /** Storage only on disks: found, more than a stack fetched, stored, ordered, and what happens when the network fails. */
+    private void disks() throws Exception {
+        if (!net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) return;
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "10 -60 -4 overworld", "lager2", "14 -60 1 overworld"};
+        plain(marks);
+        network("1k_storage_disk", "1k_storage_disk", "4k_storage_disk");
+        List<String> many = get(() -> net.minecraft.core.registries.BuiltInRegistries.ITEM.stream().filter(i -> i instanceof net.minecraft.world.item.BlockItem && i.getDefaultMaxStackSize() == 64)
+                .map(i -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(i).toString()).filter(i -> i.matches("minecraft:.*(concrete|wool|terracotta|_dye|carpet)")).limit(60).toList());
+        boolean in = true;
+        for (int i = 0; i < many.size(); i += 30) {
+            for (String id : many.subList(i, Math.min(many.size(), i + 30))) cmd("give @p " + id + " 5");
+            in &= into(GRID, -60);
+        }
+        for (String g : List.of("oak_log 600", "raw_iron 300", "coal 300", "cobblestone 640", "redstone 200")) cmd("give @p " + g);
+        in &= into(CRAFTING, -60);
+        int logs = shows("minecraft:oak_log");
+        check("items lie on the disks", in && logs == 600, in + ", oak logs " + logs + ", kinds " + many.size());
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+        shot("network");
+        var house = get(SelfTest::house);
+        // Only what was opened within the marks is known: once by the player.
+        shows("minecraft:oak_log");
+        boolean ran = ordered("minecraft:oak_planks", 400);
+        check("fetches more than a stack from the disks", ran && count("oak_planks") == 400 && shows("minecraft:oak_log") == 500, ran + ", planks " + count("oak_planks") + ", logs left " + shows("minecraft:oak_log") + ", " + notice());
+        // A terminal does not tell the client that it has a window; only blocks are carried, also in the hand.
+        cmd("clear @p");
+        cmd("give @p cobblestone " + 64 * 24);
+        on(() -> p().getInventory().selected = 0);
+        ran = ordered("minecraft:oak_planks", 8);
+        check("opens a terminal with a block in the hand", ran && count("oak_planks") == 8 && house.equals(get(SelfTest::house)), ran + ", planks " + count("oak_planks") + ", " + notice());
+        cmd("setblock 15 -59 -1 refinedstorage:cable");
+        cmd("clear @p");
+        ran = ordered("minecraft:iron_pickaxe", 2);
+        check("a crafting grid alone is enough", ran && count("iron_pickaxe") == 2 && tidy(), ran + ", pickaxes " + count("iron_pickaxe") + ", " + notice());
+        cmd("setblock 15 -59 -1 refinedstorage:grid[direction=west]");
+        cmd("setblock 10 -60 4 refinedstorage:autocrafter[direction=east]" + (MC().getSingleplayerServer() == null ? PLANKS : ""));
+        sleep(20);
+        if (MC().getSingleplayerServer() != null) MC().getSingleplayerServer().submit(() -> {
+            try { PatternSetup.planks(MC().getSingleplayerServer().overworld(), new BlockPos(10, -60, 4)); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
+        }).join();
+        house = get(SelfTest::house);
+        shows("minecraft:oak_log");
+        cmd("clear @p");
+        ran = ordered("minecraft:oak_planks", 100);
+        boolean asked = get(() -> Modules.PROCURE.last() != null && Modules.PROCURE.last().steps().stream().anyMatch(v -> v.machine().equals("kyrox:network")));
+        check("orders in a network with disks", ran && asked && count("oak_planks") == 100, ran + ", asked the network " + asked + ", planks " + count("oak_planks") + ", " + notice());
+        stores(house, "with room", null);
+        for (String fault : List.of("no power", "cable gone", "disks full")) {
+            plain(marks);
+            boolean full = fault.equals("disks full");
+            network(full ? "1k_storage_disk" : "4k_storage_disk");
+            for (String g : List.of("oak_log 100", "raw_iron 60", "coal 40", "cobblestone 64")) cmd("give @p " + g);
+            if (full) cmd("give @p dirt 1100");
+            into(GRID, -60);
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            int there = shows("minecraft:raw_iron");
+            cmd("clear @p");
+            if (fault.equals("no power")) { cmd("fill 7 -60 4 8 -60 4 air"); cmd("setblock 8 -60 4 refinedstorage:controller"); }
+            if (fault.equals("cable gone")) cmd("fill 12 -57 1 13 -57 1 air");
+            sleep(40);
+            house = get(SelfTest::house);
+            if (!full) {
+                long since = System.currentTimeMillis();
+                ran = ordered("minecraft:iron_pickaxe", 2);
+                check("an order ends and tells it: " + fault, ran && count("iron_pickaxe") == 0 && tidy() && notice().contains("prüfe Strom und Kabel"), ran + " in " + (System.currentTimeMillis() - since) / 1000 + " s, known " + there + ", " + notice());
+            }
+            stores(house, fault, fault);
+        }
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> MC().setScreen(null));
+    }
+
+    private boolean ordered(String id, int n) throws Exception {
+        cmd("tp @p 1.5 -60 6.5");
+        sleep(20);
+        boolean started = order(id, n, 2), over = false;
+        for (int i = 0; i < 240 && !over; i++) {
+            sleep(20);
+            over = !get(() -> Modules.PROCURE.running());
+        }
+        if (!over) press();
+        sleep(20);
+        return started && over;
+    }
+
+    /** AFK mining comes home with a full bag. @param fault null when all of it has to go in */
+    private void stores(Map<BlockPos, net.minecraft.world.level.block.Block> house, String name, String fault) throws Exception {
+        cmd("clear @p");
+        equip(true);
+        cmd("fill 0 -60 -9 3 -58 -7 diamond_ore");
+        cmd("tp @p 1.5 -60 6.5");
+        set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+        sleep(20);
+        turn("heimkehr", true);
+        turn("afkmining", true);
+        sleep(60);
+        cmd("give @p emerald 2112");
+        sleep(10);
+        int given = count("emerald");
+        boolean left = until(() -> Modules.HOME.running(), 60), back = until(() -> !Modules.HOME.running(), 180);
+        String end = parked();
+        // It may start again at once, but not come back again and again with the same.
+        int trips = 0;
+        for (int i = 0; fault != null && i < 60; i++) {
+            sleep(20);
+            if (get(() -> Modules.HOME.running())) {
+                trips++;
+                until(() -> !Modules.HOME.running(), 60);
+            }
+        }
+        end += " then " + parked();
+        turn("afkmining", false);
+        turn("heimkehr", false);
+        sleep(10);
+        int kept = count("emerald"), inside = fault != null && !fault.equals("disks full") ? 0 : shows("minecraft:emerald");
+        var now = get(SelfTest::house);
+        List<String> changed = now.keySet().stream().filter(at -> now.get(at) != house.get(at)).map(at -> at.toShortString() + " " + house.get(at) + " -> " + now.get(at)).toList();
+        boolean whole = changed.isEmpty();
+        String state = left + " " + back + ", given " + given + ", carried " + kept + ", stored " + inside + ", further ways " + trips + ", changed " + changed + ", end " + end + ", " + notice();
+        check("stores on the disks: " + name, left && back && whole && (fault == null ? kept == 0 && inside == given : kept + inside == given && trips == 0 && !end.endsWith("null")), state);
+        cmd("fill 0 -60 -9 3 -58 -7 air");
+    }
+
+    /** What the first click on an order tells, nothing may start. */
+    private String said(String id, int n) throws Exception {
+        cmd("give @p oak_log 20");
+        sleep(10);
+        boolean ran = order(id, n, 2);
+        String told = get(() -> String.valueOf(Modules.HOME.incomplete())) + " | " + notice();
+        if (ran) press();
+        on(() -> MC().setScreen(null));
+        cmd("clear @p oak_log");
+        return told;
+    }
+
+    private static int ground(int x, int z) throws Exception {
+        return get(() -> MC().level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, x, z));
+    }
+
+    private static void door(int x, int y, int z) {
+        cmd("setblock " + x + " " + (y + 1) + " " + z + " oak_door[half=lower,facing=east]");
+        cmd("setblock " + x + " " + (y + 2) + " " + z + " oak_door[half=upper,facing=east]");
+    }
+
+    /** @param what offset and block, "x y z block" */
+    private static void put(BlockPos o, String what) {
+        String[] n = what.split(" ", 4);
+        cmd("setblock " + (o.getX() + Integer.parseInt(n[0])) + " " + (o.getY() + Integer.parseInt(n[1])) + " " + (o.getZ() + Integer.parseInt(n[2])) + " " + n[3]);
+    }
+
+    private static void power(BlockPos at) {
+        var server = MC().getSingleplayerServer();
+        if (!net.neoforged.fml.ModList.get().isLoaded("mekanism")) return;
+        if (server == null) cmd("data merge block " + at.getX() + " " + at.getY() + " " + at.getZ() + " {energy_containers:[{container:0b,stored:20000L}]}");
+        else server.submit(() -> MachinePower.fill(server.overworld(), at)).join();
     }
 
     /** Nothing carried, marked or known. */

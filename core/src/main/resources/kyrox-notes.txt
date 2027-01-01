@@ -4,6 +4,20 @@
 // # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
 // % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
 
+= 0.6.0-prerelease1 | 31.12.2026 | 1.21.1
+> Item Beschaffen erntet jetzt auch dein Feld. Dazu viele Korrekturen aus einem Praxistest in einer echten Basis mit Refined Storage, Maschinen und fremdem Claim.
++ Heimkehren: Zwei neue Marken für die Ecken eines Feldes. Ohne Marken wird nichts geerntet.
++ Item Beschaffen: Fehlt etwas, das auf dem markierten Feld wächst, erntet die Figur nur so viel wie nötig, pflanzt nach und sammelt die Samen ein.
++ Item Beschaffen: Lässt der Server in einem Gebiet nichts abbauen, etwa bei einem fremden Claim, lässt Kyrox es für diesen Auftrag aus und sucht woanders. Vorher versuchte es minutenlang dieselben Blöcke.
+~ Item Beschaffen: Hinweise nennen jetzt den Grund, wenn das Refined-Storage-Terminal keinen Strom hat, eine Kiste nicht aufgeht oder der Server keinen Block setzen lässt.
+* Heimkehren: Lagen beide Ecken der Basis auf Fusshöhe, war nur eine Blockschicht geschützt. Jetzt reicht der Schutz dann 24 Blöcke nach oben und 8 nach unten.
+* Heimkehren: Kisten und Terminals, die höher oder tiefer als die Marken des Kistenraums oder an der Wand liegen, werden gefunden.
+* Heimkehren: Mit einem Block in der Hand ging das Terminal von Refined Storage nicht auf, und es hiess, im Lager fehle etwas.
+* Heimkehren, Item Beschaffen: Stieg die Figur von einer Stufe auf ein Feld hinunter, konnte sie den Ackerboden zertreten.
+! Item Beschaffen: Ohne Strom oder mit gekapptem Kabel arbeitet eine Maschine nicht weiter. Kyrox merkt das nach einer Minute und holt das Material zurück.
+! Item Beschaffen: Steht eine Kiste im Kistenraum und hängt sie zugleich per External Storage an Refined Storage, zählt der Plan ihren Inhalt doppelt. Reicht es dann nicht, endet der Auftrag mit einem Hinweis, verloren geht nichts.
+% Item Beschaffen | Die Ernte gilt als festgefahren nach | – | 60 Sekunden ohne neues Item | Field#IDLE=1200/20
+
 = 0.5.0-prerelease3 | 31.12.2026 | 1.21.1
 > Item Beschaffen nutzt Factorys besser aus.
 ~ Item Beschaffen: Verteilt das Material auf alle Plätze einer Factory. Vorher füllte es einen nach dem anderen, und oft arbeitete nur einer.
