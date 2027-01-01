@@ -156,7 +156,9 @@ public final class SelfTest {
             part(parts, "away", this::away);
             part(parts, "sources", this::sources);
             part(parts, "fields", this::fields);
-            part(parts, "hunt", () -> hunt(List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "moved into the base", "only the right ones", "dead", "left", "night")));
+            part(parts, "hunt", () -> hunt(List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "moved into the base", "only the right ones", "dead", "left", "followed 1", "night")));
+            part(parts, "followed", () -> hunt(List.of("followed 1", "stopped", "dead", "left", "followed 2")));
+            part(parts, "strings", () -> hunt(List.of("string and iron", "string and iron", "string and iron", "string and iron")));
             part(parts, "den", () -> hunt(List.of("den 1", "den 2", "den 3")));
             part(parts, "disks", this::disks);
             part(parts, "making", this::making);
@@ -2888,7 +2890,8 @@ public final class SelfTest {
     private static String digging() {
         return get(() -> {
             var s = baritone.api.BaritoneAPI.getSettings();
-            return "break " + s.allowBreak.value + ", place " + s.allowPlace.value + ", anyway " + s.allowBreakAnyway.value.size();
+            return "break " + s.allowBreak.value + ", place " + s.allowPlace.value + ", anyway " + s.allowBreakAnyway.value.size()
+                    + ", guards " + java.util.stream.Stream.of("autofight", "autoeat", "autototem", "nofall").map(id -> String.valueOf(m(id).enabled.value)).toList();
         });
     }
 
@@ -2897,6 +2900,8 @@ public final class SelfTest {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
         // A value of its own shows whether the list comes back too.
         on(() -> baritone.api.BaritoneAPI.getSettings().allowBreakAnyway.value = new java.util.ArrayList<>(List.of(net.minecraft.world.level.block.Blocks.DIRT)));
+        // Whoever has it off gets it only for the order.
+        turn("autofight", false);
         String rights = digging();
         if (SERVER == null) world = MC().getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
         for (String kind : kinds) {
@@ -2930,7 +2935,7 @@ public final class SelfTest {
             if (night) cmd("gamerule doMobSpawning true");
             int before = deaths;
             long since = System.currentTimeMillis();
-            boolean started = order("minecraft:" + wanted, 1, 2), over = false, gone = false, calm = false, met = false;
+            boolean started = order("minecraft:" + wanted, 1, 2), over = false, gone = false, calm = false, met = false, chased = false;
             if (kind.equals("moved into the base")) {
                 set("heimkehr", "jagd1", "9 -60 0 overworld");
                 set("heimkehr", "jagd2", "12 -60 3 overworld");
@@ -2944,8 +2949,16 @@ public final class SelfTest {
                     break;
                 }
                 low = Math.min(low, get(() -> p().getHealth()));
+                // An order waits while an enemy is about; who is it?
+                if (both && i % 200 == 0) LOG.info("SELFTEST near: at {}, {}, {}", get(() -> p().blockPosition().toShortString()), get(() -> Modules.AUTO_FIGHT.status()), get(() -> Targets.near(p(), 16, false, false, false).stream()
+                        .map(e -> e.getType().toShortString() + " " + e.blockPosition().toShortString() + (p().hasLineOfSight(e) ? " seen" : "")).toList()));
                 over = !get(() -> Modules.PROCURE.running());
                 boolean there = get(() -> p().getX() < -14);
+                // They come after the player when the hunt itself is over.
+                if (kind.startsWith("followed") && !chased && count("bone") >= 3 && get(() -> p().getX() > 0 && !Modules.AFK_MINING.active())) {
+                    chased = true;
+                    for (int z : new int[] {-3, 0, 3}) cmd("summon zombie -3 -60 " + z);
+                }
                 if (night && i % 600 == 0) LOG.info("SELFTEST night: health {}, bones {}, enemies {}, at {}, {}", get(() -> p().getHealth()), count("bone"), get(() -> Targets.near(p(), 32, false, false, false).size()), get(() -> p().blockPosition().toShortString()), get(() -> Modules.AUTO_FIGHT.status()));
                 if (over || !there || night || den || i % 40 != 0) continue;
                 if (kind.equals("stopped")) press();
@@ -2963,7 +2976,7 @@ public final class SelfTest {
                     calm &= alive("creeper") == 1;
                     press();
                 }
-                else if (!walled && alive(both ? "spider" : "skeleton") < 2) cmd("summon " + (both ? "spider" : "skeleton") + " -28 -60 " + (3 + i / 40 % 8));
+                else if (!walled && (both || count("bone") < 3) && alive(both ? "spider" : "skeleton") < 2) cmd("summon " + (both ? "spider" : "skeleton") + " -28 -60 " + (3 + i / 40 % 8));
             }
             sleep(20);
             if (gone) {
@@ -2984,6 +2997,7 @@ public final class SelfTest {
                 case "stopped" -> check("the button ends the hunt", fine && started && off && told.contains("abgebrochen"), state);
                 case "moved into the base" -> check("does not hunt where the marks are moved into the base", fine && started && off && told.contains("in der Basis"), state);
                 case "only the right ones" -> check("walks only to what gives the item", fine && started && off && calm && met, "calm " + calm + ", met " + met + ", " + state);
+                case "followed 1", "followed 2" -> check("defends itself when it is followed home", fine && started && off && chased && count(wanted) >= 1 && alive("zombie") == 0, "chased " + chased + ", zombies " + alive("zombie") + ", " + state);
                 case "dead" -> check("dying ends the hunt", over && started && off && deaths == before + 1, state);
                 case "left" -> check("leaving the world ends the hunt", gone && off && deaths == before && !get(() -> Modules.PROCURE.running()), state);
                 case "night" -> check("gets through the night alive", off && deaths == before && (gone || over), "left " + gone + ", " + state);

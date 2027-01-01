@@ -252,7 +252,7 @@ public final class AutoFight extends Module {
         if (auto.value) {
             boolean totem = Items.AutoTotem.totem(p.getOffhandItem()) || CuriosLink.wears(p, Items.AutoTotem::totem);
             courage.value = estimate.tick(new Courage.Kit(totem, Use.heals(p), shield.value && Hands.isShield(p.getOffhandItem()), bunker.value && Modules.SHELTER.canBuild(p)),
-                    lost, p.getMaxHealth(), Modules.byId("afkmining").active() ? Courage.UNATTENDED : 1);
+                    lost, p.getMaxHealth(), Modules.AFK_MINING.unattended() ? Courage.UNATTENDED : 1);
         }
         if (!p.isAlive() || p.isCreative() || p.isSpectator() || Modules.SHELTER.running() || Modules.AFK_MINING.surfacing()) {
             defending = false;
@@ -308,7 +308,7 @@ public final class AutoFight extends Module {
         }
         // Unattended mining would leave the world now; walls are better, and leaving is still there when they do not hold.
         // Creepers earlier than for leaving, or there would be no time left for the walls.
-        double soon = Modules.AFK_MINING.active() && bunker.value && now >= covered ? worst(p, enemies, byId, 0.1) - extra : 0;
+        double soon = Modules.AFK_MINING.unattended() && bunker.value && now >= covered ? worst(p, enemies, byId, 0.1) - extra : 0;
         boolean deadly = soon > 0 && Weapons.health(p) <= soon + poison(p) + 1 && !Modules.SHELTER.running() && !Control.playerSteers();
         // Knocked into the air by an arrow it can build as soon as it has landed.
         if (deadly && !p.onGround()) hanging = hung + 1;
@@ -347,7 +347,7 @@ public final class AutoFight extends Module {
                 || !bunker.value || Modules.SHELTER.running() || !Modules.SHELTER.canBuild(p)) return;
         List<LivingEntity> near = Targets.near(p, 16, players.value, false, false);
         // Unattended, an attacker that cannot be found is reason enough.
-        if (near.isEmpty() && !Modules.AFK_MINING.active()) return;
+        if (near.isEmpty() && !Modules.AFK_MINING.unattended()) return;
         Kyrox.LOG.info("Hiding from {} out of reach", near.isEmpty() ? "somebody" : near.get(0).getType());
         shelter(p, near);
     }

@@ -422,6 +422,7 @@ public final class Procure extends Module {
         job = new Order.Plan(all, job.steps(), Map.of(), job.machines());
         Kyrox.LOG.info("Making {}: mining {}, harvesting {}, hunting {}", jobName, gather, reap, prey);
         phase = Phase.WALK;
+        Modules.AFK_MINING.protect(p);
         Modules.HOME.fetch(p, Map.of());
     }
 

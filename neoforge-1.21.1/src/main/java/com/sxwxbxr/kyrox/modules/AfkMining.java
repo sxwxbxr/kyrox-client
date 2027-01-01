@@ -55,6 +55,8 @@ public final class AfkMining extends Module {
     private final Depot depot = new Depot(this::remember);
 
     private final Map<Module, Boolean> before = new HashMap<>();
+    /** The same for an order that goes outside, from its start to its end; empty without one. */
+    private final Map<Module, Boolean> lent = new HashMap<>();
     private boolean hadTotem, running;
     /** Restarts count together until the player is this far away or this many ticks went well; walking to and fro is no progress. */
     private static final int AWAY = 24, WELL = 2400;
@@ -183,6 +185,44 @@ public final class AfkMining extends Module {
         return Items.AutoTotem.totem(p.getOffhandItem()) || CuriosLink.wears(p, Items.AutoTotem::totem) || Use.find(p, s -> Items.AutoTotem.totem(s) ? 1 : 0) >= 0;
     }
 
+    private static void help(Map<Module, Boolean> old) {
+        for (String id : HELPERS) {
+            Module m = Modules.byId(id);
+            old.putIfAbsent(m, m.enabled.value);
+            m.enabled.value = true;
+            m.failed = false;
+        }
+    }
+
+    private static void restore(Map<Module, Boolean> old) {
+        old.forEach((m, on) -> m.enabled.value = on);
+        old.clear();
+    }
+
+    /** What watches over mining does so for a whole order: whoever follows the player home would find it defenceless. */
+    void protect(LocalPlayer p) {
+        hadTotem = totem(p);
+        help(lent);
+    }
+
+    /** Nobody is at the keyboard, in mining or in an order that goes outside. */
+    boolean unattended() {
+        return active() || !lent.isEmpty();
+    }
+
+    /** Each tick after all functions. Mining itself gives back what it found, so this comes after it. */
+    public void watch(LocalPlayer p) {
+        if (lent.isEmpty() || active()) return;
+        if (!Modules.PROCURE.running()) {
+            restore(lent);
+            return;
+        }
+        if (p == null || !leave.value) return;
+        if (Modules.SHELTER.failed || lent.keySet().stream().anyMatch(m -> m.failed)) leaving = "Eine Schutzfunktion ist ausgefallen";
+        var d = Afk.decide(state(p, true, Afk.FREE_SLOTS, 0, 0, 0), true);
+        if (d.action() == Afk.Action.LEAVE) leaving = d.reason();
+    }
+
     @Override protected void onEnable(LocalPlayer p) {
         leaving = parked = null;
         if (!BaritoneLink.loaded()) {
@@ -207,12 +247,7 @@ public final class AfkMining extends Module {
             refuse("Es fehlt: " + String.join(", ", missing));
             return;
         }
-        for (String id : HELPERS) {
-            Module m = Modules.byId(id);
-            before.put(m, m.enabled.value);
-            m.enabled.value = true;
-            m.failed = false;
-        }
+        help(before);
         running = true;
         Modules.MESSAGE.begin();
         started = System.currentTimeMillis();
@@ -341,8 +376,7 @@ public final class AfkMining extends Module {
         if (parked != null && p != null && Modules.SHELTER.running() && Modules.SHELTER.stays()) Modules.SHELTER.open();
         parked = null;
         surface.stop();
-        before.forEach((m, on) -> m.enabled.value = on);
-        before.clear();
+        restore(before);
         BaritoneLink.stop();
         BaritoneLink.gentle(false);
         BaritoneLink.normal();

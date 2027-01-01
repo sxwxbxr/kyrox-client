@@ -149,6 +149,7 @@ public final class Modules {
         BaritoneLink.setPause(Hands.using() || fighting() || AUTO_FIGHT.holdsJob() || SHELTER.running() || AFK_MINING.storing() || ANTI_FALL.rescuing() || RESTOCK.running());
         BaritoneLink.ownTools(ok && AUTO_TOOL.assigned());
         if (ok) BaritoneLink.resume(p.getX(), p.getY(), p.getZ());
+        AFK_MINING.watch(p);
         AFK_MINING.leaveIfWanted(p);
     }
 
