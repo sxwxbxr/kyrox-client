@@ -150,6 +150,13 @@ public final class Home extends Module {
         return z == null ? null : z.flat() ? z.grow(0, 8, 24) : z.grow(0, 1, 1);
     }
 
+    /** In the marked base or at the start point, where the work is done. */
+    boolean home(LocalPlayer p) {
+        Zone.Spot here = new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath());
+        Zone base = base(), door = Zone.between(start.value, start.value);
+        return base != null && base.contains(here) || door != null && door.grow(4, 4, 4).contains(here);
+    }
+
     /** With the blocks around it: whoever marks from inside stands in front of the walls and of what lines them. */
     public Zone walls() {
         Zone z = base();

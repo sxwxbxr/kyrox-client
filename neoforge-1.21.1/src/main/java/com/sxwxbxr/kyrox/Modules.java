@@ -244,6 +244,8 @@ public final class Modules {
     /** A dimension of the same world changes nothing. */
     static void enter(String id) {
         if (java.util.Objects.equals(id, world)) return;
+        // What it has ordered belongs to the world before.
+        PROCURE.abort(Module.MC.player, "die Welt wurde gewechselt");
         world = id;
         Properties stored = kept("welt");
         for (Module m : ALL) for (Setting<?> s : m.settings) if (s.perWorld) {
@@ -317,7 +319,11 @@ public final class Modules {
     public static boolean apply(Properties stored) {
         if (stored.isEmpty()) return false;
         for (Module m : ALL) {
-            if (!m.action && m != AFK_MINING) m.enabled.load(stored.getProperty(m.id + ".an"));
+            String on = stored.getProperty(m.id + ".an");
+            if (!m.action && m != AFK_MINING && on != null) {
+                m.enabled.load(on);
+                AFK_MINING.chosen(m);
+            }
             for (Setting<?> s : m.settings) if (!apart(s)) s.load(stored.getProperty(m.id + "." + s.key));
         }
         save();

@@ -159,7 +159,7 @@ public final class SelfTest {
             part(parts, "hunt", () -> hunt(List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "moved into the base", "only the right ones", "dead", "left", "followed 1", "night")));
             part(parts, "followed", () -> hunt(List.of("followed 1", "stopped", "dead", "left", "followed 2")));
             part(parts, "strings", () -> hunt(List.of("string and iron", "string and iron", "string and iron", "string and iron")));
-            part(parts, "orders", () -> orders(List.of("player", "wall", "own choice", "weak start", "weak", "totem", "danger")));
+            part(parts, "orders", () -> orders(List.of("player", "wall", "own choice", "weak start", "weak", "totem", "danger", "on the way", "shooter")));
             part(parts, "dusk", () -> hunt(List.of("night")));
             part(parts, "den", () -> hunt(List.of("den 1", "den 2", "den 3")));
             part(parts, "disks", this::disks);
@@ -2905,6 +2905,7 @@ public final class SelfTest {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld", "jagd1", "-20 -60 0 overworld", "jagd2", "-32 -60 12 overworld"};
         if (SERVER == null) world = MC().getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
         for (String kind : kinds) {
+            if (kind.equals("shooter") && MC().getSingleplayerServer() == null) continue;
             plain(marks);
             base(marks, Map.of("minecraft:oak_log", 20, "minecraft:coal", 8, "minecraft:cobblestone", 32));
             equip(true);
@@ -2960,15 +2961,23 @@ public final class SelfTest {
                 var profile = get(Modules::store);
                 check("stores what was chosen and not what is lent", out && helped && stored.getProperty("autofight.an").equals("false") && profile.getProperty("autofight.an").equals("false"), helped + ", " + stored.getProperty("autofight.an") + ", " + profile.getProperty("autofight.an"));
                 check("a switch turned during the order counts at once", !get(() -> m("nofall").enabled.value) && get(() -> Modules.PROCURE.running()), "");
+                boolean eats = !profile.getProperty("autoeat.an").equals("true");
+                var other = new java.util.Properties();
+                other.setProperty("autoeat.an", "" + eats);
+                on(() -> Modules.apply(other));
                 press();
                 until(() -> !Modules.PROCURE.running(), 10);
                 sleep(10);
+                check("a profile loaded during the order counts after it", get(() -> m("autoeat").enabled.value) == eats, "autoeat " + !eats + " before");
+                turn("autoeat", !eats);
                 check("and after it", !get(() -> m("nofall").enabled.value) && !get(() -> m("autofight").enabled.value), "nofall " + get(() -> m("nofall").enabled.value));
                 continue;
             }
             cmd("give @p bone 3");
+            boolean way = kind.equals("on the way"), shooter = kind.equals("shooter");
             boolean home = until(() -> Modules.PROCURE.running() && !Modules.AFK_MINING.enabled.value && p().getX() > -5, 60);
-            sleep(20);
+            if (way) cmd("tp @p -10 -60 0");
+            sleep(way ? 5 : 20);
             if (get(() -> p() == null)) {
                 check("is still there before " + kind, false, leftBecause());
                 rejoin();
@@ -2976,14 +2985,23 @@ public final class SelfTest {
             }
             if (kind.equals("totem")) cmd("clear @p totem_of_undying");
             else cmd(frail + 3);
-            if (kind.equals("danger")) {
-                sleep(10);
-                home &= get(() -> p() != null);
-                if (home) cmd("summon zombie 1 -60 -6 {NoAI:1b}");
+            if (kind.equals("danger") || way || shooter) {
+                sleep(way ? 0 : 10);
+                home &= way || get(() -> p() != null);
+                if (shooter) {
+                    // Further away than others are looked for, and nothing between them.
+                    cmd("fill 6 -60 -4 6 -57 4 air");
+                    cmd("summon skeleton -12 -60 0 {NoAI:1b,PersistenceRequired:1b,Rotation:[-90f,0f]}");
+                    cmd("execute as @e[type=skeleton] at @s run tp @s ~ ~ ~ facing entity @p eyes");
+                    MC().getSingleplayerServer().submit(() -> MC().getSingleplayerServer().overworld().getAllEntities().forEach(e -> { if (e instanceof net.minecraft.world.entity.monster.Skeleton s) s.setAggressive(true); })).join();
+                } else if (home && !way) cmd("summon zombie 1 -60 -6 {NoAI:1b}");
+                long came = System.currentTimeMillis();
                 boolean left = until(() -> MC().player == null, 60);
+                // At once, not only after digging in.
+                if (shooter) left &= System.currentTimeMillis() - came < 4000;
                 sleep(20);
                 String screen = leftBecause();
-                check("leaves with little health when somebody comes", started && home && left && screen.contains("Beschaffen beendet"), left + ", " + screen);
+                check("leaves with little health, " + kind, started && home && left && screen.contains("Beschaffen beendet"), left + ", " + screen);
             } else {
                 until(() -> MC().player == null || !Modules.PROCURE.running(), 120);
                 sleep(20);
@@ -3944,8 +3962,12 @@ public final class SelfTest {
                 cmd("tp @p 1.5 -60 6.5");
                 sleep(20);
                 boolean twice = order("minecraft:bucket", 1, 2);
-                check("and does not order it twice", !twice && told("schon bestellt").contains("schon bestellt"), twice + ", " + notice());
-            } else check("goes on with what the network has made, " + kind, began && asked && count("minecraft:bucket") == 1 && left == 17 && made == 0, state);
+                check("and does not order it twice", text.contains("noch offen") && !twice && told("schon bestellt").contains("schon bestellt"), twice + ", " + notice());
+                var kept = get(() -> { Modules.PROCURE.moved(); return Modules.kept("bestellt"); });
+                sleep(60);
+                twice = order("minecraft:bucket", 1, 2);
+                check("nor after coming back into the world", !twice && told("schon bestellt").contains("schon bestellt"), twice + ", " + kept + ", " + notice());
+            } else check("goes on with what the network has made, " + kind, get(() -> Modules.kept("bestellt").isEmpty()) && began && asked && count("minecraft:bucket") == 1 && left == 17 && made == 0, state);
         }
         plain(marks);
     }
@@ -4041,7 +4063,7 @@ public final class SelfTest {
         cmd("clear @p");
         cmd("gamerule doMobSpawning false");
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
-        on(() -> { Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("lager", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.HOME.moved(); Modules.PROCURE.moved(); });
+        on(() -> { Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("lager", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("bestellt", new java.util.Properties()); Modules.HOME.moved(); Modules.PROCURE.moved(); });
         sleep(10);
     }
 

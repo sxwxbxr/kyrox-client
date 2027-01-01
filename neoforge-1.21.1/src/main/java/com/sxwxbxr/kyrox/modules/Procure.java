@@ -149,7 +149,8 @@ public final class Procure extends Module {
     /** An order that goes on without the player. @param amount in the network once it is done @param until when it no longer counts, in milliseconds */
     private record Running(int amount, long until) {}
 
-    private static final long ORDERED = 5 * 60_000;
+    private static final long ORDERED = 30 * 60_000;
+    private static final String GOING = "bestellt";
     private final Map<String, Running> going = new HashMap<>();
     /** Shown once the player is in a world again. */
     private String told;
@@ -173,11 +174,18 @@ public final class Procure extends Module {
 
     /** Into another world: its storage is another one. */
     public void moved() {
-        abort(MC.player, "die Welt wurde gewechselt");
         refused.clear();
         starved.clear();
         idle.clear();
         going.clear();
+        Modules.kept(GOING).forEach((id, v) -> {
+            String[] s = v.toString().split(" ");
+            try {
+                going.put(id.toString(), new Running(Integer.parseInt(s[0]), Long.parseLong(s[1])));
+            } catch (RuntimeException e) {
+                Kyrox.LOG.warn("Not an order: {}", v);
+            }
+        });
         seen.load(Modules.kept("bestand"));
         planned = null;
     }
@@ -252,10 +260,10 @@ public final class Procure extends Module {
         if (Modules.HOME.running() || Modules.RESTOCK.running()) return "Die Figur ist gerade beschäftigt";
         Map<String, Integer> ordered = new HashMap<>();
         boolean machines = false;
-        going.entrySet().removeIf(e -> System.currentTimeMillis() > e.getValue().until || seen.at(Stores.REFINED.label).getOrDefault(e.getKey(), 0) >= e.getValue().amount);
+        if (going.entrySet().removeIf(e -> System.currentTimeMillis() > e.getValue().until || seen.at(Stores.REFINED.label).getOrDefault(e.getKey(), 0) >= e.getValue().amount)) keep();
         for (Order.Step s : plan.steps()) {
             if (s.machine().equals(NETWORK)) {
-                if (going.containsKey(s.result())) return name(s.result()) + " ist in Refined Storage schon bestellt. Öffne das Lager, wenn es fertig ist";
+                if (going.containsKey(s.result())) return name(s.result()) + " ist in Refined Storage schon bestellt. Öffne das Lager, wenn es fertig ist. Sonst bestellt Kyrox in " + ((going.get(s.result()).until - System.currentTimeMillis()) / 60_000 + 1) + " Minuten wieder";
                 ordered.put(s.result(), (int) Math.min(s.made(), 64 * 36));
                 continue;
             }
@@ -477,20 +485,28 @@ public final class Procure extends Module {
             if (orders.isEmpty()) return false;
             Kyrox.LOG.info("Ordering {} in Refined Storage", orders);
             orders.forEach(Stores::order);
+            later();
             return true;
         }
         int now = orders.keySet().stream().mapToInt(id -> there.getOrDefault(id, 0) - before.getOrDefault(id, 0)).sum();
         if (now != arrived) waited = 0;
         arrived = now;
-        orders.entrySet().removeIf(e -> there.getOrDefault(e.getKey(), 0) - before.getOrDefault(e.getKey(), 0) >= e.getValue());
+        int open = orders.size();
+        orders.entrySet().removeIf(e -> {
+            boolean made = there.getOrDefault(e.getKey(), 0) - before.getOrDefault(e.getKey(), 0) >= e.getValue();
+            if (made) going.remove(e.getKey());
+            return made;
+        });
         List<String> lacking = orders.keySet().stream().filter(id -> Boolean.FALSE.equals(Stores.begun(id))).toList();
         for (String id : lacking) {
-            Kyrox.LOG.info("Refined Storage has no material for {}", id);
+            Kyrox.LOG.info("Refined Storage has refused {}", id);
             refused.add(id);
             starved.add(id);
             ordered.put(id, 0);
             orders.remove(id);
+            going.remove(id);
         }
+        if (orders.size() < open) keep();
         // Once begun it comes, and a machine may need its time.
         if (!orders.isEmpty() && ++waited > (orders.keySet().stream().allMatch(id -> Boolean.TRUE.equals(Stores.begun(id))) ? BEGUN : PATIENCE)) {
             Kyrox.LOG.info("Refined Storage did not make {}", orders);
@@ -572,9 +588,16 @@ public final class Procure extends Module {
         end(why);
     }
 
-    /** The network may still make what was ordered, so it is not ordered again soon. */
+    /** The network may still make what was ordered, so it is not ordered again soon, not even after a new start. */
     private void later() {
         orders.forEach((id, n) -> going.put(id, new Running(before.getOrDefault(id, 0) + n, System.currentTimeMillis() + ORDERED)));
+        keep();
+    }
+
+    private void keep() {
+        var out = new java.util.Properties();
+        going.forEach((id, r) -> out.setProperty(id, r.amount + " " + r.until));
+        Modules.keep(GOING, out);
     }
 
     private void end(String trouble) {
@@ -720,7 +743,8 @@ public final class Procure extends Module {
             return;
         }
         if (!lacking.isEmpty()) {
-            end((job.taken().keySet().stream().anyMatch(starved::contains) ? "in Refined Storage fehlen Zutaten, offen ist " : job.taken().keySet().stream().anyMatch(refused::contains) ? "Refined Storage hat nicht alles hergestellt, es fehlt " : Modules.HOME.dark() ? "das Refined-Storage-Terminal ist aus, prüfe Strom und Kabel; es fehlt " : Modules.HOME.shut() != null ? "die Kiste bei " + Modules.HOME.shut() + " geht nicht auf (fremdes Gebiet oder blockiert); es fehlt " : "im Lager fehlt jetzt ") + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))) + (tight && starved.isEmpty() ? ", die Reserve bleibt liegen" : ""));
+            end((job.taken().keySet().stream().anyMatch(starved::contains) ? "Refined Storage hat die Bestellung abgelehnt, meist fehlen Zutaten; offen ist " : job.taken().keySet().stream().anyMatch(refused::contains) ? "Refined Storage hat nicht alles hergestellt, es fehlt " : Modules.HOME.dark() ? "das Refined-Storage-Terminal ist aus, prüfe Strom und Kabel; es fehlt " : Modules.HOME.shut() != null ? "die Kiste bei " + Modules.HOME.shut() + " geht nicht auf (fremdes Gebiet oder blockiert); es fehlt " : "im Lager fehlt jetzt ") + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))) + (tight && starved.isEmpty() ? ", die Reserve bleibt liegen" : "")
+                    + (job.taken().keySet().stream().anyMatch(id -> refused.contains(id) && going.containsKey(id)) ? ". Die Bestellung kann in Refined Storage noch offen sein, brich sie dort im Autocrafting Monitor ab" : ""));
             return;
         }
         todo.clear();

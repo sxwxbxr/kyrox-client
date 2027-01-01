@@ -239,7 +239,9 @@ public final class AfkMining extends Module {
             return;
         }
         if (p == null || !leave.value) return;
-        boolean safe = calm > CALM && overTime(p) == 0 && Targets.near(p, 16, false, false, true).isEmpty();
+        // An archer hits from further away than anybody is looked for here.
+        boolean safe = Modules.HOME.home(p) && calm > CALM && overTime(p) == 0
+                && Modules.AUTO_FIGHT.worstHit() == 0 && Modules.AUTO_FIGHT.losing() == 0 && Targets.near(p, 16, false, false, true).isEmpty();
         // Put away, not used up.
         if (safe) hadTotem = totem(p);
         if (Modules.SHELTER.failed || lent.keySet().stream().anyMatch(m -> m.failed)) leaving = "Eine Schutzfunktion ist ausgefallen";

@@ -8,13 +8,17 @@
 > Korrekturen für Item Beschaffen: Aufträge laufen neben Mitspielern weiter, und daheim trennt Kyrox nicht mehr ohne Grund.
 * Item Beschaffen: Ein Mitspieler in der Nähe unterbricht das Herstellen nicht mehr. Vorher endete der Auftrag nach 2 Minuten mit «unterbrochen».
 * Item Beschaffen: Monster, die nicht herankommen, halten das Herstellen nicht mehr auf, zum Beispiel eine Spinne oben an der Wand.
-* Item Beschaffen: Mit wenig Leben oder ohne letztes Totem verlässt die Figur daheim die Welt nur noch, wenn ein Monster zu sehen ist oder sie gerade Schaden nimmt. Vorher reichte es, das Totem wegzulegen.
+* Item Beschaffen: Mit wenig Leben oder ohne letztes Totem verlässt die Figur in der markierten Basis und am Startpunkt die Welt nur noch, wenn ein Monster zu sehen ist, ein Schütze auf sie zielt oder sie gerade Schaden nimmt. Vorher reichte es, das Totem wegzulegen.
 ~ Item Beschaffen: Mit zu wenig Leben startet kein Auftrag, der aus der Basis hinausführt. Es gilt der Wert von «Trennen ab so vielen Lebenspunkten» beim AFK-Mining.
 * Item Beschaffen: Nach einem Absturz während eines Auftrags bleiben AutoFight, AutoEat, AutoTotem und NoFall nicht mehr eingeschaltet, wenn du sie ausgeschaltet hattest.
 * Item Beschaffen: Schaltest du eine dieser vier Funktionen während eines Auftrags selbst um, gilt das auch danach.
 * Item Beschaffen: Verlässt die Figur während eines Auftrags die Welt, steht auf dem Bildschirm «Beschaffen beendet» statt «AFK-Mining beendet».
 ~ Item Beschaffen: Hat Refined Storage eine Bestellung angenommen, wartet die Figur länger auf das nächste Stück. So reicht die Zeit auch für Muster, die eine Maschine beliefern.
-~ Item Beschaffen: Fehlen Refined Storage die Zutaten für eine Bestellung, endet der Auftrag sofort und sagt es. Vorher wartete er 60 Sekunden.
+~ Item Beschaffen: Lehnt Refined Storage eine Bestellung ab, meist weil Zutaten fehlen, endet der Auftrag sofort und sagt es. Vorher wartete er 60 Sekunden.
+~ Item Beschaffen: Kommt von einer angenommenen Bestellung nichts, sagt Kyrox, dass sie in Refined Storage noch offen sein kann. Es bestellt dasselbe länger nicht nochmals, auch nach einem Neustart.
+~ AFK-Mining: Auch der Werkzeug-Nachschub läuft neben Mitspielern und Monstern weiter, die nicht herankommen.
+* Profile: Lädst du während eines Auftrags ein Profil, gelten dessen Schalter auch danach.
+% Item Beschaffen | Dasselbe wird nicht nochmals bestellt während | 5 Minuten | 30 Minuten | Procure#ORDERED=30
 % Item Beschaffen | Eine angenommene Bestellung gilt als gescheitert nach | 60 Sekunden | 5 Minuten ohne neues Item | Procure#BEGUN=6000/1200
 
 = 0.6.0-prerelease2 | 01.01.2027 | 1.21.1
