@@ -56,7 +56,6 @@ public final class Home extends Module {
     private final Setting.Spot corner1 = spot("ecke1", "Base, corner 1"), corner2 = spot("ecke2", "Base, corner 2");
     private final Setting.Spot start = spot("start", "Change exit: stand at the place outside");
     private final Setting.Text typed = text("koordinaten", "Coordinates of the exit (empty: found by itself)", "");
-    private final Setting.Places waypoints = places("wegpunkte", "Or a JourneyMap waypoint", line -> chosen(line));
     private final Setting.Spot room1 = spot("lager1", "Chest room, corner 1"), room2 = spot("lager2", "Chest room, corner 2");
     private final Setting.Spot field1 = spot("feld1", "Field, corner 1"), field2 = spot("feld2", "Field, corner 2");
     private final Setting.Spot hunt1 = spot("jagd1", "Hunting area, corner 1 (Kyrox waits here)"), hunt2 = spot("jagd2", "Hunting area, corner 2");
@@ -81,8 +80,6 @@ public final class Home extends Module {
     /** Ticks since the storage network was asked for something; it answers later. */
     private int asking;
 
-    /** From JourneyMap, when it is there. */
-    private java.util.function.Function<LocalPlayer, List<String>> source;
     /** Where the ways lead; a typed height or that of a waypoint can be some blocks off. */
     private BlockPos gate;
     private boolean settled;
@@ -131,18 +128,11 @@ public final class Home extends Module {
     public Home() {
         super(Category.BARITONE, "heimkehr", "Base");
         found.none = "Nothing found";
-        waypoints.none = "None in this dimension";
-        waypoints.act = "TAKE";
-        waypoints.own = false;
         found.own = false;
         for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2, field1, field2, hunt1, hunt2, top, bottom)) s.perWorld = true;
         uses.values().forEach(s -> s.perWorld = true);
         for (Setting<?> s : List.of(room1, room2, field1, field2, corner1, corner2, hunt1, hunt2, outline)) s.hidden = true;
         uses.values().forEach(s -> s.hidden = true);
-    }
-
-    public void waypoints(java.util.function.Function<LocalPlayer, List<String>> source) {
-        this.source = source;
     }
 
     /** Into another world: neither the marks nor the content of the chests hold there. */
@@ -151,11 +141,6 @@ public final class Home extends Module {
         stock.load(Modules.kept("lager"));
         survey.load();
         asked = null;
-    }
-
-    private void chosen(String line) {
-        typed.value = line.substring(line.lastIndexOf(" · ") + 3);
-        Modules.save();
     }
 
     public boolean uses(Survey.Kind kind) {
@@ -965,14 +950,6 @@ public final class Home extends Module {
     }
 
     @Override protected void tick(LocalPlayer p) {
-        if (source != null && p.tickCount % 20 == 0) {
-            try {
-                waypoints.value = new ArrayList<>(source.apply(p));
-            } catch (RuntimeException | LinkageError e) {
-                source = null;
-                Kyrox.LOG.error("This version of JourneyMap does not fit", e);
-            }
-        }
         if (query.value.equals(asked)) return;
         asked = query.value;
         found.value = stock.find(asked, id -> BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)).getDescription().getString(), SHOWN);
