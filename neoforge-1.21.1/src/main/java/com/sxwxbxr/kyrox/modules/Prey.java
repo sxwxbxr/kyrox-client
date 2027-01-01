@@ -6,9 +6,11 @@ import com.sxwxbxr.kyrox.Targets;
 import com.sxwxbxr.kyrox.core.Zone;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.AABB;
@@ -16,8 +18,15 @@ import net.minecraft.world.phys.Vec3;
 
 /** Waits at the marked place for monsters and picks up what they drop. AFK mining keeps the player safe meanwhile, and the fighting is done by AutoFight. */
 final class Prey {
-    /** What monsters of the overworld drop that attack by themselves; the client does not know the loot. */
-    static final Set<String> DROPS = Set.of("minecraft:rotten_flesh", "minecraft:bone", "minecraft:string", "minecraft:spider_eye", "minecraft:gunpowder", "minecraft:slime_ball");
+    /** Which monsters of the overworld give what, by their loot tables, as the client does not know those. Witches are not worth the danger. */
+    private static final Map<String, Set<String>> GIVERS = Map.of(
+            "minecraft:rotten_flesh", Set.of("minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:zombie_villager"),
+            "minecraft:bone", Set.of("minecraft:skeleton", "minecraft:stray", "minecraft:bogged"),
+            "minecraft:string", Set.of("minecraft:spider", "minecraft:cave_spider"),
+            "minecraft:spider_eye", Set.of("minecraft:spider", "minecraft:cave_spider"),
+            "minecraft:gunpowder", Set.of("minecraft:creeper"),
+            "minecraft:slime_ball", Set.of("minecraft:slime"));
+    static final Set<String> DROPS = GIVERS.keySet();
     static final String NO_WAY = "Kein Weg zum Jagdplatz ohne Abbauen";
     /** Ticks without a step before a target is given up. */
     private static final int STUCK = 200;
@@ -44,6 +53,11 @@ final class Prey {
         BaritoneLink.gentle(true);
     }
 
+    private static boolean gives(Entity e, Set<String> wanted) {
+        String type = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+        return wanted.stream().anyMatch(id -> GIVERS.getOrDefault(id, Set.of()).contains(type));
+    }
+
     /** Only while nobody fights. @param wanted items still to be picked up @return false when the place cannot be reached */
     boolean step(LocalPlayer p, Set<String> wanted) {
         if (p.tickCount % 5 != 0) return true;
@@ -58,8 +72,8 @@ final class Prey {
         }
         Entity next = p.level().getEntitiesOfClass(ItemEntity.class, new AABB(zone.x1(), zone.y1(), zone.z1(), zone.x2() + 1, zone.y2() + 1, zone.z2() + 1).inflate(4, 2, 4), e -> wanted.contains(Recipes.id(e.getItem())) && !skipped.contains(e.getId()))
                 .stream().min(Comparator.comparingDouble(p::distanceToSqr)).orElse(null);
-        // Most come by themselves; the others are met inside the marks only.
-        if (next == null) next = Targets.near(p, 32, false, false, true).stream().filter(e -> !skipped.contains(e.getId()) && Targets.distance(p, e) > CLOSE && zone.contains(e.getBlockX(), e.getBlockY(), e.getBlockZ())).findFirst().orElse(null);
+        // Most come by themselves; of the others only those that give it are met, inside the marks.
+        if (next == null) next = Targets.near(p, 32, false, false, true).stream().filter(e -> gives(e, wanted) && !skipped.contains(e.getId()) && Targets.distance(p, e) > CLOSE && zone.contains(e.getBlockX(), e.getBlockY(), e.getBlockZ())).findFirst().orElse(null);
         if (next == null && p.blockPosition().closerThan(post, CLOSE)) {
             target = null;
             BaritoneLink.stop();

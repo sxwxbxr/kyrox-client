@@ -10,6 +10,9 @@
 + Item Beschaffen: Fehlen Rotten Flesh, Bone, String, Spider Eye, Gunpowder oder Slimeball, geht die Figur zum Jagdplatz, kämpft mit AutoFight gegen die Monster dort, sammelt das Nötige ein und geht heim. Es gelten dieselben Ausrüstung und Schutzregeln wie beim AFK-Mining.
 ~ Item Beschaffen: Ein Feld in einer anderen Dimension zählt im Plan nicht mehr mit. Vorher lehnte Kyrox den ganzen Auftrag ab.
 ~ Item Beschaffen: Ist das markierte Feld zu gross, nennt der Hinweis die Grösse.
+! Item Beschaffen: Am Jagdplatz geht die Figur nur auf Monster zu, die das Gesuchte fallen lassen: Zombies, Skelette, Spinnen, Creeper und Slimes samt ihren Verwandten, nie auf Hexen, Bosse oder Monster aus Mods. Gegen alle anderen wehrt sie sich nur.
+! Item Beschaffen: AutoFight wehrt sich auch ausserhalb des Jagdplatzes. Ist dort «Spieler» eingeschaltet, gilt das auch auf der Jagd.
+! Item Beschaffen: Nachts auf offener Fläche endete die Jagd in zwei Tests früh, weil die Figur die Welt bei Gefahr verliess: einmal nach 18 Sekunden wegen eines Creepers, auf «Schwer» nach 10 Minuten. Sie trug Eisenrüstung, Diamantschwert und Schild. Besser ist ein kleiner, abgegrenzter Jagdplatz.
 ! Item Beschaffen: Tiere jagt die Figur nicht, und im Nether und im End jagt sie nicht. Am Tag kommen im Freien kaum Monster. Kommt 10 Minuten lang nichts Gesuchtes dazu, hört sie auf.
 
 = 0.6.0-prerelease1 | 31.12.2026 | 1.21.1

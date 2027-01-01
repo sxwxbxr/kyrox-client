@@ -277,11 +277,7 @@ public final class Procure extends Module {
         String home = Modules.HOME.only() ? "Basis und Kistenraum sind nicht markiert" : Modules.HOME.incomplete();
         if (home != null) return "Heimkehren: " + home;
         if (mined.keySet().stream().anyMatch(id -> !grows(id)) && !Modules.HOME.active()) return "Zum Abbauen und Jagen muss Heimkehren eingeschaltet sein";
-        if (mined.keySet().stream().anyMatch(this::hunts)) {
-            Zone hunting = Modules.HOME.hunting(), plants = Modules.HOME.field();
-            // No shelter can be built in the base, and a fight tramples the field.
-            if (hunting.overlaps(Modules.HOME.walls()) || plants != null && hunting.overlaps(plants.grow(0, 1, 1))) return "Der Jagdplatz liegt in der Basis oder im Feld, markiere ihn ausserhalb";
-        }
+        if (mined.keySet().stream().anyMatch(this::hunts) && noHunting() != null) return noHunting();
         return p.level().dimension().location().getPath().equals(Modules.HOME.base().dimension()) ? null : "Dafür musst du in der Dimension deiner Basis sein";
     }
 
@@ -342,6 +338,15 @@ public final class Procure extends Module {
     private static Set<String> hunted() {
         Zone z = Modules.HOME.hunting();
         return z != null && MC.level != null && MC.level.dimension() != Level.NETHER && MC.level.dimension() != Level.END && z.dimension().equals(MC.level.dimension().location().getPath()) ? Prey.DROPS : Set.of();
+    }
+
+    /** Asked before the order and again before the way there, as the marks may have changed. @return why nobody hunts at the marked place, or null */
+    private static String noHunting() {
+        Zone hunting = Modules.HOME.hunting(), walls = Modules.HOME.walls(), plants = Modules.HOME.field();
+        if (hunting == null) return "Der Jagdplatz ist nicht mehr markiert";
+        if (hunted().isEmpty()) return "Der Jagdplatz liegt in einer anderen Dimension";
+        // No shelter can be built in the base, and a fight tramples the field.
+        return walls != null && hunting.overlaps(walls) || plants != null && hunting.overlaps(plants.grow(0, 1, 1)) ? "Der Jagdplatz liegt in der Basis oder im Feld, markiere ihn ausserhalb" : null;
     }
 
     private boolean hunts(String id) {
@@ -679,8 +684,8 @@ public final class Procure extends Module {
 
     /** From monsters first, then out of the ground; AFK mining looks after the player in both. */
     private void gather(LocalPlayer p) {
-        if (!prey.isEmpty() && Modules.HOME.hunting() == null) {
-            abort(p, "Der Jagdplatz ist nicht mehr markiert");
+        if (!prey.isEmpty() && noHunting() != null) {
+            abort(p, noHunting());
             return;
         }
         phase = Phase.GATHER;

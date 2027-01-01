@@ -236,6 +236,7 @@ public final class BaritoneLink {
             main().getCustomGoalProcess().setGoalAndPath(new GoalGetToBlock(new net.minecraft.core.BlockPos(x, y, z)));
         }
 
+        /** The values that hold again after {@link #gentle}; until then every other change goes in here. */
         private static final java.util.Map<Settings.Setting<?>, Object> ROUGH = new java.util.HashMap<>();
 
         @SuppressWarnings("unchecked")
@@ -261,13 +262,20 @@ public final class BaritoneLink {
         private static final java.util.Map<Settings.Setting<?>, Object> OLD = new java.util.HashMap<>();
 
         private static <T> void change(Settings.Setting<T> s, T value) {
-            OLD.putIfAbsent(s, s.value);
-            s.value = value;
+            OLD.putIfAbsent(s, ROUGH.getOrDefault(s, s.value));
+            set(s, value);
+        }
+
+        @SuppressWarnings("unchecked")
+        private static void set(Settings.Setting<?> s, Object value) {
+            if (ROUGH.containsKey(s)) ROUGH.put(s, value);
+            else ((Settings.Setting<Object>) s).value = value;
         }
 
         static void building(boolean allowed) {
             // Switched off by the player before: stays off.
-            change(settings().allowPlace, allowed && (Boolean) OLD.getOrDefault(settings().allowPlace, settings().allowPlace.value));
+            var s = settings().allowPlace;
+            change(s, allowed && (Boolean) OLD.getOrDefault(s, ROUGH.getOrDefault(s, s.value)));
         }
 
         static void dry() {
@@ -312,9 +320,8 @@ public final class BaritoneLink {
             change(s.allowWaterBucketFall, false);
         }
 
-        @SuppressWarnings("unchecked")
         static void normal() {
-            OLD.forEach((s, v) -> ((Settings.Setting<Object>) s).value = v);
+            OLD.forEach(Api::set);
             OLD.clear();
         }
 

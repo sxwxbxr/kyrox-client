@@ -41,6 +41,8 @@ public final class SelfTest {
     private int failed;
     /** Counted at the respawn, because an immediate one hides the death from every later look at the player. */
     private static volatile int deaths;
+    /** Folder of the single player world, to open it again after the player has left it. */
+    private static String world;
 
     public SelfTest() {
         String parts = System.getProperty("kyrox.selftest");
@@ -280,6 +282,10 @@ public final class SelfTest {
     }
 
     private static void join() {
+        if (SERVER == null) {
+            on(() -> MC().createWorldOpenFlows().openWorld(world, () -> {}));
+            return;
+        }
         on(() -> net.minecraft.client.gui.screens.ConnectScreen.startConnecting(new TitleScreen(), MC(), net.minecraft.client.multiplayer.resolver.ServerAddress.parseString(SERVER),
                 new net.minecraft.client.multiplayer.ServerData("Testserver", SERVER, net.minecraft.client.multiplayer.ServerData.Type.OTHER), false, null));
     }
@@ -2463,6 +2469,19 @@ public final class SelfTest {
         return net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-6, -1, -6), p().blockPosition().offset(6, 3, 6)).anyMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE));
     }
 
+    /** As if the function had thrown. */
+    private static void breakDown(Module m) {
+        on(() -> {
+            try {
+                var failed = Modules.class.getDeclaredMethod("failed", Module.class, Throwable.class);
+                failed.setAccessible(true);
+                failed.invoke(null, m, new IllegalStateException("self test"));
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+    }
+
     /** An error, and a lost connection: the work ends, says where the oven stands, and does not go on by itself. */
     private void cutShort() throws Exception {
         for (String kind : SERVER == null ? new String[] {"error", "gone", "dead"} : new String[] {"error", "gone", "dead", "rejoined"}) {
@@ -2481,15 +2500,7 @@ public final class SelfTest {
             }
             boolean began = order("minecraft:iron_pickaxe", 1, 2), oven = until(() -> ovenNear(), 60);
             sleep(40);
-            if (kind.equals("error")) on(() -> {
-                try {
-                    var failed = Modules.class.getDeclaredMethod("failed", Module.class, Throwable.class);
-                    failed.setAccessible(true);
-                    failed.invoke(null, Modules.PROCURE, new IllegalStateException("self test"));
-                } catch (ReflectiveOperationException e) {
-                    throw new IllegalStateException(e);
-                }
-            });
+            if (kind.equals("error")) breakDown(Modules.PROCURE);
             else if (kind.equals("gone")) on(() -> Modules.tick(null));
             else if (kind.equals("dead")) cmd("kill @p");
             else {
@@ -2872,10 +2883,22 @@ public final class SelfTest {
         on(() -> MC().setScreen(null));
     }
 
+    /** What Baritone may do to the land, as it is set now. */
+    private static String digging() {
+        return get(() -> {
+            var s = baritone.api.BaritoneAPI.getSettings();
+            return "break " + s.allowBreak.value + ", place " + s.allowPlace.value + ", anyway " + s.allowBreakAnyway.value.size();
+        });
+    }
+
     /** Drops of monsters from a marked place: alone, together with ore, and the reasons not to go. */
     private void hunt() throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
-        for (String kind : List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "night")) {
+        // A value of its own shows whether the list comes back too.
+        on(() -> baritone.api.BaritoneAPI.getSettings().allowBreakAnyway.value = new java.util.ArrayList<>(List.of(net.minecraft.world.level.block.Blocks.DIRT)));
+        String rights = digging();
+        if (SERVER == null) world = MC().getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
+        for (String kind : List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "moved into the base", "only the right ones", "dead", "left", "night")) {
             plain(marks);
             base(marks, Map.of("minecraft:oak_log", 20, "minecraft:coal", 8, "minecraft:cobblestone", 32));
             equip(true);
@@ -2897,14 +2920,18 @@ public final class SelfTest {
             if (night) cmd("gamerule doMobSpawning true");
             int before = deaths;
             long since = System.currentTimeMillis();
-            boolean started = order("minecraft:" + wanted, 1, 2), over = false;
+            boolean started = order("minecraft:" + wanted, 1, 2), over = false, gone = false, calm = false, met = false;
+            if (kind.equals("moved into the base")) {
+                set("heimkehr", "jagd1", "9 -60 0 overworld");
+                set("heimkehr", "jagd2", "12 -60 3 overworld");
+            }
             float low = 20;
             for (int i = 0; i < (night ? 9000 : 2400) && !over; i++) {
                 sleep(2);
                 if (get(() -> p() == null)) {
-                    // Leaving in time is what it is meant to do; the connection is then told as lost.
-                    check("gets through the night alive", deaths == before, "left the world after " + (System.currentTimeMillis() - since) / 1000 + " s, lowest health " + low);
-                    return;
+                    // In the night leaving in time is what it is meant to do.
+                    gone = true;
+                    break;
                 }
                 low = Math.min(low, get(() -> p().getHealth()));
                 over = !get(() -> Modules.PROCURE.running());
@@ -2912,10 +2939,29 @@ public final class SelfTest {
                 if (night && i % 600 == 0) LOG.info("SELFTEST night: health {}, bones {}, enemies {}, at {}, {}", get(() -> p().getHealth()), count("bone"), get(() -> Targets.near(p(), 32, false, false, false).size()), get(() -> p().blockPosition().toShortString()), get(() -> Modules.AUTO_FIGHT.status()));
                 if (over || !there || night || i % 40 != 0) continue;
                 if (kind.equals("stopped")) press();
+                else if (kind.equals("dead")) cmd("kill @p");
+                // The world is left when something that protects has failed.
+                else if (kind.equals("left")) breakDown(Modules.AUTO_FIGHT);
+                else if (kind.equals("only the right ones")) {
+                    until(() -> p().blockPosition().closerThan(new BlockPos(-20, -60, 0), 3), 20);
+                    cmd("summon creeper -31 -60 11 {NoAI:1b}");
+                    sleep(200);
+                    calm = get(() -> p().blockPosition().closerThan(new BlockPos(-20, -60, 0), 4));
+                    cmd("summon skeleton -31 -60 0 {NoAI:1b}");
+                    sleep(20);
+                    met = until(() -> alive0("skeleton") == 0, 60);
+                    calm &= alive("creeper") == 1;
+                    press();
+                }
                 else if (!walled && alive(both ? "spider" : "skeleton") < 2) cmd("summon " + (both ? "spider" : "skeleton") + " -28 -60 " + (3 + i / 40 % 8));
             }
             sleep(20);
+            if (gone) {
+                on(() -> Modules.AUTO_FIGHT.failed = false);
+                rejoin();
+            }
             cmd("gamerule doMobSpawning false");
+            check("Baritone may do what it could before, " + kind, digging().equals(rights), rights + " -> " + digging());
             String told = notice();
             var now = get(SelfTest::house);
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at)), off = !get(() -> m("afkmining").enabled.value);
@@ -2926,12 +2972,18 @@ public final class SelfTest {
                 case "in the base" -> check("does not hunt in the base", fine && !started && told.contains("in der Basis"), state);
                 case "walled off" -> check("no way to the place for hunting", fine && started && off && count(wanted) == 0 && told.contains("Kein Weg zum Jagdplatz"), state);
                 case "stopped" -> check("the button ends the hunt", fine && started && off && told.contains("abgebrochen"), state);
+                case "moved into the base" -> check("does not hunt where the marks are moved into the base", fine && started && off && told.contains("in der Basis"), state);
+                case "only the right ones" -> check("walks only to what gives the item", fine && started && off && calm && met, "calm " + calm + ", met " + met + ", " + state);
+                case "dead" -> check("dying ends the hunt", over && started && off && deaths == before + 1, state);
+                case "left" -> check("leaving the world ends the hunt", gone && off && deaths == before && !get(() -> Modules.PROCURE.running()), state);
+                case "night" -> check("gets through the night alive", off && deaths == before && (gone || over), "left " + gone + ", " + state);
                 default -> check("hunts for " + kind, fine && started && off && count(wanted) >= 1, state);
             }
             turn("heimkehr", false);
             for (String m : List.of("jagd1", "jagd2")) set("heimkehr", m, "");
             cmd("kill @e[type=!player]");
         }
+        on(() -> baritone.api.BaritoneAPI.getSettings().allowBreakAnyway.reset());
         cmd("time set noon");
         cmd("difficulty normal");
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
