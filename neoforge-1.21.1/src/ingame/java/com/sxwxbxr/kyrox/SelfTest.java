@@ -2959,6 +2959,25 @@ public final class SelfTest {
             cmd("kill @e[type=item]");
             if (far) cmd("forceload remove all");
         }
+        // What lies under the field is dug out from the side.
+        plain(marks);
+        base(marks, Map.of("minecraft:oak_log", 20));
+        cmd("fill -8 -61 -6 -3 -61 -2 farmland[moisture=7]");
+        cmd("fill -8 -60 -6 -3 -60 -2 wheat[age=7]");
+        cmd("fill -6 -63 -5 -4 -63 -3 emerald_ore");
+        set("heimkehr", "feld1", "-8 -60 -6 overworld");
+        set("heimkehr", "feld2", "-3 -60 -2 overworld");
+        turn("heimkehr", true);
+        equip(true);
+        cmd("tp @p 1.5 -60 -3.5");
+        sleep(40);
+        boolean began = order("minecraft:emerald_block", 1, 2), ended = until(() -> !Modules.PROCURE.running(), 240);
+        sleep(20);
+        String dug = notice();
+        long soil = get(() -> BlockPos.betweenClosedStream(-8, -61, -6, -3, -61, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.FARMLAND)).count());
+        long plants = get(() -> BlockPos.betweenClosedStream(-8, -60, -6, -3, -60, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count());
+        check("digs under the field, not through it", began && ended && count("emerald_block") == 1 && soil == 30 && plants == 30, began + " " + ended + ", has " + count("emerald_block") + ", farmland " + soil + ", plants " + plants + " of 30, " + dug);
+        turn("heimkehr", false);
         for (String s : List.of("feld1", "feld2")) set("heimkehr", s, "");
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
@@ -3221,7 +3240,7 @@ public final class SelfTest {
                 if (!terminal && name.equals("bread")) picture("feld-nachher", x - 4.5, y + 4, z + 1, x - 8.5, y + 1, z + 6.5);
                 var now = get(() -> blocks(a, b));
                 List<String> changed = now.keySet().stream().filter(at -> now.get(at) != house.get(at)).map(at -> at.subtract(a).toShortString() + " " + now.get(at)).toList();
-                check(kind + ": " + want[1] + " " + name, started && over && count(id) - had >= Integer.parseInt(want[1]) && changed.isEmpty() && (name.equals("chest") || name.equals("copper_block") ? tidy("wheat_seeds", "cobblestone") : tidy()), started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, has " + (count(id) - had) + ", changed " + changed + ", around " + around() + ", at " + get(() -> p().blockPosition().subtract(a).toShortString()) + ", " + notice() + ", field " + bed(o));
+                check(kind + ": " + want[1] + " " + name, started && over && bed(o).startsWith("30 soil, 30") && count(id) - had >= Integer.parseInt(want[1]) && changed.isEmpty() && (name.equals("chest") || name.equals("copper_block") ? tidy("wheat_seeds", "cobblestone") : tidy()), started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, has " + (count(id) - had) + ", changed " + changed + ", around " + around() + ", at " + get(() -> p().blockPosition().subtract(a).toShortString()) + ", " + notice() + ", field " + bed(o));
             }
             if (walks) {
                 String kept = bed(o);

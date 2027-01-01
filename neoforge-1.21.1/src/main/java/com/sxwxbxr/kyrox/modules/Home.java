@@ -159,7 +159,7 @@ public final class Home extends Module {
     private static final long LARGEST = 65536;
 
     /** The marked field, null without one or when it is too large. */
-    Zone field() {
+    public Zone field() {
         Zone z = Zone.between(field1.value, field2.value);
         return z == null || (long) (z.x2() - z.x1() + 1) * (z.y2() - z.y1() + 1) * (z.z2() - z.z1() + 1) > LARGEST ? null : z;
     }

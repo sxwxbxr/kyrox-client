@@ -21,6 +21,8 @@ import net.minecraft.world.phys.BlockHitResult;
 public final class BaseGuard {
     /** Read by Baritone's search thread too. Null: nothing is protected at the moment. */
     private static volatile Zone zone;
+    /** The marked field, usually outside the base: no way is dug through it. */
+    private static volatile Zone field;
     private static long told;
     /** A plant of the marked field, only while it is clicked. */
     private static BlockPos except;
@@ -31,8 +33,8 @@ public final class BaseGuard {
 
     private BaseGuard() {}
 
-    /** Every tick. @param base the marked base, null without one @param working the mod or Baritone moves the player @param order an item is being procured */
-    static void set(Zone base, boolean working, boolean order) {
+    /** Every tick. @param base the marked base, null without one @param plants the marked field, null without one @param working the mod or Baritone moves the player @param order an item is being procured */
+    static void set(Zone base, Zone plants, boolean working, boolean order) {
         ordered = order;
         var level = Minecraft.getInstance().level;
         if (!order || level == null) foreign.clear();
@@ -40,12 +42,19 @@ public final class BaseGuard {
             Kyrox.LOG.info("The server keeps its blocks around {}, that chunk is left out", Minecraft.getInstance().player.blockPosition().toShortString());
             Modules.message("Der Server lässt hier nichts abbauen (fremdes Gebiet?), Kyrox sucht woanders");
         }
-        zone = working && base != null && level != null && base.dimension().equals(level.dimension().location().getPath()) ? base : null;
+        zone = working ? here(base) : null;
+        field = working && plants != null ? here(plants.grow(0, 1, 1)) : null;
     }
 
-    /** For the costs of a path. That the land is foreign is only a guess, so it steers the way but never stops the shelter or the player's hand. */
+    private static Zone here(Zone z) {
+        var level = Minecraft.getInstance().level;
+        return z != null && level != null && z.dimension().equals(level.dimension().location().getPath()) ? z : null;
+    }
+
+    /** For the costs of a path. Foreign land is only a guess and a field is no house, so both steer the way but never stop the shelter or the player's hand. */
     public static boolean avoided(int x, int y, int z) {
-        return foreign.has(ChunkPos.asLong(x >> 4, z >> 4)) || closed(x, y, z);
+        Zone plants = field;
+        return plants != null && plants.contains(x, y, z) || foreign.has(ChunkPos.asLong(x >> 4, z >> 4)) || closed(x, y, z);
     }
 
     /** No block here is broken or placed. */
