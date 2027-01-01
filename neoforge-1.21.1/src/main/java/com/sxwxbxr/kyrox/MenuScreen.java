@@ -112,8 +112,8 @@ public final class MenuScreen extends Screen {
         titleBar(ui, bar);
         toolbar(ui, tools);
         statusBar(ui, ui.height - status, status);
-        if (search.isBlank() && page == Page.BASE) base.draw(ui, top, ui.height - status, mx, my);
-        if (search.isBlank() && page == Page.CRAFT) craft.draw(ui, top, ui.height - status);
+        if (search.isBlank() && page == Page.BASE) safely(ui, top, () -> base.draw(ui, top, ui.height - status, mx, my));
+        if (search.isBlank() && page == Page.CRAFT) safely(ui, top, () -> craft.draw(ui, top, ui.height - status));
         if (open != null) {
             zones.clear();
             covered = false;
@@ -126,6 +126,19 @@ public final class MenuScreen extends Screen {
         Hud.notice(ui, status + ui.px(12));
         ui.end();
     }
+
+    /** A page that fails must not end the game. */
+    private void safely(Ui ui, int top, Runnable page) {
+        try {
+            page.run();
+        } catch (RuntimeException | LinkageError e) {
+            if (!failed) Kyrox.LOG.error("The page cannot be shown", e);
+            failed = true;
+            ui.text(Type.BODY, "This page cannot be shown right now, see log", ui.px(20), top + ui.px(20), Ui.BAD);
+        }
+    }
+
+    private boolean failed;
 
     private void titleBar(Ui ui, int h) {
         int pad = ui.px(20), l = ui.line();

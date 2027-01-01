@@ -23,7 +23,7 @@ public final class Profiles extends Module {
         for (int i = 1; i <= COUNT; i++) {
             int n = i;
             names.add(text("name" + n, "Name of profile " + n, ""));
-            press("load" + n, "Load profile " + n, "LOAD", () -> {
+            press("laden" + n, "Load profile " + n, "LOAD", () -> {
                 if (exists(n)) load(n);
                 else Modules.message(name(n) + " is still empty");
             });

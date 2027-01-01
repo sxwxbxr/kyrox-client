@@ -24,6 +24,8 @@ final class BasePage {
     private int left, top, wide, high;
     private int next;
     private Integer floor;
+    private List<Miniature.Mark> marked;
+    private List<Object> shown;
 
     BasePage(MenuScreen menu) {
         this.menu = menu;
@@ -54,8 +56,8 @@ final class BasePage {
         top = y + head + ui.line();
         wide = w - 2 * ui.line();
         high = h - head - foot;
-        if (base == null) {
-            guide(ui, x + pad, top, w - 2 * pad);
+        if (base == null || Modules.HOME.vast()) {
+            if (base == null) guide(ui, x + pad, top, w - 2 * pad);
             wide = 0;
         } else {
             mini.show(base, marks(), at(1), at(2), Modules.HOME.exit());
@@ -119,10 +121,15 @@ final class BasePage {
         return s == null ? null : new BlockPos(s.x(), s.y(), s.z());
     }
 
-    private static List<Miniature.Mark> marks() {
+    /** The same list until something changes, the miniature goes by that. */
+    private List<Miniature.Mark> marks() {
+        List<Object> now = new ArrayList<>(List.of(Modules.HOME.survey.all()));
+        for (Kind k : COLORS.keySet()) now.add(Modules.HOME.uses(k));
+        if (marked != null && shown.get(0) == now.get(0) && shown.subList(1, shown.size()).equals(now.subList(1, now.size()))) return marked;
+        shown = now;
         List<Miniature.Mark> out = new ArrayList<>();
-        for (Survey.Found f : Modules.HOME.survey.all()) if (f.kind() != Kind.LINK) out.add(new Miniature.Mark(f.at(), COLORS.get(f.kind()), f.block().getName().getString(), Modules.HOME.uses(f.kind())));
-        return out;
+        for (Survey.Found f : Modules.HOME.survey.all()) if (f.kind() != Kind.LINK) out.add(new Miniature.Mark(f.at(), COLORS.get(f.kind()), f.block().getName().getString(), Modules.HOME.uses(f.kind()), f.kind() == Kind.FIELD));
+        return marked = List.copyOf(out);
     }
 
     private void found(Ui ui, int x, int y, int w, int h) {

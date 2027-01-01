@@ -73,6 +73,29 @@ public record Zone(int x1, int y1, int z1, int x2, int y2, int z2, String dimens
         return o.dimension.equals(dimension) && x1 <= o.x2 && o.x1 <= x2 && y1 <= o.y2 && o.y1 <= y2 && z1 <= o.z2 && o.z1 <= z2;
     }
 
+    /** One box around each bunch of places; up to one block between two of them, like the water of a field, keeps them together. */
+    public static java.util.List<Zone> groups(java.util.Collection<Spot> places) {
+        var left = new java.util.LinkedHashSet<>(places);
+        var out = new java.util.ArrayList<Zone>();
+        while (!left.isEmpty()) {
+            var next = new java.util.ArrayDeque<Spot>();
+            next.add(left.iterator().next());
+            left.remove(next.peek());
+            Zone box = null;
+            while (!next.isEmpty()) {
+                Spot s = next.poll();
+                box = box == null ? new Zone(s.x, s.y, s.z, s.x, s.y, s.z, s.dimension)
+                        : new Zone(Math.min(box.x1, s.x), Math.min(box.y1, s.y), Math.min(box.z1, s.z), Math.max(box.x2, s.x), Math.max(box.y2, s.y), Math.max(box.z2, s.z), s.dimension);
+                for (int x = -2; x <= 2; x++) for (int y = -1; y <= 1; y++) for (int z = -2; z <= 2; z++) {
+                    Spot near = new Spot(s.x + x, s.y + y, s.z + z, s.dimension);
+                    if (left.remove(near)) next.add(near);
+                }
+            }
+            out.add(box);
+        }
+        return out;
+    }
+
     public long blocks() {
         return (long) (x2 - x1 + 1) * (y2 - y1 + 1) * (z2 - z1 + 1);
     }

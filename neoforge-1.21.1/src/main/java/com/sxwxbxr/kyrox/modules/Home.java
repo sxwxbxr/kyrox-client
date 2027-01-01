@@ -241,14 +241,23 @@ public final class Home extends Module {
         if (only()) return target() == null ? "mark two corners of your base first" : null;
         Zone base = base();
         if (base == null) return corner1.value.isEmpty() ? "corner 1 of the base is missing" : corner2.value.isEmpty() ? "corner 2 of the base is missing" : "the two corners lie in different dimensions";
-        return null;
+        return vast() ? "the corners are too far apart, at most " + WIDEST + " blocks on each side" : null;
+    }
+
+    /** Too large to be looked through; nothing is dug there all the same. */
+    public boolean vast() {
+        Zone z = base();
+        return z != null && Math.max(z.y2() - z.y1(), Math.max(z.x2() - z.x1(), z.z2() - z.z1())) >= WIDEST;
     }
 
     // ---- For the page of the menu
 
+    private static final int WIDEST = 256;
+
     /** @return what has to be done before Kyrox can work in the base, null when it is ready */
     public String trouble() {
         if (base() == null) return corner1.value.isEmpty() ? "Corner 1 is missing" : corner2.value.isEmpty() ? "Corner 2 is missing" : "The two corners lie in different dimensions";
+        if (vast()) return "Your corners are too far apart. At most " + WIDEST + " blocks on each side work";
         if (incomplete() != null) return incomplete();
         if (!survey.complete() && survey.all().isEmpty()) return "Kyrox is looking through your base";
         if (survey.of(Survey.Kind.NETWORK).isEmpty() && survey.of(Survey.Kind.CHESTS).isEmpty()) return "No Refined Storage grid and no chest found inside the corners";
@@ -937,7 +946,7 @@ public final class Home extends Module {
     }
 
     private String name(BlockPos at) {
-        return at.getX() + " " + at.getY() + " " + at.getZ() + " " + walls().dimension();
+        return at.getX() + " " + at.getY() + " " + at.getZ() + " " + survey.dimension();
     }
 
     private void visit(String line) {
@@ -969,7 +978,7 @@ public final class Home extends Module {
 
     /** Every tick, whether it is switched on or not. */
     public void survey(LocalPlayer p) {
-        survey.tick(p, Modules.known() ? walls() : null);
+        survey.tick(p, Modules.known() && !vast() ? walls() : null);
         if (survey.complete() && survey.all() != listed) {
             listed = survey.all();
             var there = listed.stream().filter(f -> f.kind() == Survey.Kind.CHESTS).map(f -> name(f.at())).collect(java.util.stream.Collectors.toSet());

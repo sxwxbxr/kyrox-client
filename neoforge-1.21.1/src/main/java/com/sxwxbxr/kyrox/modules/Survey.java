@@ -177,13 +177,24 @@ public final class Survey {
                         if (side == null) continue;
                         where = whole(level, where.relative(side));
                     } else if ((kind == Kind.CHESTS || kind == Kind.NETWORK) && !Home.storage(level.getBlockEntity(where)) || !whole(level, where).equals(where)) continue;
-                    out.add(new Found(where, kind, state.getBlock()));
+                    Found found = new Found(where, kind, state.getBlock());
+                    if (kind == Kind.LINK || inside(level, where, sections.getOrDefault(at, List.of()).contains(found))) out.add(found);
                 }
         }
         if (out.equals(sections.getOrDefault(at, List.of()))) return;
         changed = true;
         if (out.isEmpty()) sections.remove(at);
         else sections.put(at, out);
+    }
+
+    /**
+     * Within the corners, or lining the walls: who marks from inside stands in front of what is there. Behind a wall
+     * it may belong to somebody else. @param before what counts while the block in front of it is out of sight
+     */
+    private boolean inside(Level level, BlockPos at, boolean before) {
+        BlockPos front = new BlockPos(Math.clamp(at.getX(), zone.x1() + 1, zone.x2() - 1), at.getY(), Math.clamp(at.getZ(), zone.z1() + 1, zone.z2() - 1));
+        if (front.equals(at)) return true;
+        return level.getChunkSource().getChunkNow(front.getX() >> 4, front.getZ() >> 4) == null ? before : !level.getBlockState(front).isCollisionShapeFullBlock(level, front);
     }
 
     private static Direction facing(BlockState s) {
@@ -271,6 +282,11 @@ public final class Survey {
     }
 
     // ---- What was found
+
+    /** Of the base in which all this stands; the marks may be others for a moment. */
+    String dimension() {
+        return zone == null ? "" : zone.dimension();
+    }
 
     public List<Found> all() {
         return all;

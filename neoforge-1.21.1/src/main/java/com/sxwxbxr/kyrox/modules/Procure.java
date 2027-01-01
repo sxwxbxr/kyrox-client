@@ -93,7 +93,8 @@ public final class Procure extends Module {
     /** By kind of recipe. */
     private Map<String, Set<String>> catalysts = Map.of();
 
-    private String wanted, asked, planned;
+    private String wanted, asked, planned, jobItem;
+    private Double jobAmount;
     private int run;
     private Order.Plan plan;
     /** What the plan counts on in the base, and the same of the job. */
@@ -441,6 +442,8 @@ public final class Procure extends Module {
         self = p;
         job = plan;
         used = stands;
+        jobItem = wanted;
+        jobAmount = amount.value;
         jobName = amount.asInt() + " " + name(wanted);
         make.value = STOP;
         doing = lines(p, job);
@@ -703,7 +706,11 @@ public final class Procure extends Module {
             return;
         }
         if (phase == Phase.THINK) {
-            // With what the chests have shown.
+            // With what the chests have shown, and for what was ordered: another item may be chosen in the menu by now.
+            if (!jobItem.equals(wanted) || !jobAmount.equals(amount.value)) {
+                choose(jobItem);
+                amount.value = jobAmount;
+            }
             if (planned == null) {
                 plan = null;
                 replan(p);

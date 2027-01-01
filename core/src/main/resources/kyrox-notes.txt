@@ -23,6 +23,8 @@
 ~ Craft Item: If nothing arrives from an accepted order, Kyrox says that it may still be open in Refined Storage. It does not order the same thing again for a longer time, even after a restart.
 ~ AFK Mining: The Tool Supply also keeps running next to players and next to monsters that cannot get close.
 * Craft Item: Kyrox broke blocks of your house when it walked from the base to the start point. On the way it now never digs and never places anything. If there is no open way, the job ends and says what is missing.
+~ Base: Only what stands inside your two corners counts, or right at the wall in front of which you marked. A chest room or field outside no longer counts, so move the corners until everything is inside.
+~ Base: Each side of your base can be up to 256 blocks long.
 * Base: A chest that Refined Storage shows through an External Storage no longer counts twice.
 * AFK Mining, Go To, Mine, Follow and Death Point: Kyrox no longer digs or builds near your base, even if your house is larger than the marked corners. AFK Mining first walks out and then looks for ore farther away. If there is no open way, it says so. Without a marked base this applies around the exit. Commands you type into Baritone yourself only keep 3 blocks away from the corners.
 * Shelter: Near your base Kyrox first walks a few blocks away before it builds the last shelter. It never hits blocks of the base for it.
@@ -36,6 +38,8 @@
 * Craft Item: If Kyrox leaves the world during a job, the screen says «Craft Item ended» instead of «AFK Mining ended».
 * Profiles: If you load a profile during a job, its toggles still apply afterwards.
 ! Base: Kyrox only sees the parts of your base that your game has loaded. Of the rest it remembers what was there last.
+! This version was tested in single player only, not on a server.
+! AFK Mining: Ore up to 16 blocks around your base is left alone, so there is no mine right below your house any more.
 ! Base: Iron doors and doors that need redstone count as walls.
 # AFK Mining | No digging around the base | 1 block | 16 blocks | Home#MARGIN=16
 % Craft Item | The same thing is not ordered again for | 5 minutes | 30 minutes | Procure#ORDERED=30

@@ -152,6 +152,8 @@ public final class SelfTest {
             part(parts, "helpers", this::helpers);
             part(parts, "deathmap", this::deathmap);
             part(parts, "worlds", this::worlds);
+            part(parts, "upgrade", this::upgrade);
+            part(parts, "rim", this::rim);
             part(parts, "procure", this::procure);
             part(parts, "away", this::away);
             part(parts, "sources", this::sources);
@@ -3010,9 +3012,44 @@ public final class SelfTest {
             press();
             sleep(5);
             began = get(() -> Modules.PROCURE.running());
+            // What is chosen meanwhile is for the next time.
+            on(() -> Modules.PROCURE.choose("minecraft:chest"));
+            set("beschaffen", "menge", 3.0);
             boolean over = until(() -> !Modules.PROCURE.running(), 90);
             check("looks into chests nobody has opened, then makes it", began && over && count("iron_sword") == 1 && get(() -> Modules.HOME.unopened().isEmpty()) && before.equals(get(SelfTest::land)), began + " " + over + ", swords " + count("iron_sword") + ", plan " + plan + ", " + notice());
             check("the plan says so", plan.contains("never opened before"), plan);
+            String crossed = get(() -> {
+                Setting.Spot two = Modules.HOME.corner(2);
+                String kept = two.value;
+                try {
+                    two.value = "16 -60 5 the_nether";
+                    MenuScreen menu = new MenuScreen();
+                    menu.init(MC(), 400, 300);
+                    menu.show(MenuScreen.Page.BASE);
+                    Modules.HOME.survey.all().forEach(f -> Modules.HOME.unopened());
+                    return Modules.HOME.survey.all().size() + " found, " + Modules.HOME.unopened().size() + " not opened";
+                } catch (RuntimeException e) {
+                    return "failed: " + e;
+                } finally {
+                    two.value = kept;
+                }
+            });
+            check("a corner in another dimension breaks nothing", crossed.startsWith("7 found"), crossed);
+            // One step behind the wall it is somebody else's, in front of it the own one.
+            cmd("fill 17 -60 -5 17 -58 5 air");
+            cmd("fill 16 -60 2 16 -59 2 stone_bricks");
+            cmd("setblock 17 -60 2 barrel");
+            cmd("setblock 16 -60 4 air");
+            cmd("setblock 17 -60 4 barrel");
+            sleep(5);
+            surveyed();
+            check("a barrel behind the wall is not ours, one that lines it is", get(() -> Modules.HOME.survey.all().stream().noneMatch(f -> f.at().equals(new BlockPos(17, -60, 2))) && Modules.HOME.survey.all().stream().anyMatch(f -> f.at().equals(new BlockPos(17, -60, 4)))), get(() -> Modules.HOME.survey.all().toString()));
+            cmd("setblock 17 -60 2 air");
+            cmd("setblock 17 -60 4 air");
+            set("heimkehr", "ecke2", "300 -60 5 overworld");
+            sleep(3);
+            check("corners too far apart say so, and nothing is dug all the same", get(() -> Modules.HOME.trouble().contains("too far apart") && Modules.HOME.walls() != null && Modules.HOME.survey.all().isEmpty()), get(() -> Modules.HOME.trouble()));
+            set("heimkehr", "ecke2", marks[3]);
             set("heimkehr", "unten", 3.0);
             set("heimkehr", "oben", -10.0);
             sleep(3);
@@ -4579,11 +4616,11 @@ public final class SelfTest {
 
         MiniatureScreen s = new MiniatureScreen();
         s.zone = new Zone(-9, -63, -7, 9, -45, 7, "overworld");
-        s.marks = List.of(new Miniature.Mark(new BlockPos(4, -60, -3), 0xFFFFC14D, "Storage chest", true),
-                new Miniature.Mark(new BlockPos(5, -60, 3), 0xFF3EA6E8, "Barrel", true),
-                new Miniature.Mark(new BlockPos(-3, -60, 2), 0xFFFF6259, "Energy Cube", true),
-                new Miniature.Mark(new BlockPos(1, -60, -3), 0xFF3FD6B8, "Crafting Grid", true),
-                new Miniature.Mark(new BlockPos(-3, -56, 3), 0xFFFF7AB8, "Unused chest", false));
+        s.marks = List.of(new Miniature.Mark(new BlockPos(4, -60, -3), 0xFFFFC14D, "Storage chest", true, false),
+                new Miniature.Mark(new BlockPos(5, -60, 3), 0xFF3EA6E8, "Barrel", true, false),
+                new Miniature.Mark(new BlockPos(-3, -60, 2), 0xFFFF6259, "Energy Cube", true, false),
+                new Miniature.Mark(new BlockPos(1, -60, -3), 0xFF3FD6B8, "Crafting Grid", true, false),
+                new Miniature.Mark(new BlockPos(-3, -56, 3), 0xFFFF7AB8, "Unused chest", false, false));
         s.c1 = new BlockPos(-9, -61, -7);
         s.c2 = new BlockPos(9, -61, 7);
         s.exit = new BlockPos(1, -60, 5);
@@ -6031,6 +6068,111 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
             turn("afkmining", false);
         }
         cmd("fill -8 -60 -8 8 -45 8 air");
+    }
+
+    /** Close to the base: up for air only through what is beside it, and nothing is put down while Baritone builds. */
+    private void rim() throws Exception {
+        String[] marks = {"ecke1", "6 -60 -3 overworld", "ecke2", "12 -57 3 overworld"};
+        for (int x : new int[] {3, 9}) {
+            boolean in = x == 9;
+            plain(marks);
+            equip(true);
+            cmd("fill -8 -61 -8 20 -57 8 stone");
+            cmd("fill " + x + " -60 0 " + x + " -59 0 water");
+            cmd("tp @p " + x + ".5 -60 0.5");
+            sleep(5);
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            set("afkmining", "verlassen", false);
+            turn("afkmining", true);
+            boolean dived = until(() -> p().getAirSupply() < 240, 15);
+            boolean up = until(() -> p().getAirSupply() >= 280, in ? 8 : 40);
+            boolean whole = get(() -> BlockPos.betweenClosedStream(5, -61, -4, 13, -57, 4).filter(at -> at.getX() != x || at.getZ() != 0 || at.getY() > -59 || at.getY() < -60).noneMatch(at -> MC().level.getBlockState(at).isAir()));
+            check("short of breath " + (in ? "in the base: digs nothing" : "beside the base: digs up, the base stays whole"), dived && up != in && whole && get(() -> p().isAlive()), "dived " + dived + ", up " + up + ", whole " + whole + ", at " + get(() -> p().blockPosition().toShortString()));
+            turn("afkmining", false);
+            set("afkmining", "verlassen", true);
+            cmd("tp @p 0.5 -50 0.5");
+        }
+        plain(marks);
+        cmd("give @p cobblestone 8");
+        cmd("tp @p 0.5 -60 6.5");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+        set("ziel", "ziel", "60 -60 60");
+        sleep(5);
+        for (boolean builds : new boolean[] {true, false}) {
+            BlockPos ground = new BlockPos(0, -61, 8);
+            on(() -> Modules.run("ziel", p()));
+            sleep(3);
+            String result = get(() -> {
+                var input = baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getInputOverrideHandler();
+                input.setInputForceState(baritone.api.utils.input.Input.CLICK_RIGHT, builds);
+                p().getInventory().selected = p().getInventory().findSlotMatchingItem(new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.COBBLESTONE));
+                var done = MC().gameMode.useItemOn(p(), net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(ground), net.minecraft.core.Direction.UP, ground, false));
+                input.setInputForceState(baritone.api.utils.input.Input.CLICK_RIGHT, false);
+                return done + " " + MC().level.getBlockState(ground.above()).isAir();
+            });
+            on(() -> Modules.run("stopp", p()));
+            sleep(5);
+            check(builds ? "Baritone puts nothing down around the base" : "the own table still can be put there", result.endsWith(String.valueOf(builds)), result);
+        }
+        cmd("fill -8 -60 -8 20 -50 8 air");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+    }
+
+    /** Files that the delivered versions have written: the marks, settings and keys are still there and the base is found at once. */
+    private void upgrade() throws Exception {
+        String here = get(() -> Worlds.id(MC())), id = "00000000000000b1";
+        byte[] now = java.nio.file.Files.readAllBytes(Modules.FILE);
+        reset();
+        cmd("setblock 14 -60 -2 chest[facing=west]");
+        cmd("setblock 9 -60 3 crafting_table");
+        on(() -> {
+            m("heimkehr").key.setKey(com.mojang.blaze3d.platform.InputConstants.getKey("key.keyboard.h"));
+            MC().options.save();
+        });
+        for (String from : List.of("p1", "p2")) {
+            on(() -> Modules.enter(null));
+            for (String name : List.of("kyrox.properties", "kyrox-welt-WORLD.properties", "kyrox-profil-1.properties")) try (var in = SelfTest.class.getResourceAsStream("/old/" + from + "/" + name.replace(".properties", ".txt"))) {
+                java.nio.file.Files.copy(in, Modules.FILE.resolveSibling(name.replace("WORLD", id)), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            on(Modules::load);
+            on(() -> Modules.enter(id));
+            on(() -> MC().options.load());
+            surveyed();
+            String base = get(() -> String.valueOf(Modules.HOME.base())), found = get(() -> Modules.HOME.survey.all().toString());
+            check("the marks of " + from + " hold and the base is found", base.contains("6 -62 -5 16 -55 5") && get(() -> Modules.HOME.incomplete() == null) && found.contains("CHESTS") && found.contains("TABLE"), base + ", " + get(() -> Modules.HOME.incomplete()) + ", " + found);
+            check("the settings of " + from + " hold", value("heimkehr", "start").equals("3 -60 0 overworld") && value("heimkehr", "essen").equals(48.0) && value("beschaffen", "rest").equals(30.0) && value("afkmining", "trennen").equals(7.0) && get(() -> m("fullbright").active() && m("heimkehr").enabled.value), "");
+            check("the key stays", get(() -> m("heimkehr").key.saveString()).equals("key.keyboard.h"), get(() -> m("heimkehr").key.saveString()));
+            on(Modules::save);
+            String kept = java.nio.file.Files.readString(Modules.FILE.resolveSibling("kyrox-welt-" + id + ".properties"));
+            check("old marks stay in the file", kept.contains("heimkehr.lager1") && kept.contains("heimkehr.feld1"), "");
+            set("heimkehr", "essen", 32.0);
+            on(() -> m("fullbright").enabled.value = false);
+            boolean loaded = get(() -> Modules.apply(Modules.read(Modules.profile("1"))));
+            check("a profile of " + from + " loads and leaves the marks alone", loaded && value("heimkehr", "essen").equals(48.0) && get(() -> m("fullbright").active()) && base.equals(get(() -> String.valueOf(Modules.HOME.base()))), "");
+            for (var page : MenuScreen.Page.values()) {
+                on(() -> {
+                    MenuScreen menu = new MenuScreen();
+                    MC().setScreen(menu);
+                    menu.show(page);
+                });
+                sleep(10);
+                shot("upgrade-" + from + "-" + page.name().toLowerCase());
+            }
+            on(() -> MC().setScreen(null));
+        }
+        on(() -> Modules.enter(null));
+        java.nio.file.Files.write(Modules.FILE, now);
+        java.nio.file.Files.deleteIfExists(Modules.profile("1"));
+        try (var all = java.nio.file.Files.list(Modules.FILE.getParent())) {
+            for (var f : all.toList()) if (f.getFileName().toString().contains(id)) java.nio.file.Files.delete(f);
+        }
+        on(Modules::load);
+        on(() -> Modules.enter(here));
+        on(() -> {
+            m("heimkehr").key.setKey(com.mojang.blaze3d.platform.InputConstants.UNKNOWN);
+            MC().options.save();
+        });
     }
 
     private static Object fetchGoal() {

@@ -62,8 +62,8 @@ import org.slf4j.Logger;
  * Iris have nothing to replace. One mesh per block layer, so that cutting off floors costs nothing.
  */
 final class Miniature {
-    /** One highlighted block. @param color ARGB @param on false: drawn grey */
-    record Mark(BlockPos at, int color, String label, boolean on) {}
+    /** One highlighted block. @param color ARGB @param on false: drawn grey @param plant gets one frame together with those beside it */
+    record Mark(BlockPos at, int color, String label, boolean on, boolean plant) {}
 
     private static final Logger LOG = LogUtils.getLogger();
     private static final long BUDGET_NANOS = 3_000_000;
@@ -88,7 +88,13 @@ final class Miniature {
     private ClientLevel level;
     private Layer[] layers = new Layer[0];
     private Layer markMesh;
-    private List<Mark> markedFor;
+    private List<Mark> markedFor, markedOf;
+    private Integer markedTop;
+    private List<Zone> beds = List.of();
+    private List<BlockPos> openEntities;
+    /** Chunks that were not there when the picture was made. */
+    private final Set<Long> missing = new HashSet<>();
+    private boolean failed;
     private final Set<String> simplified = new TreeSet<>();
     private boolean dirty = true, gaps;
     private int cursor, vertices, frames;
@@ -136,7 +142,7 @@ final class Miniature {
             this.zone = zone;
             free();
             dirty = true;
-            centred = false;
+            centred = failed = false;
         }
         this.marks = List.copyOf(marks);
         this.c1 = c1;
@@ -264,6 +270,7 @@ final class Miniature {
             }
             dirty = false;
             gaps = false;
+            missing.clear();
             cursor = 0;
             vertices = frames = 0;
             spent = 0;
@@ -278,15 +285,12 @@ final class Miniature {
             int y = cursor / area, i = cursor % area;
             if (open == null) start();
             pos.set(zone.x1() + i % width, zone.y1() + y, zone.z1() + i / width);
-            if (!level.hasChunk(pos.getX() >> 4, pos.getZ() >> 4)) gaps = true;
-            else block(blocks, pos, open, vertices < MAX_VERTICES);
+            if (!loaded(pos)) gaps |= missing.add(net.minecraft.world.level.ChunkPos.asLong(pos));
+            else if (safely(blocks, pos, open, vertices < MAX_VERTICES)) openEntities.add(pos.immutable());
             cursor++;
             if (cursor % area == 0) {
                 Layer done = finish(open);
-                for (int k = 0; k < area; k++) {
-                    pos.set(zone.x1() + k % width, zone.y1() + y, zone.z1() + k / width);
-                    if (renderer(level.getBlockEntity(pos)) != null) done.entities.add(pos.immutable());
-                }
+                done.entities.addAll(openEntities);
                 if (layers[y] != null) layers[y].close();
                 layers[y] = done;
                 vertices += done.vertices;
@@ -308,6 +312,7 @@ final class Miniature {
             for (int i = 0; i < MESHES; i++) memory[i] = new ByteBufferBuilder(1 << 14);
         }
         open = builders(memory);
+        openEntities = new ArrayList<>();
     }
 
     private static BufferBuilder[] builders(ByteBufferBuilder[] memory) {
@@ -348,6 +353,22 @@ final class Miniature {
     private static BlockEntityRenderer<BlockEntity> renderer(BlockEntity be) {
         if (be == null || BROKEN.contains(be.getType())) return null;
         return Minecraft.getInstance().getBlockEntityRenderDispatcher().getRenderer(be);
+    }
+
+    private boolean loaded(BlockPos at) {
+        return level.getChunkSource().getChunkNow(at.getX() >> 4, at.getZ() >> 4) != null;
+    }
+
+    /** A block that fails is left out. @return whether it has something that only its own renderer draws */
+    private boolean safely(View blocks, BlockPos pos, BufferBuilder[] out, boolean detail) {
+        BlockState state = level.getBlockState(pos);
+        try {
+            block(blocks, pos, out, detail);
+            return state.hasBlockEntity() && renderer(level.getBlockEntity(pos)) != null;
+        } catch (RuntimeException | LinkageError e) {
+            if (simplified.add(id(state))) LOG.warn("Miniature: {} failed, left out", id(state), e);
+            return false;
+        }
     }
 
     /** Adds one block to the builders. */
@@ -462,6 +483,9 @@ final class Miniature {
 
     /** The marked blocks once more, as an own mesh: few, so rebuilt at once. */
     private void buildMarks() {
+        if (markedFor != null && markedOf == marks && java.util.Objects.equals(markedTop, top)) return;
+        markedOf = marks;
+        markedTop = top;
         List<Mark> wanted = marks.stream().filter(m -> zone.contains(m.at.getX(), m.at.getY(), m.at.getZ()) && (top == null || m.at.getY() <= top)).toList();
         if (wanted.equals(markedFor)) return;
         markedFor = wanted;
@@ -471,10 +495,12 @@ final class Miniature {
         BufferBuilder[] out = builders(own);
         View blocks = new View(level, zone);
         Set<String> before = new HashSet<>(simplified);
-        for (Mark m : wanted) if (level.hasChunk(m.at.getX() >> 4, m.at.getZ() >> 4)) block(blocks, m.at, out, true);
+        List<BlockPos> own3d = new ArrayList<>();
+        for (Mark m : wanted) if (loaded(m.at) && safely(blocks, m.at, out, true)) own3d.add(m.at);
+        beds = Zone.groups(wanted.stream().filter(Mark::plant).map(m -> new Zone.Spot(m.at.getX(), m.at.getY(), m.at.getZ(), zone.dimension())).toList());
         simplified.retainAll(before);
         markMesh = finish(out);
-        for (Mark m : wanted) if (renderer(level.getBlockEntity(m.at)) != null) markMesh.entities.add(m.at);
+        markMesh.entities.addAll(own3d);
         for (ByteBufferBuilder b : own) b.close();
     }
 
@@ -489,7 +515,14 @@ final class Miniature {
             level = mc.level;
             free();
             dirty = true;
+            failed = false;
         }
+        if (failed) {
+            ui.text(Ui.Type.BODY, "The picture cannot be drawn, see log. Everything else works", x + ui.px(16), y + ui.px(30), Ui.MUTED);
+            return;
+        }
+        // What has come into sight since then.
+        if (!missing.isEmpty() && !building() && missing.stream().anyMatch(c -> level.getChunkSource().getChunkNow(net.minecraft.world.level.ChunkPos.getX(c), net.minecraft.world.level.ChunkPos.getZ(c)) != null)) dirty = true;
         ui.g.flush();
 
         int drawTo = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
@@ -504,6 +537,38 @@ final class Miniature {
         int texture = RenderSystem.getShaderTexture(0);
 
         GlStateManager._disableScissorTest();
+        try {
+            paint(ui, mc, x, y, w, h, drawTo, viewport, scissor);
+        } catch (RuntimeException | LinkageError e) {
+            LOG.error("The miniature cannot be drawn", e);
+            failed = true;
+            VertexBuffer.unbind();
+            // What was begun must not end up in the next picture of the game.
+            Tesselator.getInstance().clear();
+            free();
+            GlStateManager._glBindFramebuffer(GL30.GL_FRAMEBUFFER, drawTo);
+            GlStateManager._viewport(viewport[0], viewport[1], viewport[2], viewport[3]);
+            if (scissor) GlStateManager._enableScissorTest();
+        }
+
+        RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);
+        RenderSystem.setShaderFogStart(fog);
+        RenderSystem.setShader(() -> shader);
+        RenderSystem.setShaderTexture(0, texture);
+        RenderSystem.depthFunc(depthFunc);
+        RenderSystem.depthMask(depthMask);
+        if (depth) RenderSystem.enableDepthTest();
+        else RenderSystem.disableDepthTest();
+        if (cull) RenderSystem.enableCull();
+        else RenderSystem.disableCull();
+        RenderSystem.defaultBlendFunc();
+        if (blend) RenderSystem.enableBlend();
+        else RenderSystem.disableBlend();
+
+        if (!failed) labels(ui, x, y, w, h, mx, my);
+    }
+
+    private void paint(Ui ui, Minecraft mc, int x, int y, int w, int h, int drawTo, int[] viewport, boolean scissor) {
         build();
         buildMarks();
         camera(w, h);
@@ -520,13 +585,13 @@ final class Miniature {
         RenderSystem.setProjectionMatrix(new Matrix4f().setOrtho(-w / 2f, w / 2f, -h / 2f, h / 2f, -20000, 20000), VertexSorting.ORTHOGRAPHIC_Z);
         var stack = RenderSystem.getModelViewStack();
         stack.pushMatrix();
-        stack.identity();
-        stack.mul(view);
-        RenderSystem.applyModelViewMatrix();
-        RenderSystem.setShaderFogStart(Float.MAX_VALUE);
         var atlas = mc.getTextureManager().getTexture(InventoryMenu.BLOCK_ATLAS);
-        atlas.setBlurMipmap(false, true);
         try {
+            stack.identity();
+            stack.mul(view);
+            RenderSystem.applyModelViewMatrix();
+            RenderSystem.setShaderFogStart(Float.MAX_VALUE);
+            atlas.setBlurMipmap(false, true);
             scene();
         } finally {
             atlas.restoreLastBlurMipmap();
@@ -539,22 +604,6 @@ final class Miniature {
             if (scissor) GlStateManager._enableScissorTest();
         }
         blit(ui, x, y, w, h);
-
-        RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);
-        RenderSystem.setShaderFogStart(fog);
-        RenderSystem.setShader(() -> shader);
-        RenderSystem.setShaderTexture(0, texture);
-        RenderSystem.depthFunc(depthFunc);
-        RenderSystem.depthMask(depthMask);
-        if (depth) RenderSystem.enableDepthTest();
-        else RenderSystem.disableDepthTest();
-        if (cull) RenderSystem.enableCull();
-        else RenderSystem.disableCull();
-        RenderSystem.defaultBlendFunc();
-        if (blend) RenderSystem.enableBlend();
-        else RenderSystem.disableBlend();
-
-        labels(ui, x, y, w, h, mx, my);
     }
 
     /** Pixels per block and the view matrix, from block coordinates relative to the zone to pixels around the middle. */
@@ -706,8 +755,13 @@ final class Miniature {
         for (Mark m : markedFor) {
             int c = m.on ? m.color & 0xFFFFFF | 0x59000000 : 0xA6606468;
             BlockState state = level.getBlockState(m.at);
-            var shape = state.getShape(level, m.at);
-            var boxes = shape.isEmpty() ? List.of(new net.minecraft.world.phys.AABB(0, 0, 0, 1, 1, 1)) : shape.toAabbs();
+            List<net.minecraft.world.phys.AABB> boxes = List.of();
+            try {
+                boxes = state.getShape(level, m.at).toAabbs();
+            } catch (RuntimeException | LinkageError e) {
+                if (simplified.add(id(state))) LOG.warn("Miniature: shape of {} failed", id(state), e);
+            }
+            if (boxes.isEmpty()) boxes = List.of(new net.minecraft.world.phys.AABB(0, 0, 0, 1, 1, 1));
             for (var box : boxes) flat(b, m.at.getX() - zone.x1(), m.at.getY() - zone.y1(), m.at.getZ() - zone.z1(), box.inflate(0.01), c);
         }
         var data = b.build();
@@ -744,9 +798,14 @@ final class Miniature {
         for (Mark m : markedFor) {
             float x = m.at.getX() - zone.x1(), y = m.at.getY() - zone.y1(), z = m.at.getZ() - zone.z1();
             boolean chosen = m.at.equals(looked);
+            if (m.plant && !chosen) continue;
             float grow = chosen && pulsing ? 0.2f + 0.2f * (float) Math.sin(System.currentTimeMillis() / 120.0) : chosen ? 0.12f : 0;
             frame(b, x - grow, y - grow, z - grow, x + 1 + grow, y + 1 + grow, z + 1 + grow, chosen ? line * 1.5f : line * 0.75f,
                     chosen ? Ui.STRONG : m.on ? m.color | 0xFF000000 : 0xFF8A8D92, 0);
+        }
+        if (!beds.isEmpty()) {
+            Mark plant = markedFor.stream().filter(Mark::plant).findFirst().orElseThrow();
+            for (Zone z : beds) frame(b, z.x1() - zone.x1(), z.y1() - zone.y1(), z.z1() - zone.z1(), z.x2() - zone.x1() + 1, z.y2() - zone.y1() + 1, z.z2() - zone.z1() + 1, line * 0.75f, plant.on ? plant.color | 0xFF000000 : 0xFF8A8D92, 0);
         }
         player(b);
         var data = b.build();

@@ -1,0 +1,9 @@
+#Kyrox Client
+#Fri Jan 01 16:38:52 CET 2027
+heimkehr.ecke1=6 -61 -5 overworld
+heimkehr.ecke2=16 -56 5 overworld
+heimkehr.feld1=7 -60 2 overworld
+heimkehr.feld2=9 -60 4 overworld
+heimkehr.lager1=12 -60 -4 overworld
+heimkehr.lager2=14 -58 4 overworld
+heimkehr.start=3 -60 0 overworld
