@@ -2067,6 +2067,8 @@ public final class SelfTest {
             cmd("curios clear @p");
             equip(true);
             cmd("curios replace back 0 @p with sophisticatedbackpacks:diamond_backpack");
+            // In a large pack the reload takes its time.
+            until(() -> Stores.backpacks(p()) > 0, 90);
             set("afkmining", "kisten", true);
             cmd("fill -23 -60 -20 -21 -58 20 diamond_ore");
             set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
@@ -2114,6 +2116,8 @@ public final class SelfTest {
             cmd("curios clear @p");
             equip(true);
             cmd("curios replace back 0 @p with sophisticatedbackpacks:backpack");
+            // In a large pack the reload takes its time.
+            until(() -> Stores.backpacks(p()) > 0, 90);
             set("afkmining", "kisten", true);
             cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
             cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
