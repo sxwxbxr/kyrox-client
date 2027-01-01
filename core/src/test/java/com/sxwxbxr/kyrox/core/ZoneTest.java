@@ -18,6 +18,11 @@ class ZoneTest {
         assertEquals(new Zone(-1, 62, -1, 10, 94, 10, "overworld"), Zone.between("0 70 0 overworld", "9 70 9 overworld").grow(1, 8, 24));
     }
 
+    @Test void aChestRoomEndsBelowTheNextStorey() {
+        for (int top = 70; top <= 72; top++) assertEquals(new Zone(-1, 69, -1, 10, 73, 10, "overworld"), Zone.between("0 70 0 overworld", "9 " + top + " 9 overworld").room());
+        assertEquals(76, Zone.between("0 70 0 overworld", "9 75 9 overworld").room().y2());
+    }
+
     @Test void needsTwoCornersInOneDimension() {
         assertNull(Zone.between("", "1 2 3 overworld"));
         assertNull(Zone.between("1 2 x overworld", "1 2 3 overworld"));

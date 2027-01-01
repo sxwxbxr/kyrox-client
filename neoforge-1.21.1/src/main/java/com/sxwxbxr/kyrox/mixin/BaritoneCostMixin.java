@@ -16,6 +16,6 @@ class BaritoneCostMixin {
 
     @Inject(method = {"a(IIILnet/minecraft/world/level/block/state/BlockState;)D", "b(IIILnet/minecraft/world/level/block/state/BlockState;)D"}, at = @At("HEAD"), cancellable = true)
     private void kyrox$aroundBase(int x, int y, int z, BlockState s, CallbackInfoReturnable<Double> ci) {
-        if (BaseGuard.closed(x, y, z)) ci.setReturnValue(NEVER);
+        if (BaseGuard.avoided(x, y, z)) ci.setReturnValue(NEVER);
     }
 }

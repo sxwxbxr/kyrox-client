@@ -38,6 +38,11 @@ public record Zone(int x1, int y1, int z1, int x2, int y2, int z2, String dimens
         return y2 - y1 < 3;
     }
 
+    /** Nobody can stand where a chest is, and those above each other are marked from the floor: three blocks above the lower mark, but not into the next storey. */
+    public Zone room() {
+        return grow(1, 1, Math.max(1, 3 - (y2 - y1)));
+    }
+
     public Zone grow(int side, int down, int up) {
         return new Zone(x1 - side, y1 - down, z1 - side, x2 + side, y2 + up, z2 + side, dimension);
     }

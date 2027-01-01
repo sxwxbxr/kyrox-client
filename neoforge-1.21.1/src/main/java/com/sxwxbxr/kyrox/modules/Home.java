@@ -166,8 +166,7 @@ public final class Home extends Module {
 
     private Zone room() {
         Zone z = Zone.between(room1.value, room2.value);
-        // Nobody can stand where a chest is, and those above each other are marked from the floor.
-        return z == null ? null : z.grow(1, 1, z.flat() ? 3 : 1);
+        return z == null ? null : z.room();
     }
 
     public boolean running() {

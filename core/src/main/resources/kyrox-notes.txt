@@ -11,6 +11,7 @@
 + Item Beschaffen: Lässt der Server in einem Gebiet nichts abbauen, etwa bei einem fremden Claim, lässt Kyrox es für diesen Auftrag aus und sucht woanders. Vorher versuchte es minutenlang dieselben Blöcke.
 ~ Item Beschaffen: Hinweise nennen jetzt den Grund, wenn das Refined-Storage-Terminal keinen Strom hat, eine Kiste nicht aufgeht oder der Server keinen Block setzen lässt.
 * Heimkehren: Lagen beide Ecken der Basis auf Fusshöhe, war nur eine Blockschicht geschützt. Jetzt reicht der Schutz dann 24 Blöcke nach oben und 8 nach unten.
+! Heimkehren: Liegt dein Startpunkt auf dem Dach oder im Keller über oder unter den Marken der Basis, gilt er darum neu als «in der Basis». Setze ihn dann ausserhalb neu.
 * Heimkehren: Kisten und Terminals, die höher oder tiefer als die Marken des Kistenraums oder an der Wand liegen, werden gefunden.
 * Heimkehren: Mit einem Block in der Hand ging das Terminal von Refined Storage nicht auf, und es hiess, im Lager fehle etwas.
 * Heimkehren, Item Beschaffen: Stieg die Figur von einer Stufe auf ein Feld hinunter, konnte sie den Ackerboden zertreten.

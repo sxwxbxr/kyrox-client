@@ -274,6 +274,7 @@ public final class Procure extends Module {
         if (!BaritoneLink.loaded()) return "Für den Weg fehlt Baritone";
         String home = Modules.HOME.only() ? "Basis und Kistenraum sind nicht markiert" : Modules.HOME.incomplete();
         if (home != null) return "Heimkehren: " + home;
+        if (mined.keySet().stream().anyMatch(this::grows) && !reachable(Modules.HOME.base().dimension())) return NO_FIELD;
         if (mined.keySet().stream().anyMatch(id -> !grows(id)) && !Modules.HOME.active()) return "Zum Abbauen muss Heimkehren eingeschaltet sein";
         return p.level().dimension().location().getPath().equals(Modules.HOME.base().dimension()) ? null : "Dafür musst du in der Dimension deiner Basis sein";
     }
@@ -312,6 +313,14 @@ public final class Procure extends Module {
             if (rest > 0) out.put(id, rest);
         });
         return out;
+    }
+
+    private static final String NO_FIELD = "Das Feld ist nicht mehr markiert oder liegt in einer anderen Dimension";
+
+    /** The marks can change at any time. */
+    private static boolean reachable(String dimension) {
+        Zone z = Modules.HOME.field();
+        return z != null && z.dimension().equals(dimension);
     }
 
     private boolean grows(String id) {
@@ -588,6 +597,10 @@ public final class Procure extends Module {
                     if (phase == Phase.FETCH) make(p);
                     else if (phase == Phase.MACHINE) proceed(p);
                     else if (phase == Phase.WALK && !reap.isEmpty()) {
+                        if (!reachable(p.level().dimension().location().getPath())) {
+                            abort(p, NO_FIELD);
+                            return;
+                        }
                         phase = Phase.HARVEST;
                         field.start(p, reap, Modules.HOME.field());
                     } else if (gather.isEmpty()) {

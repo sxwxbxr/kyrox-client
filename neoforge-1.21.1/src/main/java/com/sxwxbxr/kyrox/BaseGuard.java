@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox;
 
+import com.sxwxbxr.kyrox.core.Returned;
 import com.sxwxbxr.kyrox.core.Zone;
 import com.sxwxbxr.kyrox.modules.Home;
 import net.minecraft.client.Minecraft;
@@ -16,11 +17,6 @@ import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-
 /** Keeps the marked base whole while the mod or Baritone is at work. The player's own hands stay free. */
 public final class BaseGuard {
     /** Read by Baritone's search thread too. Null: nothing is protected at the moment. */
@@ -29,39 +25,38 @@ public final class BaseGuard {
     /** A plant of the marked field, only while it is clicked. */
     private static BlockPos except;
     /** Chunks where the server puts broken blocks back, only for the running order. */
-    private static final Set<Long> foreign = ConcurrentHashMap.newKeySet();
-    private static final Map<Long, Integer> returned = new HashMap<>();
-    private static final Map<BlockPos, Broken> broken = new HashMap<>();
+    private static final Returned<BlockState> foreign = new Returned<>();
     private static BlockState breaking;
     private static boolean ordered;
-
-    private record Broken(BlockState state, long time) {}
 
     private BaseGuard() {}
 
     /** Every tick. @param base the marked base, null without one @param working the mod or Baritone moves the player @param order an item is being procured */
     static void set(Zone base, boolean working, boolean order) {
         ordered = order;
-        if (order) returned();
-        else {
-            foreign.clear();
-            returned.clear();
-            broken.clear();
-        }
         var level = Minecraft.getInstance().level;
+        if (!order || level == null) foreign.clear();
+        else if (foreign.look(at -> level.getBlockState(BlockPos.of(at)), System.currentTimeMillis())) {
+            Kyrox.LOG.info("The server keeps its blocks around {}, that chunk is left out", Minecraft.getInstance().player.blockPosition().toShortString());
+            Modules.message("Der Server lässt hier nichts abbauen (fremdes Gebiet?), Kyrox sucht woanders");
+        }
         zone = working && base != null && level != null && base.dimension().equals(level.dimension().location().getPath()) ? base : null;
     }
 
-    /** For the costs of a path: no block here is broken or placed. */
+    /** For the costs of a path. That the land is foreign is only a guess, so it steers the way but never stops the shelter or the player's hand. */
+    public static boolean avoided(int x, int y, int z) {
+        return foreign.has(ChunkPos.asLong(x >> 4, z >> 4)) || closed(x, y, z);
+    }
+
+    /** No block here is broken or placed. */
     public static boolean closed(int x, int y, int z) {
-        if (!foreign.isEmpty() && foreign.contains(ChunkPos.asLong(x >> 4, z >> 4))) return true;
         Zone now = zone;
         return now != null && now.contains(x, y, z);
     }
 
-    /** Farmland breaks from half a block of fall on; the ground is told early, so that it never adds up to that. */
+    /** Farmland breaks from half a block of fall on; the ground is told early, so that it never adds up to that. From three blocks on it would hurt, and water may still catch the player. */
     public static boolean landsOnField(LocalPlayer p) {
-        if (p.fallDistance <= 0.3 || !Modules.PROCURE.running() && !Modules.HOME.running()) return false;
+        if (p.fallDistance <= 0.3 || p.fallDistance >= 3 || !Modules.PROCURE.running() && !Modules.HOME.running()) return false;
         var box = p.getBoundingBox();
         return BlockPos.betweenClosedStream(box.setMaxY(box.minY).expandTowards(0, -2, 0)).anyMatch(at -> p.level().getBlockState(at).getBlock() instanceof FarmBlock);
     }
@@ -71,27 +66,11 @@ public final class BaseGuard {
     }
 
     public static void broke(BlockPos at) {
-        if (ordered && breaking != null && !(breaking.getBlock() instanceof FallingBlock)) broken.put(at.immutable(), new Broken(breaking, System.currentTimeMillis()));
-    }
-
-    /** The client takes a block away at once; on foreign land the server puts it back. */
-    private static void returned() {
-        var level = Minecraft.getInstance().level;
-        if (level == null || broken.isEmpty()) return;
-        long now = System.currentTimeMillis();
-        broken.entrySet().removeIf(e -> {
-            if (level.getBlockState(e.getKey()) != e.getValue().state) return now - e.getValue().time > 5000;
-            long chunk = ChunkPos.asLong(e.getKey());
-            if (returned.merge(chunk, 1, Integer::sum) >= 3 && foreign.add(chunk)) {
-                Kyrox.LOG.info("The server keeps chunk {}, left out", new ChunkPos(chunk));
-                Modules.message("Der Server lässt hier nichts abbauen (fremdes Gebiet?), Kyrox sucht woanders");
-            }
-            return true;
-        });
+        if (ordered && breaking != null && !(breaking.getBlock() instanceof FallingBlock)) foreign.broke(at.asLong(), ChunkPos.asLong(at), breaking, System.currentTimeMillis());
     }
 
     public static boolean leftOut() {
-        return !foreign.isEmpty();
+        return foreign.any();
     }
 
     /** Lets one click through to harvest or plant here. */

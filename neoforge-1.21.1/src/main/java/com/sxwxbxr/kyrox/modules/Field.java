@@ -103,10 +103,10 @@ final class Field {
     }
 
     void stop(LocalPlayer p) {
+        BaritoneLink.gentle(false);
         if (zone == null) return;
         zone = null;
         if (p != null) p.getInventory().selected = selected;
-        BaritoneLink.gentle(false);
     }
 
     String problem() {

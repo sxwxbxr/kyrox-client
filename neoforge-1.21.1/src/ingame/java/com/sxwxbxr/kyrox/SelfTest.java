@@ -200,6 +200,8 @@ public final class SelfTest {
 
     private void part(List<String> parts, String name, Step s) {
         if (!parts.contains(name)) return;
+        // A time limit left by another part would end the orders of this one.
+        set("afkmining", "minuten", 0.0);
         LOG.info("SELFTEST part {}", name);
         try {
             int before = deaths;
@@ -2520,11 +2522,15 @@ public final class SelfTest {
         sleep(60);
         boolean clean = get(() -> !Modules.PROCURE.running() && !Modules.RESTOCK.running() && java.util.stream.IntStream.rangeClosed(1, 4).noneMatch(i -> p().inventoryMenu.getSlot(i).hasItem()));
         var server = MC().getSingleplayerServer();
-        // The server drops the field where the player stood.
-        int ground = server == null ? -1 : server.submit(() -> server.overworld().getEntities(net.minecraft.world.entity.EntityType.ITEM, i -> i.getItem().is(net.minecraft.world.item.Items.OAK_LOG)).stream().mapToInt(i -> i.getItem().getCount()).sum()).join();
+        // The server drops the field where the player stood; without the player that chunk may not be loaded.
+        cmd("execute in minecraft:overworld run tp @p 0.5 -60 0.5");
+        until(() -> MC().level.dimension() == net.minecraft.world.level.Level.OVERWORLD, 60);
+        sleep(80);
+        Map<net.minecraft.world.item.Item, Integer> worth = Map.of(net.minecraft.world.item.Items.OAK_LOG, 8, net.minecraft.world.item.Items.OAK_PLANKS, 2, net.minecraft.world.item.Items.CRAFTING_TABLE, 8, net.minecraft.world.item.Items.STICK, 1);
+        int ground = server == null ? -1 : server.submit(() -> server.overworld().getEntities(net.minecraft.world.entity.EntityType.ITEM, i -> worth.containsKey(i.getItem().getItem())).stream().mapToInt(i -> i.getItem().getCount() * worth.get(i.getItem().getItem())).sum()).get();
         // In halves of a plank.
         int wood = count("oak_log") * 8 + count("oak_planks") * 2 + count("crafting_table") * 8 + count("stick");
-        check("ends in another dimension and tells where the crafting field went", began && field && clean && (ground < 0 || wood + ground * 8 == 32) && text.contains("am Boden") && !text.contains("ist im Inventar"), began + " " + field + " " + clean + ", wood " + wood + ", logs on the ground " + ground + ", " + text);
+        check("ends in another dimension and tells where the crafting field went", began && field && clean && (ground < 0 || wood + ground == 32) && text.contains("am Boden") && !text.contains("ist im Inventar"), began + " " + field + " " + clean + ", wood " + wood + ", wood on the ground " + ground + ", " + text);
         cmd("execute in minecraft:overworld run tp @p 0.5 -60 0.5");
         until(() -> MC().level.dimension() == net.minecraft.world.level.Level.OVERWORLD, 60);
         sleep(40);
@@ -2615,11 +2621,11 @@ public final class SelfTest {
         return tidy() ? "tidy" : get(() -> p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(8)).stream().map(i -> i.getItem() + " at " + i.blockPosition().subtract(p().blockPosition()).toShortString()).toList().toString());
     }
 
-    /** No table, oven or item left behind; what grass and animals of other mods drop is not ours. */
-    private boolean tidy() throws Exception {
+    /** No table, oven or item left behind; what grass and animals of other mods drop is not ours. @param dug what the way through the terrain may leave, when the order does not use it */
+    private boolean tidy(String... dug) throws Exception {
         return get(() -> net.minecraft.core.BlockPos.betweenClosedStream(p().blockPosition().offset(-4, -1, -5), p().blockPosition().offset(4, 3, 5))
                 .noneMatch(at -> p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE) || p().level().getBlockState(at).is(net.minecraft.world.level.block.Blocks.FURNACE))
-                && p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(8)).stream().noneMatch(i -> List.of("minecraft", "mekanism", "refinedstorage").contains(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(i.getItem().getItem()).getNamespace())));
+                && p().level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(8)).stream().map(i -> net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(i.getItem().getItem())).noneMatch(i -> List.of("minecraft", "mekanism", "refinedstorage").contains(i.getNamespace()) && !List.of(dug).contains(i.getPath())));
     }
 
     /** Written by the block itself after {@link PatternSetup}. */
@@ -2868,7 +2874,7 @@ public final class SelfTest {
     /** Wheat for bread from a marked field, outside the base and in it, one that is not ripe, and a storage without a chest. */
     private void fields() throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
-        for (String kind : List.of("nook", "shut", "outside", "inside", "far", "unripe", "full", "stopped")) {
+        for (String kind : List.of("nook", "shut", "outside", "inside", "far", "unripe", "full", "stopped", "nether", "moved")) {
             boolean inside = kind.equals("inside"), far = kind.equals("far"), ripe = !kind.equals("unripe");
             plain(marks);
             base(marks, Map.of("minecraft:oak_log", 20));
@@ -2899,13 +2905,29 @@ public final class SelfTest {
             Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
             sleep(10);
             int sown = get(() -> (int) BlockPos.betweenClosedStream(x, -60, z, x + wide - 1, -60, z + deep - 1).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count());
+            var world = MC().getSingleplayerServer();
+            BlockPos spot = new BlockPos(x, -60, z);
+            if (world != null) LOG.info("SELFTEST field {}: sown {}, sky {}, raw {}, at {}, surface {}, time {}", kind, sown, world.submit(() -> world.overworld().getBrightness(net.minecraft.world.level.LightLayer.SKY, spot)).join(),
+                    world.submit(() -> world.overworld().getRawBrightness(spot, 0)).join(), world.overworld().getBlockState(spot), world.overworld().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.WORLD_SURFACE, x, z), world.overworld().getDayTime());
             // Seen from near once; it is remembered.
             order("minecraft:bread", 2, 0);
             cmd("tp @p 1.5 -60 6.5");
             sleep(20);
+            if (kind.equals("nether")) for (String m : List.of("feld1", "feld2")) set("heimkehr", m, x + " -60 " + z + " the_nether");
             boolean started = order("minecraft:bread", 2, 2);
+            if (kind.equals("moved")) for (String m : List.of("feld1", "feld2")) set("heimkehr", m, x + " -60 " + z + " the_nether");
             if (kind.equals("stopped")) {
                 until(() -> count0or(net.minecraft.world.item.Items.WHEAT) > 0, 60);
+                cmd("tp @p " + (x + 2) + ".5 -60 " + (z + 2) + ".5");
+                sleep(5);
+                check("the ground is told early only for a short fall", get(() -> {
+                    p().fallDistance = 2;
+                    boolean small = BaseGuard.landsOnField(p());
+                    p().fallDistance = 3;
+                    boolean high = BaseGuard.landsOnField(p());
+                    p().fallDistance = 0;
+                    return small && !high;
+                }), "");
                 press();
             }
             boolean over = until(() -> !Modules.PROCURE.running(), 180);
@@ -2927,7 +2949,8 @@ public final class SelfTest {
             Map<BlockPos, net.minecraft.world.level.block.Block> now = far ? house : get(SelfTest::house);
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
             String state = started + " " + over + ", bread " + count("bread") + ", wheat " + count("wheat") + ", plants " + left[0] + " of " + sown + ", farmland " + left[1] + " of " + w * d + ", base whole " + whole + ", " + told;
-            if (kind.equals("stopped")) check("the button ends the harvest", started && over && count("bread") == 0 && count("wheat") > 0 && left[1] == w * d && whole, state);
+            if (kind.equals("nether") || kind.equals("moved")) check("a field in another dimension, " + kind, started == kind.equals("moved") && over && count("wheat") == 0 && left[0] == w * d && whole && told.contains("in einer anderen Dimension") && get(() -> baritone.api.BaritoneAPI.getSettings().allowBreak.value && baritone.api.BaritoneAPI.getSettings().allowPlace.value), state);
+            else if (kind.equals("stopped")) check("the button ends the harvest", started && over && count("bread") == 0 && count("wheat") > 0 && left[1] == w * d && whole, state);
             else check("bread from the field, " + kind, started && over && whole && left[1] == w * d && (ripe ? count("bread") == 2 && count("wheat") <= 2 && left[0] == w * d : count("bread") == 0 && left[0] == w * d && told.contains("nichts mehr reif")), state);
             cmd("gamerule randomTickSpeed 3");
             cmd("fill " + x + " -61" + area + "-61" + end + "grass_block");
@@ -3198,7 +3221,7 @@ public final class SelfTest {
                 if (!terminal && name.equals("bread")) picture("feld-nachher", x - 4.5, y + 4, z + 1, x - 8.5, y + 1, z + 6.5);
                 var now = get(() -> blocks(a, b));
                 List<String> changed = now.keySet().stream().filter(at -> now.get(at) != house.get(at)).map(at -> at.subtract(a).toShortString() + " " + now.get(at)).toList();
-                check(kind + ": " + want[1] + " " + name, started && over && count(id) - had >= Integer.parseInt(want[1]) && changed.isEmpty() && (tidy() || name.equals("copper_block") && around().matches("(\\[|, )?1 minecraft:wheat_seeds at [^\\]]*\\]")), started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, has " + (count(id) - had) + ", changed " + changed + ", around " + around() + ", at " + get(() -> p().blockPosition().subtract(a).toShortString()) + ", " + notice() + ", field " + bed(o));
+                check(kind + ": " + want[1] + " " + name, started && over && count(id) - had >= Integer.parseInt(want[1]) && changed.isEmpty() && (name.equals("chest") || name.equals("copper_block") ? tidy("wheat_seeds", "cobblestone") : tidy()), started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, has " + (count(id) - had) + ", changed " + changed + ", around " + around() + ", at " + get(() -> p().blockPosition().subtract(a).toShortString()) + ", " + notice() + ", field " + bed(o));
             }
             if (walks) {
                 String kept = bed(o);
@@ -3328,6 +3351,10 @@ public final class SelfTest {
             int had = count(id);
             long since = System.currentTimeMillis();
             boolean started = order(id, 1, 2);
+            if (kind.equals("ore")) {
+                until(() -> BaseGuard.leftOut() || !Modules.PROCURE.running(), 120);
+                check("foreign land steers the way but leaves the hand free", get(() -> BaseGuard.avoided(near.getX(), near.getY(), near.getZ()) && !BaseGuard.refusesDigging(near)), "");
+            }
             boolean over = until(() -> !Modules.PROCURE.running(), 300);
             long took = (System.currentTimeMillis() - since) / 1000;
             String end = notice();
