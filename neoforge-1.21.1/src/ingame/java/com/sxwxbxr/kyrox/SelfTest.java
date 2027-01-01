@@ -159,6 +159,7 @@ public final class SelfTest {
             part(parts, "hunt", () -> hunt(List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "moved into the base", "only the right ones", "dead", "left", "followed 1", "night")));
             part(parts, "followed", () -> hunt(List.of("followed 1", "stopped", "dead", "left", "followed 2")));
             part(parts, "strings", () -> hunt(List.of("string and iron", "string and iron", "string and iron", "string and iron")));
+            part(parts, "dusk", () -> hunt(List.of("night")));
             part(parts, "den", () -> hunt(List.of("den 1", "den 2", "den 3")));
             part(parts, "disks", this::disks);
             part(parts, "making", this::making);
@@ -2912,6 +2913,8 @@ public final class SelfTest {
             boolean night = kind.equals("night");
             cmd("difficulty " + (night && Boolean.getBoolean("kyrox.selftest.hard") ? "hard" : "normal"));
             boolean both = kind.equals("string and iron"), base = kind.equals("in the base"), walled = kind.equals("walled off");
+            // A server remembers the marks of the run before.
+            for (String m : List.of("jagd1", "jagd2")) set("heimkehr", m, "");
             if (!kind.equals("unmarked")) {
                 set("heimkehr", "jagd1", (base ? "9 -60 0" : "-20 -60 0") + " overworld");
                 set("heimkehr", "jagd2", (base ? "12 -60 3" : "-32 -60 12") + " overworld");
@@ -2979,9 +2982,22 @@ public final class SelfTest {
                 else if (!walled && (both || count("bone") < 3) && alive(both ? "spider" : "skeleton") < 2) cmd("summon " + (both ? "spider" : "skeleton") + " -28 -60 " + (3 + i / 40 % 8));
             }
             sleep(20);
+            // What happens on coming back among the monsters is not the order's doing and is told on its own.
+            int died = deaths - before;
             if (gone) {
                 on(() -> Modules.AUTO_FIGHT.failed = false);
-                rejoin();
+                if (night) {
+                    // As it is for everyone who has not changed it.
+                    turn("ladeschutz", true);
+                    LOG.info("SELFTEST night: left alive {}, {}", died == 0, leftBecause());
+                    sleep(40);
+                    join();
+                    until(() -> MC().player != null && MC().screen == null || MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen || deaths > before, 90);
+                    sleep(40);
+                    LOG.info("SELFTEST night: back among the monsters: died {}, in the world {}, {}", deaths > before, get(() -> p() != null), leftBecause());
+                }
+                if (get(() -> p() == null)) rejoin();
+                turn("ladeschutz", false);
             }
             cmd("gamerule doMobSpawning false");
             check("Baritone may do what it could before, " + kind, digging().equals(rights), rights + " -> " + digging());
@@ -3000,7 +3016,7 @@ public final class SelfTest {
                 case "followed 1", "followed 2" -> check("defends itself when it is followed home", fine && started && off && chased && count(wanted) >= 1 && alive("zombie") == 0, "chased " + chased + ", zombies " + alive("zombie") + ", " + state);
                 case "dead" -> check("dying ends the hunt", over && started && off && deaths == before + 1, state);
                 case "left" -> check("leaving the world ends the hunt", gone && off && deaths == before && !get(() -> Modules.PROCURE.running()), state);
-                case "night" -> check("gets through the night alive", off && deaths == before && (gone || over), "left " + gone + ", " + state);
+                case "night" -> check("gets through the night alive", off && died == 0 && (gone || over), "left " + gone + ", " + state);
                 default -> check("hunts for " + kind, fine && started && off && count(wanted) >= 1, state);
             }
             turn("heimkehr", false);
