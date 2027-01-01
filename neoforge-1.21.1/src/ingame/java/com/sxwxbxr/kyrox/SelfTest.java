@@ -2964,7 +2964,7 @@ public final class SelfTest {
         base(marks, Map.of("minecraft:oak_log", 20));
         cmd("fill -8 -61 -6 -3 -61 -2 farmland[moisture=7]");
         cmd("fill -8 -60 -6 -3 -60 -2 wheat[age=7]");
-        cmd("fill -6 -63 -5 -4 -63 -3 emerald_ore");
+        cmd("fill -7 -63 -5 -4 -63 -3 emerald_ore");
         set("heimkehr", "feld1", "-8 -60 -6 overworld");
         set("heimkehr", "feld2", "-3 -60 -2 overworld");
         turn("heimkehr", true);
@@ -2973,7 +2973,11 @@ public final class SelfTest {
         sleep(40);
         boolean began = order("minecraft:emerald_block", 1, 2), ended = until(() -> !Modules.PROCURE.running(), 240);
         sleep(20);
-        String dug = notice();
+        String dug = notice() + ", at " + get(() -> p().blockPosition().toShortString()) + ", emeralds " + count("emerald") + ", lying " + get(() -> MC().level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p().getBoundingBox().inflate(40)).stream().map(e -> e.getItem() + " " + e.blockPosition().toShortString()).toList());
+        // The field is counted from beside it, or it may not even be loaded.
+        if (!ended) press();
+        cmd("tp @p 1.5 -60 -3.5");
+        sleep(60);
         long soil = get(() -> BlockPos.betweenClosedStream(-8, -61, -6, -3, -61, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.FARMLAND)).count());
         long plants = get(() -> BlockPos.betweenClosedStream(-8, -60, -6, -3, -60, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count());
         check("digs under the field, not through it", began && ended && count("emerald_block") == 1 && soil == 30 && plants == 30, began + " " + ended + ", has " + count("emerald_block") + ", farmland " + soil + ", plants " + plants + " of 30, " + dug);
