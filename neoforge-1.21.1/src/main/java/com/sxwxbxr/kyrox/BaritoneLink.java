@@ -188,6 +188,21 @@ public final class BaritoneLink {
         }
     }
 
+    /** Baritone works on a job from Kyrox, not on a command of the player. */
+    static boolean ours() {
+        return job != null && working();
+    }
+
+    /** Baritone is clicking a block to place one or to open a door. */
+    static boolean placing() {
+        try {
+            return loaded && Api.placing();
+        } catch (LinkageError e) {
+            unusable(e);
+            return false;
+        }
+    }
+
     /** Baritone is hitting a block. */
     public static boolean digging() {
         try {
@@ -361,6 +376,10 @@ public final class BaritoneLink {
             var s = settings().assumeExternalAutoTool;
             if (on) external = s.value;
             s.value = on || external;
+        }
+
+        static boolean placing() {
+            return main().getInputOverrideHandler().isInputForcedDown(baritone.api.utils.input.Input.CLICK_RIGHT);
         }
 
         static boolean digging() {

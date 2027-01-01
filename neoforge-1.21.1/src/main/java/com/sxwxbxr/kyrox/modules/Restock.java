@@ -117,6 +117,11 @@ public final class Restock extends Module {
     private String taking;
     private int opened;
 
+    /** Steps of the order that are not done, the current one too. */
+    int open() {
+        return order == null ? 0 : order.size() + (now == null ? 0 : 1);
+    }
+
     /** The steps still to do for Procure, null while this makes tools. */
     private ArrayDeque<Order.Step> order;
     private Order.Step now;
@@ -131,8 +136,8 @@ public final class Restock extends Module {
     private static final String HALTED = "unterbrochen", CANCELLED = "abgebrochen";
 
     public Restock() {
-        super(Category.ALLTAG, "nachschub", "Werkzeug-Nachschub");
-        for (Stores s : Stores.values()) stores.put(s, bool(s.name().toLowerCase(java.util.Locale.ROOT), "Material aus " + s.label + " nehmen", true));
+        super(Category.ALLTAG, "nachschub", "Tool Supply");
+        for (Stores s : Stores.values()) stores.put(s, bool(s.name().toLowerCase(java.util.Locale.ROOT), "Take material from " + s.label, true));
     }
 
     public boolean running() {

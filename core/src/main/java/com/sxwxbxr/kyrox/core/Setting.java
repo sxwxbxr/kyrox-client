@@ -11,6 +11,8 @@ public abstract class Setting<T> {
     public T value;
     /** Belongs to one world, such as a place in it. */
     public boolean perWorld;
+    /** Not in the list of the settings: it has a place of its own in the menu, or is no longer used and only kept in the file. */
+    public boolean hidden;
     /** Only the player changes it, never a profile. */
     public boolean byHand;
     private final T first;

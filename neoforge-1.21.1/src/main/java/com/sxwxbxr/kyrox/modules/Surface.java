@@ -184,7 +184,8 @@ final class Surface {
                 Control.move(0, 0, true, false);
                 return true;
             }
-            if (beside(at)) return true;
+            // No other way to air: then also beside the base, but never in it.
+            if (BaseGuard.closed(at.getX(), at.getY(), at.getZ())) return true;
             Hands.take(this, p);
             digging = true;
             dig(p, at);

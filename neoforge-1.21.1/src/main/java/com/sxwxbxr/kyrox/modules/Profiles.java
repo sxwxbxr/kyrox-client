@@ -22,8 +22,8 @@ public final class Profiles extends Module {
         super(Category.ALLTAG, "profile", "Profile", true);
         for (int i = 1; i <= COUNT; i++) {
             int n = i;
-            names.add(text("name" + n, "Profil " + n + ", Name", ""));
-            press("laden" + n, "Profil " + n + " laden", "LADEN", () -> {
+            names.add(text("name" + n, "Name of profile " + n, ""));
+            press("load" + n, "Load profile " + n, "LOAD", () -> {
                 if (exists(n)) load(n);
                 else Modules.message(name(n) + " ist noch leer");
             });

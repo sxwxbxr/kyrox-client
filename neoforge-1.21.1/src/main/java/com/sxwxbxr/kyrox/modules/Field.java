@@ -43,6 +43,8 @@ final class Field {
 
     private Map<String, Integer> goal = Map.of();
     private Zone zone;
+    /** Where the plants stand, also those that were cut just now. */
+    private List<BlockPos> plots = List.of();
     private final Map<BlockPos, Bare> bare = new HashMap<>();
     private final Set<BlockPos> skipped = new HashSet<>();
     /** Of what was cut this time; the rest is picked up although everything is planted again. */
@@ -68,23 +70,11 @@ final class Field {
         return out;
     }
 
-    /** What grows there, ripe or not, by item; null while not all of it is in sight. */
-    static Map<String, Integer> grows(Level level, Zone z) {
-        for (int x = z.x1() >> 4; x <= z.x2() >> 4; x++) for (int c = z.z1() >> 4; c <= z.z2() >> 4; c++) if (!level.hasChunk(x, c)) return null;
-        Map<String, Integer> out = new HashMap<>();
-        for (BlockPos at : all(z)) if (Items.AutoFarm.plant(level.getBlockState(at))) gives(level.getBlockState(at).getBlock()).forEach(id -> out.merge(id, 1, Integer::sum));
-        return out;
-    }
-
-    /** Whoever marks a corner while standing on farmland is a bit lower than the plants. */
-    private static Iterable<BlockPos> all(Zone z) {
-        return BlockPos.betweenClosed(z.x1(), z.y1() - 1, z.z1(), z.x2(), z.y2() + 1, z.z2());
-    }
-
     /** @param goal how many of each the inventory shall hold */
-    void start(LocalPlayer p, Map<String, Integer> goal, Zone zone) {
+    void start(LocalPlayer p, Map<String, Integer> goal, Zone zone, List<BlockPos> plots) {
         this.goal = goal;
         this.zone = zone;
+        this.plots = plots;
         fresh();
         far = false;
         skipped.clear();
@@ -159,9 +149,9 @@ final class Field {
         wanted.removeIf(id -> own.getOrDefault(id, 0) + dropped.stream().filter(e -> Recipes.id(e.getItem()).equals(id) && !skipped.contains(lies(e))).mapToInt(e -> e.getItem().getCount()).sum() >= goal.get(id));
         List<BlockPos> ripe = new ArrayList<>();
         // The whole field only when a new place is wanted.
-        if (!wanted.isEmpty() && room) for (BlockPos at : target == null || age % 10 == 0 ? all(zone) : BlockPos.withinManhattan(p.blockPosition(), 4, 2, 4)) {
+        if (!wanted.isEmpty() && room) for (BlockPos at : plots) {
             BlockState s = level.getBlockState(at);
-            if (inside(at) && Items.AutoFarm.ripe(s) && gives(s.getBlock()).stream().anyMatch(wanted::contains)) ripe.add(at.immutable());
+            if (Items.AutoFarm.ripe(s) && gives(s.getBlock()).stream().anyMatch(wanted::contains)) ripe.add(at.immutable());
         }
         for (BlockPos at : ripe) if (p.canInteractWithBlock(at, 0)) {
             if (!Hands.claim(this)) return Home.Result.GOING;
@@ -201,10 +191,6 @@ final class Field {
     /** On farmland it lies inside the block of the soil. */
     private static BlockPos lies(ItemEntity e) {
         return BlockPos.containing(e.getX(), e.getY() + 0.2, e.getZ());
-    }
-
-    private boolean inside(BlockPos at) {
-        return zone.contains(at.getX(), Math.max(zone.y1(), Math.min(zone.y2(), at.getY())), at.getZ()) && at.getY() >= zone.y1() - 1 && at.getY() <= zone.y2() + 1;
     }
 
     private static double clamp(double v, int low, int high) {

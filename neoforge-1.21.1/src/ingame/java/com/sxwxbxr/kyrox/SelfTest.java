@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox;
 
+import com.sxwxbxr.kyrox.core.Zone;
 import com.mojang.logging.LogUtils;
 import com.sxwxbxr.kyrox.core.Setting;
 import java.util.Arrays;
@@ -148,7 +149,6 @@ public final class SelfTest {
             part(parts, "leak", this::leak);
             part(parts, "crowdfull", () -> crowd(100));
             part(parts, "crowdempty", () -> crowd(0));
-            part(parts, "waypoint", this::waypoint);
             part(parts, "helpers", this::helpers);
             part(parts, "deathmap", this::deathmap);
             part(parts, "worlds", this::worlds);
@@ -166,6 +166,9 @@ public final class SelfTest {
             part(parts, "patterns", this::patterns);
             part(parts, "making", this::making);
             part(parts, "indoors", this::indoors);
+            part(parts, "survey", this::survey);
+            part(parts, "miniature", this::miniature);
+            part(parts, "cables", this::cables);
             part(parts, "machines", this::machines);
             part(parts, "largehouse", this::largeHouse);
             part(parts, "home", () -> home(parts.contains("long") ? 30 : 10));
@@ -463,6 +466,10 @@ public final class SelfTest {
             on(() -> screen[0].show(c, null));
             shot("menu-" + c.name().toLowerCase());
         }
+        for (var page : MenuScreen.Page.values()) {
+            on(() -> screen[0].show(page));
+            shot("page-" + page.name().toLowerCase());
+        }
         on(() -> screen[0].show(Module.Category.KAMPF, m("autofight")));
         shot("panel-autofight");
         sleep(6);
@@ -474,6 +481,28 @@ public final class SelfTest {
         click("panel.advanced");
         sleep(6);
         check("another click folds them", !shown("set.schildvorlauf"), "");
+        on(() -> screen[0].show(Module.Category.BARITONE, m("heimkehr")));
+        sleep(6);
+        check("only what is still needed is left of the base", shown("set.start") && shown("set.oben") && shown("set.unten") && !shown("set.koordinaten") && !shown("set.wegpunkte") && !shown("set.lager1") && !shown("set.feld1"), "");
+        shot("panel-base-advanced");
+        set("heimkehr", "koordinaten", "3 -57 0");
+        sleep(6);
+        check("coordinates of an earlier version can still be taken out", shown("set.koordinaten"), "");
+        set("heimkehr", "koordinaten", "");
+        for (String word : List.of("chest room", "waypoint", "corner")) check("the search leads to nothing that is gone: " + word, get(() -> {
+            try {
+                var hit = MenuScreen.class.getDeclaredMethod("hit", Module.class);
+                var field = MenuScreen.class.getDeclaredField("search");
+                hit.setAccessible(true);
+                field.setAccessible(true);
+                field.set(screen[0], word);
+                Object found = hit.invoke(screen[0], m("heimkehr"));
+                field.set(screen[0], "");
+                return found == null;
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        }), "");
         on(() -> screen[0].show(Module.Category.SEHEN, m("xray")));
         shot("panel-xray");
         on(() -> screen[0].show(Module.Category.BARITONE, m("abbauen")));
@@ -2332,8 +2361,10 @@ public final class SelfTest {
             cmd(kind.equals("deep") ? "fill 39 -60 0 39 -59 0 air" : "say near");
             cmd(kind.equals("deep") ? "tp @p 39.5 -60 0.5" : "tp @p 37.5 -60 0.5");
             sleep(20);
-            Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
+            Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::land);
             for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], kind.equals("typed") ? "" : marks[i + 1]);
+            // The scan looks again every five seconds, until then it still knows the chests of the round before.
+            sleep(160);
             // Three blocks too high, and no base at all.
             set("heimkehr", "koordinaten", kind.equals("typed") ? "3, -57, 0" : "");
             set("afkmining", "minuten", kind.equals("time") || kind.equals("nothing") ? 0.1 : 0.0);
@@ -2349,7 +2380,7 @@ public final class SelfTest {
             if (kind.equals("hungry")) { cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("grid")) { cmd("give @p raw_iron 320"); cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("toolless")) cmd("clear @p diamond_pickaxe");
-            if (kind.equals("shut")) { cmd("setblock 6 -59 0 stone_bricks"); cmd("setblock 6 -60 0 stone_bricks"); sleep(5); house = get(SelfTest::house); }
+            if (kind.equals("shut")) { cmd("setblock 6 -59 0 stone_bricks"); cmd("setblock 6 -60 0 stone_bricks"); sleep(5); house = get(SelfTest::land); }
             boolean left = until(() -> Modules.HOME.running(), 60);
             boolean back = until(() -> !Modules.HOME.running(), 120);
             sleep(20);
@@ -2365,8 +2396,8 @@ public final class SelfTest {
                 case "typed" -> end.contains("Inventar voll, die Figur ist am Heimziel") && get(() -> p().blockPosition().distManhattan(new BlockPos(3, -60, 0))) <= 1;
                 default -> end.contains("without digging");
             };
-            Map<BlockPos, net.minecraft.world.level.block.Block> before = house, now = get(SelfTest::house);
-            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at) && before.get(at) != net.minecraft.world.level.block.Blocks.DIAMOND_ORE).toList();
+            Map<BlockPos, net.minecraft.world.level.block.Block> before = house, now = get(SelfTest::land);
+            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at) && at.getX() > 5 && at.getX() < 18).toList();
             String at = get(() -> p() == null ? "gone" : p().blockPosition().toShortString());
             check("way home, " + kind + ", run " + round, started && left && back && fine && changed.isEmpty(), "started " + started + ", left " + left + ", back " + back + ", changed " + changed + ", at " + at + ", end " + end);
             if (started && left && back && fine && changed.isEmpty()) good++;
@@ -2382,7 +2413,7 @@ public final class SelfTest {
                 List<?> found = get(() -> (List<?>) m("heimkehr").settings.stream().filter(v -> v.key.equals("funde")).findFirst().orElseThrow().value);
                 BlockPos box = kind.equals("grid") ? new BlockPos(15, -60, 3) : new BlockPos(14, -60, -2);
                 int bread = MC().getSingleplayerServer() == null ? -1 : MC().getSingleplayerServer().submit(() -> ((net.minecraft.world.Container) MC().getSingleplayerServer().overworld().getBlockEntity(box)).countItem(net.minecraft.world.item.Items.BREAD)).join();
-                check("finds the bread in the storage", bread == 0 ? found.isEmpty() : found.size() == 1 && found.get(0).toString().contains(bread < 0 ? " Bread" : " " + bread + " "), found + ", in the chest " + bread);
+                check("finds the bread in the storage", bread == 0 || kind.equals("grid") ? found.isEmpty() : found.size() == 1 && found.get(0).toString().contains(bread < 0 ? " Bread" : " " + bread + " "), found + ", in the chest " + bread);
                 if (kind.equals("hungry")) {
                     MenuScreen[] screen = new MenuScreen[1];
                     on(() -> {
@@ -2400,9 +2431,7 @@ public final class SelfTest {
         LOG.info("SELFTEST ways home {} of {}, mixins {}", good, rounds, System.getProperty("kyrox.mixins"));
     }
 
-    /** Set by the probe when JourneyMap is there. */
-    static java.util.function.BiConsumer<String, BlockPos> waypoint;
-    /** Names of the waypoints at a place. */
+    /** Names of the waypoints at a place. Set by the probe when JourneyMap is there. */
     static java.util.function.Function<BlockPos, List<String>> marks;
 
     /** Plans for real items of the pack, each played through on paper. */
@@ -2465,7 +2494,16 @@ public final class SelfTest {
     }
 
     /** @param clicks 2 to start @return whether it began */
+    /** Waits until the marked base was looked through once more. */
+    private static void surveyed() throws InterruptedException {
+        if (get(() -> Modules.HOME.walls()) == null) return;
+        on(() -> Modules.HOME.survey.hurry());
+        until(() -> Modules.HOME.survey.complete(), 15);
+        sleep(15);
+    }
+
     private boolean order(String id, int n, int clicks) throws Exception {
+        surveyed();
         set("beschaffen", "menge", (double) n);
         on(() -> { Modules.PROCURE.choose(id); MenuScreen.open(Modules.PROCURE); });
         until(() -> Modules.PROCURE.last() != null, 60);
@@ -2586,11 +2624,11 @@ public final class SelfTest {
         cmd("clear @p " + grid);
         on(() -> p().closeContainer());
         boolean over = until(() -> !Modules.PROCURE.running(), 30);
-        String text = told("stellt weiter her");
-        check("ends when the storage does not open any more and tells the order goes on", over && text.matches("(?s).*stellt weiter her: \\d+ .*"), over + ", " + text);
-        boolean twice = order("minecraft:iron_pickaxe", 2, 2);
-        text = told("schon bestellt");
-        check("does not order twice", !twice && text.contains("schon bestellt"), twice + ", " + text);
+        String text = told("goes on making");
+        check("ends when the storage does not open any more and tells the order goes on", over && text.matches("(?s).*goes on making: \\d+ .*"), over + ", " + text);
+        boolean twice = order("minecraft:iron_pickaxe", 2, 1);
+        text = told("already ordered");
+        check("does not order twice", !twice && text.contains("already ordered"), twice + ", " + text);
     }
 
     /** Of any form; ATM10 smelts whole blocks of raw iron. */
@@ -2886,7 +2924,7 @@ public final class SelfTest {
     /** A house five blocks larger than its marks: whatever Baritone is told in it, it goes through the door or stays. */
     private void largeHouse() throws Exception {
         String[] marks = {"ecke1", "8 -60 -3 overworld", "ecke2", "14 -57 3 overworld", "start", "-2 -60 0 overworld", "lager1", "10 -60 -3 overworld", "lager2", "14 -60 1 overworld"};
-        for (String kind : List.of("mining, door", "mining, shut", "mining, only the start point", "going, door", "going, shut")) {
+        for (String kind : List.of("mining, door", "mining, shut", "mining, only the start point", "going, door", "going, shut", "own command, shut")) {
             plain(marks);
             equip(true);
             cmd("fill 2 -61 -9 20 -51 9 stone_bricks hollow");
@@ -2902,7 +2940,7 @@ public final class SelfTest {
             cmd("fill 40 -60 -1 42 -59 1 diamond_ore");
             cmd("tp @p 11.5 -60 0.5");
             sleep(20);
-            boolean only = kind.contains("only"), mining = kind.startsWith("mining"), open = kind.endsWith("door");
+            boolean only = kind.contains("only"), typed = kind.startsWith("own"), mining = kind.startsWith("mining"), open = kind.endsWith("door");
             for (int i = 0; i < marks.length; i += 2) if (!only || marks[i].equals("start")) set("heimkehr", marks[i], only ? "11 -60 0 overworld" : marks[i + 1]);
             set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
             set("ziel", "ziel", "36 -60 0");
@@ -2910,13 +2948,16 @@ public final class SelfTest {
             var before = get(SelfTest::land);
             turn("heimkehr", true);
             if (mining) turn("afkmining", true);
+            else if (typed) on(() -> baritone.api.BaritoneAPI.getProvider().getPrimaryBaritone().getCustomGoalProcess().setGoalAndPath(new baritone.api.pathing.goals.GoalXZ(36, 0)));
             else on(() -> Modules.run("ziel", p()));
-            boolean out = until(() -> mining ? count0or(net.minecraft.world.item.Items.DIAMOND) > 0 : p().getX() > 34, open ? 90 : 15);
+            boolean out = until(() -> mining ? count0or(net.minecraft.world.item.Items.DIAMOND) > 0 : p().getX() > 34, open || typed ? 90 : 15);
+            // Beside the marks it waits in a shelter, which may not cost the house a block.
+            boolean safe = !mining || open || until(() -> Modules.SHELTER.closed(), 20);
             String end = parked();
             var now = get(SelfTest::land);
-            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at)).toList();
-            boolean fine = out == open && changed.isEmpty() && (!mining || open || end.contains("ohne zu graben")) && get(() -> p() != null && p().isAlive());
-            check("a house larger than its marks, " + kind, fine, "out " + out + ", changed " + changed.size() + " " + changed.stream().limit(4).map(at -> at.toShortString() + " " + before.get(at) + " to " + now.get(at)).toList() + ", at " + get(() -> p() == null ? "gone" : p().blockPosition().toShortString()) + ", end " + end);
+            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at) && (!mining || open || !before.get(at).defaultBlockState().isAir()) && (!typed || at.getX() <= 17)).toList();
+            boolean fine = out == (open || typed) && safe && changed.isEmpty() && (!mining || open || end.contains("without digging")) && get(() -> p() != null && p().isAlive());
+            check("a house larger than its marks, " + kind, fine, "out " + out + ", safe " + safe + ", changed " + changed.size() + " " + changed.stream().limit(4).map(at -> at.toShortString() + " " + before.get(at) + " to " + now.get(at)).toList() + ", at " + get(() -> p() == null ? "gone" : p().blockPosition().toShortString()) + ", end " + end);
             turn("afkmining", false);
             on(() -> Modules.run("stopp", p()));
             sleep(10);
@@ -2924,6 +2965,64 @@ public final class SelfTest {
         // Higher than what the other parts clear.
         cmd("fill 2 -60 -9 20 -51 9 air");
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+    }
+
+    /** Only two corners are marked: what is found, which way leads out, and what an order does with chests nobody has opened. */
+    private void survey() throws Exception {
+        if (!net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) return;
+        String[] marks = {"ecke1", "6 -60 -5 overworld", "ecke2", "16 -60 5 overworld"};
+        var chests = com.sxwxbxr.kyrox.modules.Survey.Kind.CHESTS;
+        for (String kind : List.of("door", "iron door", "no door")) {
+            plain(marks);
+            network("4k_storage_disk");
+            cmd("clear @p");
+            cmd("fill 7 -60 -2 8 -60 -2 chest[facing=south]");
+            cmd("setblock 7 -60 -2 chest[facing=south,type=right]");
+            // A state that is there already takes no content along.
+            cmd("setblock 8 -60 -2 chest[facing=south,type=left]");
+            cmd("item replace block 8 -60 -2 container.0 with iron_ingot 5");
+            cmd("setblock 7 -60 2 barrel{Items:[{Slot:0b,id:\"minecraft:stick\",count:5}]}");
+            // The network shows this one already.
+            cmd("setblock 11 -60 -4 chest[facing=south]");
+            cmd("setblock 12 -60 -4 refinedstorage:external_storage[direction=west]");
+            cmd("setblock 9 -60 3 crafting_table");
+            cmd("fill 6 -60 0 6 -59 0 " + (kind.equals("no door") ? "stone_bricks" : "air"));
+            if (!kind.equals("no door")) {
+                String door = (kind.equals("door") ? "oak" : "iron") + "_door[facing=east,half=";
+                cmd("setblock 6 -60 0 " + door + "lower]");
+                cmd("setblock 6 -59 0 " + door + "upper]");
+            }
+            cmd("tp @p 9.5 -60 0.5");
+            sleep(20);
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            surveyed();
+            String found = get(() -> java.util.Arrays.stream(com.sxwxbxr.kyrox.modules.Survey.Kind.values()).map(k -> k + " " + Modules.HOME.survey.all().stream().filter(f -> f.kind() == k).count()).toList().toString());
+            int used = get(() -> Modules.HOME.survey.of(chests).size()), shut = get(() -> Modules.HOME.unopened().size());
+            BlockPos exit = get(() -> Modules.HOME.survey.exit());
+            String trouble = get(() -> String.valueOf(Modules.HOME.trouble()));
+            check("finds what stands in the base, " + kind, found.contains("CHESTS 3") && found.contains("TABLE 1") && found.contains("LINK 1") && used == 2 && shut == 2, found + ", used " + used + ", not opened " + shut);
+            check("the way out, " + kind, kind.equals("door") ? exit != null && exit.getX() < 5 && trouble.equals("null") : exit == null && trouble.contains("No way out"), exit + ", " + trouble);
+            if (!kind.equals("door")) continue;
+            var before = get(SelfTest::land);
+            boolean began = order("minecraft:iron_sword", 1, 0);
+            String plan = get(() -> Modules.PROCURE.lines().toString());
+            press();
+            press();
+            sleep(5);
+            began = get(() -> Modules.PROCURE.running());
+            boolean over = until(() -> !Modules.PROCURE.running(), 90);
+            check("looks into chests nobody has opened, then makes it", began && over && count("iron_sword") == 1 && get(() -> Modules.HOME.unopened().isEmpty()) && before.equals(get(SelfTest::land)), began + " " + over + ", swords " + count("iron_sword") + ", plan " + plan + ", " + notice());
+            check("the plan says so", plan.contains("never opened before"), plan);
+            set("heimkehr", "unten", 3.0);
+            set("heimkehr", "oben", -10.0);
+            sleep(3);
+            check("top and bottom move the limits", get(() -> Modules.HOME.base().y1() == -71 && Modules.HOME.base().y2() == -46), get(() -> Modules.HOME.base()));
+            set("heimkehr", "unten", 0.0);
+            set("heimkehr", "oben", 0.0);
+        }
+        cmd("fill 6 -60 0 6 -59 0 air");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> MC().setScreen(null));
     }
 
     /** What the other parts leave out: material from a backpack and AE2, more ores, more machines of a kind and more than a stack. */
@@ -3267,8 +3366,8 @@ public final class SelfTest {
 
     /** Wheat for bread from a marked field, outside the base and in it, one that is not ripe, and a storage without a chest. */
     private void fields() throws Exception {
-        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
-        for (String kind : List.of("nook", "shut", "outside", "inside", "far", "unripe", "full", "stopped", "nether", "moved")) {
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld"};
+        for (String kind : List.of("nook", "shut", "outside", "inside", "far", "unripe", "full", "stopped")) {
             boolean inside = kind.equals("inside"), far = kind.equals("far"), ripe = !kind.equals("unripe");
             plain(marks);
             base(marks, Map.of("minecraft:oak_log", 20));
@@ -3285,8 +3384,8 @@ public final class SelfTest {
             // One block of water, as nobody may trample or dry the field in the meantime.
             cmd("tp @p " + (x + 2) + ".5 -60 " + (z + deep) + ".5");
             sleep(40);
-            set("heimkehr", "feld1", x + " -60 " + z + " overworld");
-            set("heimkehr", "feld2", (x + wide - 1) + " -60 " + (z + deep - 1) + " overworld");
+            // The field belongs to the base.
+            if (!inside) set("heimkehr", "ecke1", (x - 1) + " -61 -10 overworld");
             if (!ripe) cmd("gamerule randomTickSpeed 0");
             if (kind.equals("full")) cmd("give @p dirt " + 64 * 27);
             // A wheat that lies there already: where nobody can stand, or where nobody gets at it.
@@ -3307,9 +3406,7 @@ public final class SelfTest {
             order("minecraft:bread", 2, 0);
             cmd("tp @p 1.5 -60 6.5");
             sleep(20);
-            if (kind.equals("nether")) for (String m : List.of("feld1", "feld2")) set("heimkehr", m, x + " -60 " + z + " the_nether");
             boolean started = order("minecraft:bread", 2, 2);
-            if (kind.equals("moved")) for (String m : List.of("feld1", "feld2")) set("heimkehr", m, x + " -60 " + z + " the_nether");
             if (kind.equals("stopped")) {
                 until(() -> count0or(net.minecraft.world.item.Items.WHEAT) > 0, 60);
                 cmd("tp @p " + (x + 2) + ".5 -60 " + (z + 2) + ".5");
@@ -3343,9 +3440,8 @@ public final class SelfTest {
             Map<BlockPos, net.minecraft.world.level.block.Block> now = far ? house : get(SelfTest::house);
             boolean whole = now.keySet().stream().allMatch(at -> now.get(at) == house.get(at));
             String state = started + " " + over + ", bread " + count("bread") + ", wheat " + count("wheat") + ", plants " + left[0] + " of " + sown + ", farmland " + left[1] + " of " + w * d + ", base whole " + whole + ", " + told;
-            if (kind.equals("nether") || kind.equals("moved")) check("a field in another dimension, " + kind, started == kind.equals("moved") && over && count("wheat") == 0 && left[0] == w * d && whole && told.contains("in einer anderen Dimension") && get(() -> baritone.api.BaritoneAPI.getSettings().allowBreak.value && baritone.api.BaritoneAPI.getSettings().allowPlace.value), state);
-            else if (kind.equals("stopped")) check("the button ends the harvest", started && over && count("bread") == 0 && count("wheat") > 0 && left[1] == w * d && whole, state);
-            else check("bread from the field, " + kind, started && over && whole && left[1] == w * d && (ripe ? count("bread") == 2 && count("wheat") <= 2 && left[0] == w * d : count("bread") == 0 && left[0] == w * d && told.contains("nichts mehr reif")), state);
+            if (kind.equals("stopped")) check("the button ends the harvest", started && over && count("bread") == 0 && count("wheat") > 0 && left[1] == w * d && whole, state);
+            else check("bread from the field, " + kind, started && over && whole && left[1] == w * d && (ripe ? count("bread") == 2 && count("wheat") <= 2 && left[0] == w * d : count("bread") == 0 && left[0] == w * d && told.contains("nothing in the field is ripe")), state);
             cmd("gamerule randomTickSpeed 3");
             cmd("fill " + x + " -61" + area + "-61" + end + "grass_block");
             cmd("fill " + x + " -60" + area + "-60" + end + "air");
@@ -3353,14 +3449,14 @@ public final class SelfTest {
             cmd("kill @e[type=item]");
             if (far) cmd("forceload remove all");
         }
-        // What lies under the field is dug out from the side, far enough from the base.
+        // What lies in the base stays there, the same ore is mined outside.
         plain(marks);
         base(marks, Map.of("minecraft:oak_log", 20));
-        cmd("fill -20 -61 -6 -15 -61 -2 farmland[moisture=7]");
-        cmd("fill -20 -60 -6 -15 -60 -2 wheat[age=7]");
-        cmd("fill -19 -63 -5 -16 -63 -3 emerald_ore");
-        set("heimkehr", "feld1", "-20 -60 -6 overworld");
-        set("heimkehr", "feld2", "-15 -60 -2 overworld");
+        cmd("fill -8 -61 -6 -3 -61 -2 farmland[moisture=7]");
+        cmd("fill -8 -60 -6 -3 -60 -2 wheat[age=7]");
+        cmd("fill -7 -62 -5 -4 -62 -3 emerald_ore");
+        cmd("fill 1 -63 -40 4 -63 -38 emerald_ore");
+        set("heimkehr", "ecke1", "-9 -61 -10 overworld");
         turn("heimkehr", true);
         equip(true);
         cmd("tp @p 1.5 -60 -3.5");
@@ -3372,11 +3468,13 @@ public final class SelfTest {
         if (!ended) press();
         cmd("tp @p 1.5 -60 -3.5");
         sleep(60);
-        long soil = get(() -> BlockPos.betweenClosedStream(-20, -61, -6, -15, -61, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.FARMLAND)).count());
-        long plants = get(() -> BlockPos.betweenClosedStream(-20, -60, -6, -15, -60, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count());
-        check("digs under the field, not through it", began && ended && count("emerald_block") == 1 && soil == 30 && plants == 30, began + " " + ended + ", has " + count("emerald_block") + ", farmland " + soil + ", plants " + plants + " of 30, " + dug);
+        long soil = get(() -> BlockPos.betweenClosedStream(-8, -61, -6, -3, -61, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.FARMLAND)).count());
+        long plants = get(() -> BlockPos.betweenClosedStream(-8, -60, -6, -3, -60, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count());
+        long ore = get(() -> BlockPos.betweenClosedStream(-7, -62, -5, -4, -62, -3).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.EMERALD_ORE)).count());
+        check("ore in the base stays, the same outside is mined", began && ended && ore == 12 && count("emerald_block") == 1 && soil == 30 && plants == 30, began + " " + ended + ", has " + count("emerald_block") + ", farmland " + soil + ", plants " + plants + " of 30, " + dug);
         turn("heimkehr", false);
-        for (String s : List.of("feld1", "feld2")) set("heimkehr", s, "");
+        cmd("fill -7 -62 -5 -4 -62 -3 dirt");
+        cmd("fill 1 -60 -40 4 -60 -38 air");
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
     }
@@ -3432,7 +3530,18 @@ public final class SelfTest {
         until(() -> p().onGround(), 5);
         sleep(10);
         set("heimkehr", which, "");
-        click("heimkehr", which);
+        if (which.equals("start")) {
+            on(() -> Modules.HOME.settings.stream().filter(v -> v.key.equals(which)).forEach(v -> ((com.sxwxbxr.kyrox.core.Setting.Spot) v).value = p().getBlockX() + " " + p().getBlockY() + " " + p().getBlockZ() + " " + p().level().dimension().location().getPath()));
+            return;
+        }
+        on(() -> {
+            var screen = new MenuScreen();
+            MC().setScreen(screen);
+            screen.show(MenuScreen.Page.BASE);
+        });
+        sleep(6);
+        click(which.replace("ecke", "corner").replace("jagd", "hunt"));
+        on(() -> MC().setScreen(null));
     }
 
     private static Map<BlockPos, net.minecraft.world.level.block.Block> blocks(BlockPos a, BlockPos b) {
@@ -3531,15 +3640,10 @@ public final class SelfTest {
             sleep(10);
         }
         // Around the house on the ground, and as near to the walls inside as the chests let a player stand.
-        mark("start", x - 3.5, y + 1, z + 6.5);
-        mark("ecke1", x - .5, ground(x - 1, z - 1), z - .5);
+        mark("ecke1", x - 11.5, ground(x - 12, z - 1), z - .5);
         String one = said("minecraft:chest", 1);
         check("one corner is told", one.contains("Basis ist nicht markiert"), one);
         mark("ecke2", x + 15.5, ground(x + 15, z + 13), z + 13.5);
-        mark("lager1", x + 8.5, y + 1, z + 1.5);
-        mark("lager2", x + 12.5, y + 1, z + 11.5);
-        mark("feld1", x - 10.5, y + 1, z + 4.5);
-        mark("feld2", x - 5.5, y + 1, z + 8.5);
         cmd("fill " + (x - 11) + " " + y + " " + (z + 4) + " " + (x - 6) + " " + y + " " + (z + 8) + " farmland[moisture=7]");
         cmd("fill " + (x - 11) + " " + (y + 1) + " " + (z + 4) + " " + (x - 6) + " " + (y + 1) + " " + (z + 8) + " wheat[age=7]");
         cmd("gamerule randomTickSpeed 0");
@@ -3582,8 +3686,9 @@ public final class SelfTest {
             BlockPos box = o.offset(13, terminal ? 3 : 1, terminal ? 8 : 2);
             cmd("tp @p " + (box.getX() - 1.5) + " " + (y + 1) + " " + (box.getZ() + .5));
             sleep(30);
-            String blank = said("minecraft:bookshelf", 1);
-            check("tells to open the storage once", terminal || blank.contains("kennt dein Lager noch nicht"), blank);
+            surveyed();
+            int shut = get(() -> Modules.HOME.unopened().size());
+            check("knows that nobody has opened the chests", terminal ? shut == 0 : shut == 3, shut);
             on(() -> p().closeContainer());
             face(box);
             on(() -> MC().gameMode.useItemOn(p(), net.minecraft.world.InteractionHand.MAIN_HAND, new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(box), net.minecraft.core.Direction.WEST, box, false)));
@@ -4078,12 +4183,12 @@ public final class SelfTest {
                 check("gives up on a machine that never works", began && asked && count("minecraft:bucket") == 0 && took > 280, state);
                 cmd("tp @p 1.5 -60 6.5");
                 sleep(20);
-                boolean twice = order("minecraft:bucket", 1, 2);
-                check("and does not order it twice", text.contains("noch offen") && !twice && told("schon bestellt").contains("schon bestellt"), twice + ", " + notice());
+                boolean twice = order("minecraft:bucket", 1, 1);
+                check("and does not order it twice", text.contains("still be open") && !twice && told("already ordered").contains("already ordered"), twice + ", " + notice());
                 var kept = get(() -> { Modules.PROCURE.moved(); return Modules.kept("bestellt"); });
                 sleep(60);
-                twice = order("minecraft:bucket", 1, 2);
-                check("nor after coming back into the world", !twice && told("schon bestellt").contains("schon bestellt"), twice + ", " + kept + ", " + notice());
+                twice = order("minecraft:bucket", 1, 1);
+                check("nor after coming back into the world", !twice && told("already ordered").contains("already ordered"), twice + ", " + kept + ", " + notice());
             } else check("goes on with what the network has made, " + kind, get(() -> Modules.kept("bestellt").isEmpty()) && began && asked && count("minecraft:bucket") == 1 && left == 17 && made == 0, state);
         }
         plain(marks);
@@ -4179,6 +4284,7 @@ public final class SelfTest {
         reset();
         cmd("clear @p");
         cmd("gamerule doMobSpawning false");
+        cmd("kill @e[type=!player]");
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> { Modules.keep("bestand", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("lager", new com.sxwxbxr.kyrox.core.Stock().save()); Modules.keep("bestellt", new java.util.Properties()); Modules.HOME.moved(); Modules.PROCURE.moved(); });
         sleep(10);
@@ -4272,6 +4378,346 @@ public final class SelfTest {
         for (String kind : List.of("full", "dead", "foreign", "window", "refuses")) jammed(kind);
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
+    }
+
+    /** Shows the miniature in a rectangle and looks after the state of OpenGL around every draw. */
+    private static final class MiniatureScreen extends net.minecraft.client.gui.screens.Screen {
+        final Miniature mini = new Miniature();
+        Zone zone;
+        List<Miniature.Mark> marks = List.of();
+        BlockPos c1, c2, exit;
+        double mx, my;
+        String wrong = "";
+        int draws;
+        long nanos;
+
+        MiniatureScreen() {
+            super(net.minecraft.network.chat.Component.literal("miniature"));
+        }
+
+        @Override public void renderBackground(net.minecraft.client.gui.GuiGraphics g, int x, int y, float t) {}
+
+        private static String state() {
+            var gl = new StringBuilder();
+            for (int i : new int[] {0x8CA6, 0x8CAA, 0x0B74}) gl.append(org.lwjgl.opengl.GL11.glGetInteger(i)).append(' ');
+            int[] v = new int[4];
+            org.lwjgl.opengl.GL11.glGetIntegerv(org.lwjgl.opengl.GL11.GL_VIEWPORT, v);
+            gl.append(java.util.Arrays.toString(v));
+            for (int i : new int[] {0x0B71, 0x0BE2, 0x0B44, 0x0C11, 0x0B72}) gl.append(' ').append(org.lwjgl.opengl.GL11.glGetBoolean(i));
+            var s = com.mojang.blaze3d.systems.RenderSystem.class;
+            return gl.append(' ').append(java.util.Arrays.toString(com.mojang.blaze3d.systems.RenderSystem.getShaderColor())).append(' ')
+                    .append(com.mojang.blaze3d.systems.RenderSystem.getShaderFogStart()).append(' ').append(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix())
+                    .append(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix()).toString();
+        }
+
+        @Override public void render(net.minecraft.client.gui.GuiGraphics g, int x, int y, float t) {
+            Ui ui = new Ui(g, 0.016f);
+            ui.fill(0, 0, ui.width, ui.height, Ui.BG);
+            int left = 60, top = 40, w = ui.width - 120, h = ui.height - 80;
+            ui.border(left - 1, top - 1, w + 2, h + 2, Ui.BORDER_STRONG);
+            g.flush();
+            while (org.lwjgl.opengl.GL11.glGetError() != 0) {}
+            String before = state();
+            org.lwjgl.opengl.GL11.glFinish();
+            long since = System.nanoTime();
+            mini.show(zone, marks, c1, c2, exit);
+            mini.draw(ui, left, top, w, h, mx, my);
+            org.lwjgl.opengl.GL11.glFinish();
+            nanos += System.nanoTime() - since;
+            draws++;
+            int error = org.lwjgl.opengl.GL11.glGetError();
+            String after = state();
+            if (error != 0) wrong = "GL error " + error;
+            else if (!before.equals(after)) wrong = "state " + before + " -> " + after;
+            ui.end();
+        }
+    }
+
+    private static int[] live() {
+        return get(() -> {
+            int buffers = 0, frames = 0;
+            for (int i = 1; i < 100_000; i++) {
+                if (org.lwjgl.opengl.GL15.glIsBuffer(i)) buffers++;
+                if (org.lwjgl.opengl.GL30.glIsFramebuffer(i)) frames++;
+            }
+            return new int[] {buffers, frames};
+        });
+    }
+
+    private void built(MiniatureScreen s) throws InterruptedException {
+        sleep(3);
+        until(() -> !s.mini.building(), 120);
+        sleep(10);
+    }
+
+    private double frame(MiniatureScreen s) throws InterruptedException {
+        on(() -> { s.draws = 0; s.nanos = 0; });
+        sleep(20);
+        return get(() -> s.nanos / 1e6 / Math.max(1, s.draws));
+    }
+
+    /** Every cable, pipe and conduit of the pack in the miniature: which ones show only as an outline, and how it looks beside the game. */
+    private void cables() throws Exception {
+        List<String> ids = get(() -> net.minecraft.core.registries.BuiltInRegistries.BLOCK.keySet().stream()
+                .filter(k -> !k.getNamespace().equals("minecraft") && k.getPath().matches(".*(cable|pipe|conduit|transporter|tube|conductor).*")).map(Object::toString).sorted().limit(200).toList());
+        List<String> put = new java.util.ArrayList<>(ids);
+        put.remove("ae2:cable_bus");
+        if (ids.contains("ae2:cable_bus")) for (String kind : List.of("glass", "covered", "smart", "covered_dense", "smart_dense")) put.add("ae2:cable_bus{cable:{id:\"ae2:fluix_" + kind + "_cable\"}}");
+        LOG.info("SELFTEST cables of {} kinds: {}", put.size(), put);
+        cmd("gamemode spectator @p");
+        cmd("fill -24 -60 -24 24 -50 24 air");
+        for (int i = 0; i < put.size(); i++) {
+            int x = -20 + i % 10 * 4, z = -20 + i / 10 * 2;
+            for (int k = 0; k < 3; k++) cmd("setblock " + (x + k) + " -60 " + z + " " + put.get(i));
+        }
+        sleep(60);
+        int stand = get(() -> (int) BlockPos.betweenClosedStream(-20, -60, -20, 24, -60, 24).filter(at -> !MC().level.getBlockState(at).isAir()).count());
+        cmd("tp @p -24 -44 24 -135 45");
+        on(() -> MC().options.hideGui = true);
+        sleep(40);
+        shot("cables-game");
+        on(() -> MC().options.hideGui = false);
+        MiniatureScreen s = new MiniatureScreen();
+        s.zone = new Zone(-21, -61, -21, 21, -57, 21, "overworld");
+        s.marks = List.of();
+        on(() -> MC().setScreen(s));
+        built(s);
+        LOG.info("SELFTEST cables outline only: {}", get(() -> s.mini.simplified().toString()));
+        LOG.info("SELFTEST cables frame: {} ms", frame(s));
+        on(() -> s.mini.xray = false);
+        shot("cables-mini");
+        on(() -> { s.mini.turn(0, 20); s.mini.zoom(6); });
+        shot("cables-mini-near");
+        check("every cable of the pack stands and shows", stand > 0 && get(() -> s.wrong).isEmpty() && !get(() -> s.mini.building()), stand + " blocks, " + get(() -> s.wrong));
+        on(() -> { MC().setScreen(null); s.mini.close(); });
+        cmd("fill -24 -60 -24 24 -50 24 air");
+        cmd("gamemode survival @p");
+    }
+
+    private void miniature() throws Exception {
+        if (!net.neoforged.fml.ModList.get().isLoaded("refinedstorage") || !net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
+            check("miniature needs Refined Storage and Mekanism", false, "");
+            return;
+        }
+        var server = MC().getSingleplayerServer();
+        cmd("gamemode spectator @p");
+        cmd("fill -10 -60 -10 12 -44 10 air");
+        cmd("fill -4 -61 -4 6 -61 4 oak_planks");
+        for (String wall : List.of("-4 -60 -4 6 -58 -4", "-4 -60 4 6 -58 4", "-4 -60 -3 -4 -58 3", "6 -60 -3 6 -58 3")) cmd("fill " + wall + " stone_bricks");
+        cmd("fill -4 -57 -4 6 -57 4 spruce_planks");
+        for (String wall : List.of("-4 -56 -4 6 -54 -4", "-4 -56 4 6 -54 4", "-4 -56 -3 -4 -54 3", "6 -56 -3 6 -54 3")) cmd("fill " + wall + " oak_planks");
+        for (String corner : List.of("-4 -4", "6 -4", "-4 4", "6 4")) {
+            String[] n = corner.split(" ");
+            cmd("fill " + n[0] + " -60 " + n[1] + " " + n[0] + " -54 " + n[1] + " oak_log");
+        }
+        for (int i = 0; i < 5; i++) {
+            cmd("fill -5 " + (-53 + i) + " " + (-5 + i) + " 7 " + (-53 + i) + " " + (-5 + i) + " spruce_stairs[facing=south]");
+            cmd("fill -5 " + (-53 + i) + " " + (5 - i) + " 7 " + (-53 + i) + " " + (5 - i) + " spruce_stairs[facing=north]");
+            for (int x : new int[] {-4, 6}) if (i < 4) cmd("fill " + x + " " + (-53 + i) + " " + (-4 + i) + " " + x + " " + (-53 + i) + " " + (4 - i) + " oak_planks");
+        }
+        cmd("fill -5 -48 0 7 -48 0 spruce_slab");
+        cmd("setblock 1 -60 4 oak_door[half=lower,facing=north]");
+        cmd("setblock 1 -59 4 oak_door[half=upper,facing=north]");
+        cmd("fill -2 -59 4 -1 -59 4 glass");
+        cmd("fill 3 -59 4 4 -59 4 glass");
+        cmd("fill -2 -55 4 -1 -55 4 glass_pane[east=true,west=true]");
+        cmd("fill 3 -55 4 4 -55 4 glass_pane[east=true,west=true]");
+        cmd("fill 6 -59 -1 6 -59 1 glass");
+        // Stairs up at the east wall.
+        cmd("fill 5 -57 -2 5 -57 0 air");
+        for (int i = 0; i < 4; i++) cmd("setblock 5 " + (-60 + i) + " " + (-2 + i) + " oak_stairs[facing=south]");
+        cmd("setblock -3 -60 -3 refinedstorage:creative_controller");
+        cmd("setblock -2 -60 -3 refinedstorage:cable");
+        cmd("setblock -1 -60 -3 refinedstorage:disk_drive");
+        cmd("setblock 0 -60 -3 refinedstorage:cable");
+        cmd("setblock 1 -60 -3 refinedstorage:crafting_grid[direction=south]");
+        cmd("setblock 2 -60 -3 refinedstorage:cable");
+        cmd("setblock 3 -60 -3 refinedstorage:external_storage[direction=east]");
+        cmd("setblock 4 -60 -3 chest[facing=south]");
+        cmd("fill -2 -59 -3 -2 -56 -3 refinedstorage:cable");
+        cmd("fill -1 -56 -3 3 -56 -3 refinedstorage:cable");
+        cmd("setblock -3 -60 2 mekanism:ultimate_energy_cube[facing=east]");
+        cmd("fill -2 -60 2 3 -60 2 mekanism:basic_universal_cable");
+        cmd("fill 3 -59 2 3 -56 2 mekanism:basic_universal_cable");
+        cmd("fill 0 -56 2 2 -56 2 mekanism:basic_universal_cable");
+        cmd("setblock -1 -60 1 mekanism:enrichment_chamber[facing=north]");
+        cmd("setblock 1 -60 1 mekanism:crusher[facing=north]");
+        cmd("setblock 3 -60 1 mekanism:energized_smelter[facing=north]");
+        cmd("setblock 5 -60 3 barrel[facing=up]");
+        cmd("setblock -3 -60 0 crafting_table");
+        cmd("setblock -3 -60 -1 furnace[facing=east]");
+        cmd("setblock -3 -56 3 chest[facing=north]");
+        cmd("setblock 2 -56 3 chest[facing=north,type=left]");
+        cmd("setblock 1 -56 3 chest[facing=north,type=right]");
+        cmd("fill 3 -56 -3 5 -55 -3 bookshelf");
+        cmd("setblock -3 -56 -1 red_bed[facing=west,part=foot]");
+        cmd("setblock -4 -56 -1 oak_planks");
+        cmd("setblock 0 -58 0 lantern[hanging=true]");
+        cmd("setblock 5 -56 3 lantern");
+        cmd("fill -8 -61 -3 -6 -61 3 farmland[moisture=7]");
+        cmd("setblock -7 -61 0 water");
+        for (int x = -8; x <= -6; x++) for (int z = -3; z <= 3; z++) if (x != -7 || z != 0) cmd("setblock " + x + " -60 " + z + " wheat[age=" + (z < 0 ? 7 : 4) + "]");
+        cmd("setblock 8 -60 5 oak_leaves[persistent=true]");
+        cmd("setblock 8 -60 3 poppy");
+        sleep(40);
+        server.submit(() -> {
+            for (BlockPos at : List.of(new BlockPos(-3, -60, 2), new BlockPos(-1, -60, 1), new BlockPos(1, -60, 1), new BlockPos(3, -60, 1))) MachinePower.fill(server.overworld(), at);
+        }).join();
+        check("the energy cube has real power", server.submit(() -> MachinePower.energy(server.overworld(), new BlockPos(-3, -60, 2))).join() > 0, "");
+        sleep(40);
+
+        cmd("tp @p -12 -53 17 -142 18");
+        on(() -> MC().options.hideGui = true);
+        sleep(40);
+        shot("mini-game-outside");
+        cmd("tp @p 5.3 -58.6 3.4 130 25");
+        sleep(20);
+        shot("mini-game-inside");
+        cmd("tp @p 2.5 -60 6.5 180 10");
+        on(() -> MC().options.hideGui = false);
+        sleep(20);
+
+        MiniatureScreen s = new MiniatureScreen();
+        s.zone = new Zone(-9, -63, -7, 9, -45, 7, "overworld");
+        s.marks = List.of(new Miniature.Mark(new BlockPos(4, -60, -3), 0xFFFFC14D, "Storage chest", true),
+                new Miniature.Mark(new BlockPos(5, -60, 3), 0xFF3EA6E8, "Barrel", true),
+                new Miniature.Mark(new BlockPos(-3, -60, 2), 0xFFFF6259, "Energy Cube", true),
+                new Miniature.Mark(new BlockPos(1, -60, -3), 0xFF3FD6B8, "Crafting Grid", true),
+                new Miniature.Mark(new BlockPos(-3, -56, 3), 0xFFFF7AB8, "Unused chest", false));
+        s.c1 = new BlockPos(-9, -61, -7);
+        s.c2 = new BlockPos(9, -61, 7);
+        s.exit = new BlockPos(1, -60, 5);
+        int[] none = live();
+        on(() -> MC().setScreen(s));
+        built(s);
+        int[] held = live();
+        check("miniature builds without gaps", !get(() -> s.mini.building() || s.mini.gaps()), "");
+        LOG.info("SELFTEST miniature outline only: {}", get(() -> s.mini.simplified().toString()));
+        LOG.info("SELFTEST miniature frame x-ray: {} ms", frame(s));
+        shot("mini-xray");
+        on(() -> s.mini.xray = false);
+        LOG.info("SELFTEST miniature frame normal: {} ms", frame(s));
+        shot("mini-normal");
+        on(() -> s.mini.floor(-58));
+        sleep(10);
+        shot("mini-floor-normal");
+        on(() -> s.mini.xray = true);
+        shot("mini-floor-xray");
+        on(() -> {
+            s.mini.turn(0, 200);
+            s.mini.zoom(3);
+        });
+        shot("mini-floor-top");
+        on(() -> {
+            s.mini.floor(null);
+            s.mini.reset();
+            s.mini.lookAt(new BlockPos(1, -60, -3));
+            s.mini.zoom(5);
+        });
+        sleep(30);
+        shot("mini-cables");
+        on(() -> s.mini.xray = false);
+        on(() -> s.mini.floor(-58));
+        shot("mini-cables-normal");
+        on(() -> {
+            s.mini.floor(null);
+            s.mini.xray = true;
+            s.mini.reset();
+            s.mini.turn(-200, 0);
+        });
+        sleep(10);
+        shot("mini-turned");
+        // The mouse over the first mark: found by trying, the view has no other way to tell where it is.
+        on(() -> s.mini.reset());
+        sleep(5);
+        boolean[] found = {false};
+        for (int y = 200; y < 800 && !found[0]; y += 25) for (int x = 400; x < 1200 && !found[0]; x += 25) {
+            int mx = x, my = y;
+            on(() -> { s.mx = mx; s.my = my; });
+            Thread.sleep(20);
+            found[0] = get(() -> s.mini.hovered() != null);
+        }
+        check("a mark is found under the mouse", found[0], get(() -> String.valueOf(s.mini.hovered())));
+        shot("mini-hover");
+        on(() -> { s.mx = 0; s.my = 0; s.mini.refresh(); });
+        built(s);
+        check("GL state the same around every draw and no error", get(() -> s.wrong).isEmpty(), get(() -> s.wrong));
+        on(() -> {
+            MC().setScreen(null);
+            s.mini.close();
+        });
+        pages();
+        sleep(5);
+        int[] freed = live();
+        check("close frees the buffers", freed[0] <= none[0] + 12 && freed[1] <= none[1] && held[0] > freed[0] + 20,
+                "buffers " + none[0] + " -> " + held[0] + " -> " + freed[0] + ", framebuffers " + none[1] + " -> " + held[1] + " -> " + freed[1]);
+
+        // A large base: two halls, a wood of leaves, a pool, over eight layers of ground.
+        cmd("tp @p 0.5 -30 0.5");
+        sleep(100);
+        cmd("fill 12 -60 12 40 -50 40 stone_bricks hollow");
+        cmd("fill -44 -60 10 -16 -52 40 oak_planks hollow");
+        cmd("fill -40 -60 -40 -20 -52 -20 oak_leaves[persistent=true]");
+        cmd("fill 14 -61 -40 40 -61 -14 water");
+        sleep(60);
+        MiniatureScreen big = new MiniatureScreen();
+        big.zone = new Zone(-48, -63, -48, 47, -24, 47, "overworld");
+        on(() -> MC().setScreen(big));
+        long since = System.currentTimeMillis();
+        built(big);
+        check("large zone 96x40x96 builds", !get(() -> big.mini.building()), (System.currentTimeMillis() - since) + " ms wall time, gaps " + get(() -> big.mini.gaps()));
+        LOG.info("SELFTEST miniature large frame x-ray: {} ms", frame(big));
+        shot("mini-large-xray");
+        on(() -> big.mini.xray = false);
+        LOG.info("SELFTEST miniature large frame normal: {} ms", frame(big));
+        shot("mini-large-normal");
+        check("GL state with the large zone", get(() -> big.wrong).isEmpty(), get(() -> big.wrong));
+        on(() -> {
+            MC().setScreen(null);
+            big.mini.close();
+        });
+    }
+
+    /** Both pages with a real base and a plan, in every size of the interface. */
+    private void pages() throws Exception {
+        cmd("gamemode survival @p");
+        cmd("item replace block 4 -60 -3 container.0 with iron_ingot 32");
+        cmd("item replace block 5 -60 3 container.0 with stick 16");
+        set("heimkehr", "ecke1", "-9 -61 -7 overworld");
+        set("heimkehr", "ecke2", "9 -45 7 overworld");
+        surveyed();
+        order("minecraft:iron_sword", 1, 0);
+        MenuScreen[] screen = new MenuScreen[1];
+        int gui = get(() -> MC().options.guiScale().get());
+        for (int scale : new int[] {2, 3, 4}) {
+            on(() -> {
+                MC().options.guiScale().set(scale);
+                size(scale == 4 ? 2560 : 1600, scale == 4 ? 1440 : 900);
+                MC().setScreen(screen[0] = new MenuScreen());
+                screen[0].show(MenuScreen.Page.BASE);
+            });
+            sleep(20);
+            until(() -> !screen[0].base().mini.building(), 60);
+            shot("page-base-filled-" + scale);
+            if (scale == 2) {
+                on(() -> screen[0].base().mini.xray = false);
+                shot("page-base-walls");
+                click("found.NETWORK");
+                on(() -> screen[0].base().mini.xray = true);
+                sleep(30);
+                shot("page-base-grid");
+            }
+            on(() -> screen[0].show(MenuScreen.Page.CRAFT));
+            shot("page-craft-filled-" + scale);
+        }
+        on(() -> {
+            MC().setScreen(null);
+            MC().options.guiScale().set(gui);
+            size(1600, 900);
+        });
+        set("heimkehr", "ecke1", "");
+        set("heimkehr", "ecke2", "");
+        cmd("gamemode spectator @p");
     }
 
     /** Two steps that share one item for the chemical stay at one of two infusers, the other holds something else; then a factory. */
@@ -4467,32 +4913,6 @@ public final class SelfTest {
 
     private static String oreChests() {
         return m("afkmining").settings.stream().filter(s -> s.key.equals("kistenorte")).findFirst().orElseThrow().value.toString();
-    }
-
-    private void waypoint() throws Exception {
-        reset();
-        check("JourneyMap is there", waypoint != null, "");
-        if (waypoint == null) return;
-        BlockPos at = get(() -> p().blockPosition().offset(12, 3, 0));
-        on(() -> waypoint.accept("Heim · Test", at));
-        turn("heimkehr", true);
-        sleep(40);
-        List<?> list = get(() -> (List<?>) m("heimkehr").settings.stream().filter(v -> v.key.equals("wegpunkte")).findFirst().orElseThrow().value);
-        String want = "Heim · Test · " + at.getX() + " " + at.getY() + " " + at.getZ() + " overworld";
-        check("lists the waypoint", list.contains(want), list.toString());
-        MenuScreen[] screen = new MenuScreen[1];
-        on(() -> {
-            MC().setScreen(screen[0] = new MenuScreen());
-            screen[0].show(Module.Category.BARITONE, m("heimkehr"));
-        });
-        sleep(6);
-        shot("panel-waypoint");
-        click("set.wegpunkte." + want);
-        sleep(4);
-        check("a click takes it", (at.getX() + " " + at.getY() + " " + at.getZ() + " overworld").equals(get(() -> m("heimkehr").settings.stream().filter(v -> v.key.equals("koordinaten")).findFirst().orElseThrow().value)), "");
-        on(() -> MC().setScreen(null));
-        set("heimkehr", "koordinaten", "");
-        turn("heimkehr", false);
     }
 
     private static String notice() {

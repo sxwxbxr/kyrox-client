@@ -36,7 +36,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
-/** Mines unattended with the other functions and leaves the world before it gets deadly. The choice of blocks is the one of "Abbauen". */
+/** Mines unattended with the other functions and leaves the world before it gets deadly. The choice of blocks is the one of Mine. */
 public final class AfkMining extends Module {
     private static final List<String> HELPERS = List.of("autofight", "autoeat", "autototem", "nofall");
     /** Baritone stops using a tool here, so it never breaks and Mending can still repair it. */
@@ -257,7 +257,7 @@ public final class AfkMining extends Module {
 
     /** @return why nobody is sent outside now, or null */
     String weak(LocalPlayer p) {
-        return leave.value && Weapons.health(p) <= threshold.value ? "Zu wenig Leben, um hinauszugehen: Es müssen mehr als " + threshold.asInt() + " sein" : null;
+        return leave.value && Weapons.health(p) <= threshold.value ? "Too little health to go outside: it has to be more than " + threshold.asInt() : null;
     }
 
     /** Nobody is at the keyboard, in mining or in an order that goes outside. */
@@ -380,7 +380,7 @@ public final class AfkMining extends Module {
         switch (Modules.HOME.step(p, Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Hands.using())) {
             case GOING -> {}
             case FAILED -> {
-                boolean inside = Modules.HOME.base() != null && Modules.HOME.base().contains(p.getBlockX(), p.getBlockY(), p.getBlockZ());
+                boolean inside = Modules.HOME.base() != null && Modules.HOME.base().contains(new com.sxwxbxr.kyrox.core.Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath()));
                 Modules.HOME.stop(p);
                 park(p, Modules.HOME.problem());
                 standing = inside;
@@ -490,6 +490,9 @@ public final class AfkMining extends Module {
                 BaritoneLink.gentle(false);
                 outward = false;
                 park(p, NO_EXIT);
+                Zone walls = Modules.HOME.walls();
+                // Elsewhere, as in an old mine or on an island, it needs the usual protection.
+                if (walls == null || !walls.contains(p.getBlockX(), p.getBlockY(), p.getBlockZ())) return;
                 // Shut in by the house already, and leaving the world would be no help.
                 standing = true;
                 parked = parked.replace("Bewegen öffnet den Bunker.", "Die Figur bleibt stehen, Bewegen beendet das.");

@@ -56,10 +56,16 @@ public final class Render {
 
     /** Filled every tick by the module, drawn every frame. */
     private static final List<Box> XRAY = new ArrayList<>(), ESP = new ArrayList<>();
+    private static List<Box> areas = List.of();
+
+    /** Frames around areas; an empty list takes them away. */
+    static void areas(List<com.sxwxbxr.kyrox.core.Zone> zones) {
+        areas = zones.stream().map(z -> new Box(new AABB(z.x1(), z.y1(), z.z1(), z.x2() + 1, z.y2() + 1, z.z2() + 1), 0xFFB69CFF)).toList();
+    }
 
     /** Lines over everything. Plain vanilla drawing, so Sodium and Iris change nothing about it. */
     public static void draw(RenderLevelStageEvent e) {
-        if (XRAY.isEmpty() && ESP.isEmpty()) return;
+        if (XRAY.isEmpty() && ESP.isEmpty() && areas.isEmpty()) return;
         Vec3 camera = e.getCamera().getPosition();
         var view = RenderSystem.getModelViewStack();
         view.pushMatrix();
@@ -75,7 +81,7 @@ public final class Render {
         RenderSystem.lineWidth(2);
         PoseStack pose = new PoseStack();
         BufferBuilder buffer = Tesselator.getInstance().begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
-        for (List<Box> boxes : List.of(XRAY, ESP)) for (Box b : boxes) if (e.getFrustum().isVisible(b.at))
+        for (List<Box> boxes : List.of(XRAY, ESP, areas)) for (Box b : boxes) if (e.getFrustum().isVisible(b.at))
             LevelRenderer.renderLineBox(pose, buffer, b.at.move(-camera.x, -camera.y, -camera.z),
                     (b.argb >> 16 & 255) / 255f, (b.argb >> 8 & 255) / 255f, (b.argb & 255) / 255f, (b.argb >>> 24) / 255f);
         var lines = buffer.build();

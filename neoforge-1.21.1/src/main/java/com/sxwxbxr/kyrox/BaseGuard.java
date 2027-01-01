@@ -133,7 +133,7 @@ public final class BaseGuard {
     public static boolean refusesUse(LocalPlayer p, BlockPos at, BlockHitResult hit, net.minecraft.world.item.ItemStack hand) {
         BlockPos next = at.relative(hit.getDirection());
         if (next.equals(except)) return false;
-        if (!closed(at.getX(), at.getY(), at.getZ()) && !closed(next.getX(), next.getY(), next.getZ())) return false;
+        if (!closed(at.getX(), at.getY(), at.getZ()) && !closed(next.getX(), next.getY(), next.getZ()) && !(avoided(next.getX(), next.getY(), next.getZ()) && BaritoneLink.placing())) return false;
         BlockState s = p.level().getBlockState(at);
         boolean opens = s.getBlock() instanceof DoorBlock || s.getBlock() instanceof FenceGateBlock || s.getBlock() instanceof TrapDoorBlock || s.getMenuProvider(p.level(), at) != null || Home.storage(p.level().getBlockEntity(at));
         // Some machines do not tell that they have a window; with a block in the hand the click could place it.

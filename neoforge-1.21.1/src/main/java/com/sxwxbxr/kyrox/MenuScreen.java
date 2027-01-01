@@ -38,20 +38,39 @@ public final class MenuScreen extends Screen {
         }
     }
 
-    private record Field(String id, Supplier<String> get, Consumer<String> set, boolean secret) {
+    record Field(String id, Supplier<String> get, Consumer<String> set, boolean secret) {
         Field(String id, Supplier<String> get, Consumer<String> set) {
             this(id, get, set, false);
         }
     }
 
-    private static Module.Category category = Module.Category.SEHEN;
+    /** The pages that are more than cards with functions. */
+    enum Page { BASE, CRAFT }
+
+    /** A tab: a page or the functions of an area. */
+    private record Tab(Page page, Module.Category category) {
+        String label() {
+            return page == Page.BASE ? "Base" : page == Page.CRAFT ? "Craft" : category.label;
+        }
+    }
+
+    private static final List<Tab> TABS = java.util.stream.Stream.concat(java.util.Arrays.stream(Page.values()).map(p -> new Tab(p, Module.Category.ALLTAG)),
+            java.util.stream.Stream.of(Module.Category.BARITONE, Module.Category.KAMPF, Module.Category.SEHEN, Module.Category.BEWEGEN, Module.Category.ALLTAG, Module.Category.ANTI).map(c -> new Tab(null, c))).toList();
+
+    private static Module.Category category = Module.Category.ALLTAG;
+    private static Page page = Page.BASE;
+    private final BasePage base = new BasePage(this);
+    private final CraftPage craft = new CraftPage(this);
+    /** The miniature is held with this button, or -1; and when it was clicked last. */
+    private int held = -1;
+    private long clicked;
 
     private final List<Zone> zones = new ArrayList<>();
     private String search = "", query = "";
     private Module open;
     private Setting.Ids picking;
     private Setting.Tool choosing;
-    /** Whether «Erweitert» is unfolded in the open panel. */
+    /** Whether «Advanced» is unfolded in the open panel. */
     private boolean advanced;
     /** The setting of the open panel that the search was about, or null. */
     private Setting<?> found;
@@ -88,11 +107,13 @@ public final class MenuScreen extends Screen {
 
         ui.fill(0, 0, ui.width, ui.height, Ui.fade(Ui.BG, 0.94f));
         int bar = ui.px(48), status = ui.px(33), tools = bar + ui.px(20), top = tools + ui.px(34 + 24);
-        cards(ui, top, ui.height - status);
+        if (page == null || !search.isBlank()) cards(ui, top, ui.height - status);
         ui.fill(0, 0, ui.width, top - ui.px(12), Ui.BG);
         titleBar(ui, bar);
         toolbar(ui, tools);
         statusBar(ui, ui.height - status, status);
+        if (search.isBlank() && page == Page.BASE) base.draw(ui, top, ui.height - status, mx, my);
+        if (search.isBlank() && page == Page.CRAFT) craft.draw(ui, top, ui.height - status);
         if (open != null) {
             zones.clear();
             covered = false;
@@ -123,23 +144,26 @@ public final class MenuScreen extends Screen {
 
     private void toolbar(Ui ui, int y) {
         int h = ui.px(34), x = ui.px(20), pad = ui.px(12);
-        int[] widths = new int[Module.Category.values().length];
-        int total = 0, before = 0;
-        for (var c : Module.Category.values()) total += widths[c.ordinal()] = ui.width(Type.LABEL, c.label.toUpperCase(Locale.GERMAN)) + 2 * pad;
-        for (int i = 0; i < category.ordinal(); i++) before += widths[i];
+        int[] widths = new int[TABS.size()];
+        int total = 0, before = 0, here = TABS.indexOf(new Tab(page, category));
+        for (int i = 0; i < widths.length; i++) total += widths[i] = ui.width(Type.LABEL, TABS.get(i).label().toUpperCase(Locale.ROOT)) + 2 * pad;
+        for (int i = 0; i < here; i++) before += widths[i];
         ui.border(x, y, total, h, Ui.BORDER);
         // The white block slides from tab to tab.
         slide = Ui.calm || slide < 0 ? before : approach(slide, before, total * ui.animateStep(0.18));
-        slideWidth = Ui.calm || slideWidth < 0 ? widths[category.ordinal()] : approach(slideWidth, widths[category.ordinal()], total * ui.animateStep(0.18));
+        slideWidth = Ui.calm || slideWidth < 0 ? widths[here] : approach(slideWidth, widths[here], total * ui.animateStep(0.18));
         ui.fill(x + (int) slide, y, (int) slideWidth, h, Ui.STRONG);
-        for (var c : Module.Category.values()) {
-            int w = widths[c.ordinal()];
-            float hover = hover(ui, "tab." + c, x, y, w, h, () -> {
-                category = c;
+        for (int i = 0; i < widths.length; i++) {
+            Tab t = TABS.get(i);
+            int w = widths[i];
+            float hover = hover(ui, "tab." + (t.page == null ? t.category : t.page), x, y, w, h, () -> {
+                category = t.category;
+                page = t.page;
+                search = "";
                 scroll = 0;
             });
-            int color = c == category ? Ui.ON_ACCENT : Ui.mix(Ui.MUTED, Ui.TEXT, hover);
-            ui.text(Type.LABEL, c.label.toUpperCase(Locale.GERMAN), x + pad, y, w, h, 0, color);
+            int color = i == here ? Ui.ON_ACCENT : Ui.mix(Ui.MUTED, Ui.TEXT, hover);
+            ui.text(Type.LABEL, t.label().toUpperCase(Locale.ROOT), x + pad, y, w, h, 0, color);
             x += w;
         }
         int sw = Math.min(ui.px(200), ui.width - x - ui.px(28));
@@ -157,7 +181,7 @@ public final class MenuScreen extends Screen {
 
     private void cards(Ui ui, int top, int bottom) {
         // The search looks through all areas.
-        List<Module> shown = Modules.ALL.stream().filter(m -> search.isBlank() ? m.category == category : Find.matches(search, about(m)) || hit(m) != null).toList();
+        List<Module> shown = Modules.ALL.stream().filter(m -> search.isBlank() ? m.category == category && !paged(m) : Find.matches(search, about(m)) || hit(m) != null).toList();
         int pad = ui.px(20), room = ui.width - 2 * pad, columns = Math.max(1, room / ui.px(320)), h = ui.px(150), l = ui.line();
         clipTop = top;
         clipBottom = bottom;
@@ -183,19 +207,42 @@ public final class MenuScreen extends Screen {
     /** The first setting that the search is about, null when the function itself fits already. */
     private Setting<?> hit(Module m) {
         if (search.isBlank() || Find.matches(search, about(m))) return null;
-        return m.settings.stream().filter(s -> Find.matches(search, about(m) + " " + s.label)).findFirst().orElse(null);
+        return m.settings.stream().filter(s -> !s.hidden && Find.matches(search, about(m) + " " + s.label)).findFirst().orElse(null);
+    }
+
+    /** Has a page of its own. */
+    private static boolean paged(Module m) {
+        return m == Modules.HOME || m == Modules.PROCURE;
     }
 
     private Runnable openAction(Module m) {
         return () -> {
-            open = m;
+            // A search for one of its settings leads to that.
+            if (paged(m) && hit(m) == null) {
+                goTo(m);
+                return;
+            }
+            panel(m);
             found = hit(m);
             advanced = found != null && Advanced.is(m.id, found.key);
-            picking = null;
-            panelScroll = 0;
-            focus = null;
-            Ui.restart("panel");
         };
+    }
+
+    private void goTo(Module m) {
+        page = m == Modules.HOME ? Page.BASE : m == Modules.PROCURE ? Page.CRAFT : null;
+        category = page == null ? m.category : Module.Category.ALLTAG;
+        search = "";
+    }
+
+    /** The settings of one function. */
+    void panel(Module m) {
+        open = m;
+        found = null;
+        advanced = false;
+        picking = null;
+        panelScroll = 0;
+        focus = null;
+        Ui.restart("panel");
     }
 
     private void card(Ui ui, Module m, int x, int y, int w, int h) {
@@ -523,7 +570,7 @@ public final class MenuScreen extends Screen {
     /** The settings in their order; null stands for the row that unfolds the advanced ones behind it. */
     private List<Setting<?>> shown(Module m) {
         List<Setting<?>> out = new ArrayList<>(), rare = new ArrayList<>();
-        for (Setting<?> s : m.settings) (Advanced.is(m.id, s.key) ? rare : out).add(s);
+        for (Setting<?> s : m.settings) if (!s.hidden) (Advanced.is(m.id, s.key) ? rare : out).add(s);
         if (rare.isEmpty()) return out;
         out.add(null);
         if (advanced) out.addAll(rare);
@@ -638,18 +685,18 @@ public final class MenuScreen extends Screen {
         return !covered && in(x, y, w, h) || id.equals(focus);
     }
 
-    private void zone(String id, int x, int y, int w, int h, Runnable click) {
+    void zone(String id, int x, int y, int w, int h, Runnable click) {
         zones.add(new Zone(id, x, y, w, h, clipTop, clipBottom, click, null, null));
     }
 
-    private float hover(Ui ui, String id, int x, int y, int w, int h, Runnable click) {
+    float hover(Ui ui, String id, int x, int y, int w, int h, Runnable click) {
         zone(id, x, y, w, h, click);
         float a = ui.animate(id, on(id, x, y, w, h), 0.083);
         if (id.equals(focus)) ui.border(x + ui.px(2), y + ui.px(2), w - ui.px(4), h - ui.px(4), Ui.BORDER_STRONG);
         return a;
     }
 
-    private void toggle(Ui ui, String id, int x, int y, boolean on, boolean usable, Area area, Runnable click) {
+    void toggle(Ui ui, String id, int x, int y, boolean on, boolean usable, Area area, Runnable click) {
         int w = ui.px(36), h = ui.px(20), knob = ui.px(12), gap = ui.px(4);
         if (usable) zone(id, x - gap, y - gap, w + 2 * gap, h + 2 * gap, click);
         float a = ui.animate("knob." + id, on, 0.083), hover = ui.animate(id, usable && on(id, x - gap, y - gap, w + 2 * gap, h + 2 * gap), 0.083);
@@ -659,14 +706,14 @@ public final class MenuScreen extends Screen {
         if (id.equals(focus)) ui.border(x - gap, y - gap, w + 2 * gap, h + 2 * gap, area.text);
     }
 
-    private void button(Ui ui, String id, String label, int x, int y, int w, int h, boolean usable, Runnable click) {
+    void button(Ui ui, String id, String label, int x, int y, int w, int h, boolean usable, Runnable click) {
         if (usable) zone(id, x, y, w, h, click);
         float a = ui.animate(id, usable && on(id, x, y, w, h), 0.083);
         ui.box(x, y, w, h, Ui.mix(Ui.BG, Ui.SUNKEN, a), usable ? Ui.mix(Ui.BORDER_STRONG, Ui.TEXT, a) : Ui.BORDER);
         ui.text(Type.BUTTON, ui.shorten(Type.BUTTON, label, w - ui.px(8)), x, y, w, h, 0.5, usable ? Ui.STRONG : Ui.FAINT);
     }
 
-    private void field(Ui ui, Field f, String hint, int x, int y, int w, int h) {
+    void field(Ui ui, Field f, String hint, int x, int y, int w, int h) {
         boolean active = editing != null && editing.id.equals(f.id);
         zone(f.id, x, y, w, h, () -> editing = f);
         float a = ui.animate(f.id, active || on(f.id, x, y, w, h), 0.083);
@@ -712,7 +759,11 @@ public final class MenuScreen extends Screen {
         for (int i = zones.size() - 1; i >= 0; i--) {
             Zone z = zones.get(i);
             if (!z.at(x, y)) continue;
-            if (z.drag != null) {
+            if (z.id.equals("miniature")) {
+                if (mouseButton == 0 && Util.getMillis() - clicked < 300) base.mini.reset();
+                clicked = mouseButton == 0 ? Util.getMillis() : 0;
+                held = mouseButton;
+            } else if (z.drag != null) {
                 dragging = z;
                 z.drag.accept((x - z.x) / z.w);
             } else {
@@ -724,6 +775,11 @@ public final class MenuScreen extends Screen {
     }
 
     @Override public boolean mouseDragged(double x, double y, int mouseButton, double dx, double dy) {
+        if (held >= 0) {
+            if (held == 0) base.mini.turn(pixels(dx), pixels(dy));
+            else base.mini.move(pixels(dx), pixels(dy));
+            return true;
+        }
         if (dragging == null) return false;
         dragging.drag.accept((pixels(x) - dragging.x) / dragging.w);
         return true;
@@ -731,12 +787,14 @@ public final class MenuScreen extends Screen {
 
     @Override public boolean mouseReleased(double x, double y, int mouseButton) {
         dragging = null;
+        held = -1;
         return true;
     }
 
     @Override public boolean mouseScrolled(double x, double y, double dx, double dy) {
         double step = -dy * 60 * minecraft.getWindow().getGuiScale() / 2.0;
-        if (version < 0 && open == null) scroll = Mth.clamp(scroll + step, 0, scrollMax);
+        if (version < 0 && open == null && page == Page.BASE && search.isBlank() && base.over(mx, my)) base.mini.zoom(dy);
+        else if (version < 0 && open == null) scroll = Mth.clamp(scroll + step, 0, scrollMax);
         else if (version >= 0 && mx < listRight) listScroll = Mth.clamp(listScroll + step, 0, listScrollMax);
         else panelScroll = Mth.clamp(panelScroll + step, 0, panelScrollMax);
         return true;
@@ -800,7 +858,8 @@ public final class MenuScreen extends Screen {
                 return true;
             }
             // Typing without a chosen field searches.
-            if (version < 0 && open == null) editing = new Field("search", () -> search, v -> {
+            if (version < 0 && open == null && page == Page.CRAFT && search.isBlank()) editing = new Field("craft.search", () -> Modules.PROCURE.query().value, v -> Modules.PROCURE.query().value = v);
+            else if (version < 0 && open == null) editing = new Field("search", () -> search, v -> {
                 search = v;
                 scroll = 0;
             });
@@ -844,14 +903,16 @@ public final class MenuScreen extends Screen {
     public static void open(Module m) {
         MenuScreen s = new MenuScreen();
         net.minecraft.client.Minecraft.getInstance().setScreen(s);
-        s.show(m.category, m);
+        if (paged(m)) s.goTo(m);
+        else s.show(m.category, m);
     }
 
     /** For the screenshots of the test. */
     void show(Module.Category area, Module panel) {
         category = area;
-        if (panel == null) closePanel();
-        else openAction(panel).run();
+        page = null;
+        closePanel();
+        if (panel != null) panel(panel);
     }
 
     void showNotes(int index, double scrolled) {
@@ -868,7 +929,19 @@ public final class MenuScreen extends Screen {
         for (Setting<?> s : open.settings) if (s.key.equals(key)) choosing = (Setting.Tool) s;
     }
 
+    void show(Page to) {
+        closePanel();
+        page = to;
+        category = Module.Category.ALLTAG;
+        search = "";
+    }
+
+    BasePage base() {
+        return base;
+    }
+
     @Override public void removed() {
+        base.mini.close();
         Modules.versionSeen();
         Modules.save();
     }

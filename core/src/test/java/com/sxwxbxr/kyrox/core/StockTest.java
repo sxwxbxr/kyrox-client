@@ -30,6 +30,10 @@ class StockTest {
         saved.setProperty("damaged", "x");
         t.load(saved);
         assertEquals(s.find("bread", StockTest::name, 5), t.find("bread", StockTest::name, 5));
+        assertTrue(t.knows("4 5 6 overworld"));
+        assertFalse(t.knows("7 8 9 overworld"));
+        s.put("7 8 9 overworld", Map.of("minecraft:stone" + Stock.OWN, 1, "minecraft:bread", 2));
+        assertEquals(Map.of("minecraft:bread", 7), s.total(List.of("1 2 3 overworld", "7 8 9 overworld", "nowhere")));
         t.keep(p -> false);
         assertTrue(t.find("bread", StockTest::name, 5).isEmpty());
     }

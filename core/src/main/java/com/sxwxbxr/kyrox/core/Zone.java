@@ -33,6 +33,20 @@ public record Zone(int x1, int y1, int z1, int x2, int y2, int z2, String dimens
         return new Zone(Math.min(p.x, q.x), Math.min(p.y, q.y), Math.min(p.z, q.z), Math.max(p.x, q.x), Math.max(p.y, q.y), Math.max(p.z, q.z), p.dimension);
     }
 
+    /** What {@link #toString} wrote, null when damaged. */
+    public static Zone read(String text) {
+        String[] n = text.split(" ");
+        try {
+            return n.length != 7 ? null : new Zone(Integer.parseInt(n[0]), Integer.parseInt(n[1]), Integer.parseInt(n[2]), Integer.parseInt(n[3]), Integer.parseInt(n[4]), Integer.parseInt(n[5]), n[6]);
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    @Override public String toString() {
+        return x1 + " " + y1 + " " + z1 + " " + x2 + " " + y2 + " " + z2 + " " + dimension;
+    }
+
     /** Both corners were marked on about the same floor, so they tell nothing about the height. */
     public boolean flat() {
         return y2 - y1 < 3;

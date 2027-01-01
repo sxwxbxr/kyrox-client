@@ -21,9 +21,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -53,17 +53,26 @@ public final class Home extends Module {
     private static final int STUCK = 200, ANSWER = 60, CONTENT = 5, SETTLED = 45;
     private static final int TRIES = 4;
 
-    private final Setting.Spot corner1 = spot("ecke1", "Basis, erste Ecke"), corner2 = spot("ecke2", "Basis, gegenüberliegende Ecke");
-    private final Setting.Spot start = spot("start", "Startpunkt vor der Basis");
-    private final Setting.Text typed = text("koordinaten", "Oder Koordinaten eintippen (x y z)", "");
-    private final Setting.Places waypoints = places("wegpunkte", "Oder JourneyMap-Wegpunkt", line -> chosen(line));
-    private final Setting.Spot room1 = spot("lager1", "Kistenraum, erste Ecke"), room2 = spot("lager2", "Kistenraum, gegenüberliegende Ecke");
-    private final Setting.Spot field1 = spot("feld1", "Feld, erste Ecke"), field2 = spot("feld2", "Feld, gegenüberliegende Ecke");
-    private final Setting.Spot hunt1 = spot("jagd1", "Jagdplatz, erste Ecke (hier wartet die Figur)"), hunt2 = spot("jagd2", "Jagdplatz, gegenüberliegende Ecke");
-    private final Setting.Num meals = num("essen", "Essen mitnehmen", 32, 8, 128, 8);
+    private final Setting.Spot corner1 = spot("ecke1", "Base, corner 1"), corner2 = spot("ecke2", "Base, corner 2");
+    private final Setting.Spot start = spot("start", "Change exit: stand at the place outside");
+    private final Setting.Text typed = text("koordinaten", "Coordinates of the exit (empty: found by itself)", "");
+    private final Setting.Places waypoints = places("wegpunkte", "Or a JourneyMap waypoint", line -> chosen(line));
+    private final Setting.Spot room1 = spot("lager1", "Chest room, corner 1"), room2 = spot("lager2", "Chest room, corner 2");
+    private final Setting.Spot field1 = spot("feld1", "Field, corner 1"), field2 = spot("feld2", "Field, corner 2");
+    private final Setting.Spot hunt1 = spot("jagd1", "Hunting area, corner 1 (Kyrox waits here)"), hunt2 = spot("jagd2", "Hunting area, corner 2");
+    private final Setting.Num top = num("oben", "Top of the base, blocks higher or lower", 0, -64, 64, 1), bottom = num("unten", "Bottom of the base, blocks deeper or less deep", 0, -64, 64, 1);
+    /** What of the finds may be used. */
+    private final Map<Survey.Kind, Setting.Bool> uses = new java.util.EnumMap<>(Map.of(
+            Survey.Kind.NETWORK, bool("nutztnetz", "Use Refined Storage", true), Survey.Kind.MACHINES, bool("nutztmaschinen", "Use machines", true),
+            Survey.Kind.CHESTS, bool("nutztkisten", "Use chests", true), Survey.Kind.FIELD, bool("nutztfeld", "Use the field", true), Survey.Kind.TABLE, bool("nutzttisch", "Use Crafting Table and Furnace", true)));
+    private final Setting.Bool outline = bool("rahmen", "Show base outline in the world", false);
+    public final Survey survey = new Survey();
+    /** The finds that the known contents were last compared with. */
+    private List<Survey.Found> listed;
+    private final Setting.Num meals = num("essen", "Food to take along", 32, 8, 128, 8);
 
-    private final Setting.Text query = text("suche", "Lager durchsuchen", "");
-    private final Setting.Places found = places("funde", "Gefunden", this::visit);
+    private final Setting.Text query = text("suche", "Search the storage", "");
+    private final Setting.Places found = places("funde", "Found", this::visit);
 
     /** What was seen in the storage at the last visit. */
     private static final int SHOWN = 8;
@@ -97,6 +106,10 @@ public final class Home extends Module {
     private java.util.function.BiPredicate<String, String> operates;
     /** Only goes to something of the base to craft at, or to smelt in. */
     private Station station;
+    /** Only looks into what was never open. */
+    private boolean peek;
+    /** A working network was open on this way; another terminal shows the same. */
+    private boolean served;
 
     enum Station { BENCH, OVEN }
     /** Of the current step: how many the inventory holds in the end. */
@@ -116,12 +129,16 @@ public final class Home extends Module {
     private String shut;
 
     public Home() {
-        super(Category.BARITONE, "heimkehr", "Heimkehren");
-        found.none = "Nichts gefunden";
-        waypoints.none = "Keine in dieser Dimension";
-        waypoints.act = "NEHMEN";
-        found.own = waypoints.own = false;
-        for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2, field1, field2, hunt1, hunt2)) s.perWorld = true;
+        super(Category.BARITONE, "heimkehr", "Base");
+        found.none = "Nothing found";
+        waypoints.none = "None in this dimension";
+        waypoints.act = "TAKE";
+        waypoints.own = false;
+        found.own = false;
+        for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2, field1, field2, hunt1, hunt2, top, bottom)) s.perWorld = true;
+        uses.values().forEach(s -> s.perWorld = true);
+        for (Setting<?> s : List.of(room1, room2, field1, field2, corner1, corner2, hunt1, hunt2, outline)) s.hidden = true;
+        uses.values().forEach(s -> s.hidden = true);
     }
 
     public void waypoints(java.util.function.Function<LocalPlayer, List<String>> source) {
@@ -132,6 +149,7 @@ public final class Home extends Module {
     public void moved() {
         if (running()) stop(MC.player);
         stock.load(Modules.kept("lager"));
+        survey.load();
         asked = null;
     }
 
@@ -140,29 +158,38 @@ public final class Home extends Module {
         Modules.save();
     }
 
-    /** What is typed goes before the mark. */
+    public boolean uses(Survey.Kind kind) {
+        return uses.containsKey(kind) && uses.get(kind).value;
+    }
+
+    /** What is typed goes before the mark, and that before the way out that was found. */
     private Zone.Spot target() {
-        if (typed.value.isBlank()) return Zone.Spot.read(start.value);
         Zone base = base();
+        BlockPos out = survey.exit();
+        if (typed.value.isBlank()) return !start.value.isBlank() ? Zone.Spot.read(start.value) : base == null || out == null ? null : new Zone.Spot(out.getX(), out.getY(), out.getZ(), base.dimension());
         return Zone.Spot.typed(typed.value, base != null ? base.dimension() : MC.level == null ? "" : MC.level.dimension().location().getPath());
     }
 
     /** Only a place to go to and wait, without base and chests. */
     boolean only() {
-        return corner1.value.isEmpty() && corner2.value.isEmpty() && room1.value.isEmpty() && room2.value.isEmpty();
+        return corner1.value.isEmpty() && corner2.value.isEmpty();
     }
 
     /** The marked base, or null. Marked from the floor alone it reaches from the cellar to above the roof; the floor always belongs to it. */
     public Zone base() {
         Zone z = Zone.between(corner1.value, corner2.value);
-        return z == null ? null : z.flat() ? z.grow(0, 8, 24) : z.grow(0, 1, 1);
+        if (z == null) return null;
+        Zone all = z.flat() ? z.grow(0, 8, 24) : z.grow(0, 1, 1);
+        int down = Math.min(all.y1() - bottom.asInt(), z.y1()), up = Math.max(all.y2() + top.asInt(), z.y2());
+        return new Zone(all.x1(), down, all.z1(), all.x2(), up, all.z2(), all.dimension());
     }
 
     /** In the marked base or at the start point, where the work is done. */
     boolean home(LocalPlayer p) {
         Zone.Spot here = new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath());
-        Zone base = base(), door = Zone.between(start.value, start.value);
-        return base != null && base.contains(here) || door != null && door.grow(4, 4, 4).contains(here);
+        Zone base = base();
+        Zone.Spot gate = target();
+        return base != null && base.contains(here) || gate != null && new Zone(gate.x(), gate.y(), gate.z(), gate.x(), gate.y(), gate.z(), gate.dimension()).grow(4, 4, 4).contains(here);
     }
 
     /** With the blocks around it: whoever marks from inside stands in front of the walls and of what lines them. */
@@ -184,19 +211,13 @@ public final class Home extends Module {
         return !only() && incomplete() == null && (home(p) || margin().contains(new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath())));
     }
 
-    /** Looked through as a whole, so not without end. */
-    private static final long LARGEST = 65536;
-
-    /** The marked field, null without one or when it is too large. */
+    /** Around all plants in the base, null without one. */
     public Zone field() {
-        Zone z = Zone.between(field1.value, field2.value);
-        return z == null || z.blocks() > LARGEST ? null : z;
-    }
-
-    /** @return why the marked field does not count, or null */
-    String oversized() {
-        Zone z = Zone.between(field1.value, field2.value);
-        return z == null || z.blocks() <= LARGEST ? null : "Das markierte Feld hat " + z.blocks() + " Blöcke, höchstens " + LARGEST + " gehen";
+        List<Survey.Found> plants = survey.of(Survey.Kind.FIELD);
+        if (plants.isEmpty() || walls() == null) return null;
+        int[] x = plants.stream().mapToInt(f -> f.at().getX()).sorted().toArray(), y = plants.stream().mapToInt(f -> f.at().getY()).sorted().toArray(), z = plants.stream().mapToInt(f -> f.at().getZ()).sorted().toArray();
+        int last = x.length - 1;
+        return new Zone(x[0], y[0], z[0], x[last], y[last], z[last], walls().dimension());
     }
 
     /** Where monsters are hunted, null without marks; they are made on the floor. */
@@ -209,11 +230,6 @@ public final class Home extends Module {
     BlockPos post() {
         Zone.Spot s = Zone.Spot.read(hunt1.value);
         return new BlockPos(s.x(), s.y(), s.z());
-    }
-
-    private Zone room() {
-        Zone z = Zone.between(room1.value, room2.value);
-        return z == null ? null : z.room();
     }
 
     public boolean running() {
@@ -236,21 +252,61 @@ public final class Home extends Module {
 
     /** @return what is wrong with the marks, or null */
     public String incomplete() {
-        if (!Modules.known()) return "diese Welt lässt sich nicht von anderen unterscheiden";
-        Zone base = base(), room = room();
-        Zone.Spot gate = target();
-        if (gate == null) return typed.value.isBlank() ? "der Startpunkt fehlt" : "die Koordinaten sind nicht lesbar, richtig ist zum Beispiel 100 64 -200";
-        if (only()) return null;
-        if (base == null) return "die Basis ist nicht markiert";
-        if (room == null) return "der Kistenraum ist nicht markiert";
-        if (!gate.dimension().equals(base.dimension()) || !room.dimension().equals(base.dimension())) return "Basis, Startpunkt und Kistenraum liegen nicht in derselben Dimension";
-        if (base.contains(gate)) return "der Startpunkt liegt in der Basis";
+        if (!Modules.known()) return "this world cannot be told apart from others";
+        if (only()) return target() == null ? "mark two corners of your base first" : null;
+        Zone base = base();
+        if (base == null) return corner1.value.isEmpty() ? "corner 1 of the base is missing" : corner2.value.isEmpty() ? "corner 2 of the base is missing" : "the two corners lie in different dimensions";
         return null;
     }
 
-    /** Switched on, marked, and in the same dimension. */
+    // ---- For the page of the menu
+
+    /** @return what has to be done before Kyrox can work in the base, null when it is ready */
+    public String trouble() {
+        if (base() == null) return corner1.value.isEmpty() ? "Corner 1 is missing" : corner2.value.isEmpty() ? "Corner 2 is missing" : "The two corners lie in different dimensions";
+        if (incomplete() != null) return incomplete();
+        if (!survey.complete() && survey.all().isEmpty()) return "Kyrox is looking through your base";
+        if (survey.of(Survey.Kind.NETWORK).isEmpty() && survey.of(Survey.Kind.CHESTS).isEmpty()) return "No Refined Storage grid and no chest found inside the corners";
+        if (!survey.unreachable().isEmpty()) return "No way to " + survey.unreachable().get(0).block().getName().getString() + " without digging. Open a door or clear the way";
+        return shutIn();
+    }
+
+    public Setting.Spot corner(int i) {
+        return i == 1 ? corner1 : corner2;
+    }
+
+    public Setting.Spot hunt(int i) {
+        return i == 1 ? hunt1 : hunt2;
+    }
+
+    public Setting.Bool use(Survey.Kind kind) {
+        return uses.get(kind);
+    }
+
+    public Setting.Bool outline() {
+        return outline;
+    }
+
+    /** Where the way out ends, null without one. */
+    public BlockPos exit() {
+        Zone.Spot s = target();
+        return s == null ? null : new BlockPos(s.x(), s.y(), s.z());
+    }
+
+    /** @return why no way leads out of the base, or null */
+    public String shutIn() {
+        Zone.Spot gate = target();
+        Zone base = base();
+        if (gate == null) return !typed.value.isBlank() ? "The coordinates of the exit cannot be read, an example is 100 64 -200" : survey.complete() ? NO_EXIT : "Kyrox is still looking for a way out of the base";
+        if (base == null) return null;
+        return !gate.dimension().equals(base.dimension()) ? "The exit lies in another dimension than the base" : base.contains(gate) ? "The exit lies inside the base" : null;
+    }
+
+    private static final String NO_EXIT = "No way out of the base without digging. Open a door, or set the exit by hand under Advanced";
+
+    /** Switched on, marked, with a way out, and in the same dimension. */
     boolean ready(LocalPlayer p) {
-        return active() && incomplete() == null && target().dimension().equals(p.level().dimension().location().getPath());
+        return active() && incomplete() == null && shutIn() == null && target().dimension().equals(p.level().dimension().location().getPath());
     }
 
     /** @param tooled a usable tool is there @param fits this one would be */
@@ -258,6 +314,7 @@ public final class Home extends Module {
         errand = null;
         work = null;
         station = null;
+        peek = false;
         begin(p, tooled, fits);
         enter(p, Leg.OUT);
     }
@@ -271,6 +328,17 @@ public final class Home extends Module {
     /** Only fetches these plain items, stores nothing, and stays there. */
     void fetch(LocalPlayer p, Map<String, Integer> items) {
         order(p, items, null, null);
+    }
+
+    /** Looks into every storage of the base that was never open, without taking anything. */
+    void peek(LocalPlayer p) {
+        order(p, Map.of(), null, null);
+        peek = true;
+    }
+
+    /** Chests that may be used and were never open. */
+    public List<BlockPos> unopened() {
+        return survey.of(Survey.Kind.CHESTS).stream().map(Survey.Found::at).filter(at -> !stock.knows(name(at))).toList();
     }
 
     /** To the nearest one of these in the base. */
@@ -287,6 +355,7 @@ public final class Home extends Module {
         errand = new HashMap<>(items);
         work = steps;
         station = what;
+        peek = false;
         begin(p, x -> true, s -> false);
         if (near(p)) leg = Leg.LOOK;
         else enter(p, Leg.OUT);
@@ -305,6 +374,11 @@ public final class Home extends Module {
         infusers.clear();
     }
 
+    /** How many steps at machines are left. */
+    int steps() {
+        return work == null ? 0 : work.size();
+    }
+
     /** Own material that stayed in a machine, empty when none did. */
     String left() {
         return work == null || !loaded ? "" : " In der Maschine bei " + chest.toShortString() + " liegt noch Material.";
@@ -320,7 +394,7 @@ public final class Home extends Module {
         this.fits = fits;
         unreachable = 0;
         Zone.Spot s = target();
-        gate = new BlockPos(s.x(), s.y(), s.z());
+        gate = s == null ? null : new BlockPos(s.x(), s.y(), s.z());
         settled = typed.value.isBlank();
         Zone keep = margin();
         // An order has nothing to dig itself out of: mining brings the player to the start point by itself.
@@ -354,7 +428,7 @@ public final class Home extends Module {
         if (leg == Leg.OUT || leg == Leg.BACK) {
             // Its own tunnel can end at the margin of the base, where nothing is dug: then first up into the open, no matter where.
             if (digs && leg == Leg.OUT && tries % 2 == 1) BaritoneLink.level(top(p, net.minecraft.core.Direction.Plane.HORIZONTAL.stream().min(Comparator.comparingInt(d -> top(p, d))).orElseThrow()));
-            else BaritoneLink.go(gate.getX(), gate.getY(), gate.getZ());
+            else if (gate != null) BaritoneLink.go(gate.getX(), gate.getY(), gate.getZ());
         } else if (leg == Leg.IN) {
             BaritoneLink.beside(chest.getX(), chest.getY(), chest.getZ());
         }
@@ -385,13 +459,14 @@ public final class Home extends Module {
             case OFF -> Result.DONE;
             case LOOK -> begin(p);
             case OUT, BACK -> {
+                if (shutIn() != null) yield fail(p, shutIn());
                 if (!settled) settle(p);
                 if (digs && leg == Leg.OUT && p.onGround() && !underground(p) && !below(p)) {
                     digs = false;
                     walk(p);
                 }
                 if (p.blockPosition().distManhattan(gate) > 1 || !p.onGround()) yield walking(p);
-                if (leg == Leg.BACK || only() || errand != null && errand.isEmpty() && work == null && station == null) {
+                if (leg == Leg.BACK || only() || errand != null && errand.isEmpty() && work == null && station == null && !peek) {
                     BaritoneLink.stop();
                     BaritoneLink.gentle(false);
                     leg = Leg.OFF;
@@ -509,7 +584,7 @@ public final class Home extends Module {
         }
         if (still < STUCK) return Result.GOING;
         if (++tries < TRIES) {
-            Kyrox.LOG.info("No step on the way home at {}: {}", p.blockPosition().toShortString(), BaritoneLink.describe());
+            Kyrox.LOG.info("No step on the way home at {}, {}, in sight {}: {}", p.position(), leg, chest == null ? null : seen(p, chest), BaritoneLink.describe());
             walk(p);
             return Result.GOING;
         }
@@ -526,25 +601,21 @@ public final class Home extends Module {
         if (station != null) {
             chests.clear();
             for (BlockPos at : stations(p, station)) chests.add(at);
-            chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
+            chests.sort(Comparator.comparing((BlockPos at) -> !network(p, at)).thenComparingDouble(at -> at.distSqr(p.blockPosition())));
             return another(p) ? Result.GOING : fail(p, station == Station.BENCH ? "There is no crafting table and no working Crafting Grid in the base" : "There is no furnace in the base");
         }
-        Zone room = room();
-        dark = false;
+        dark = served = false;
         shut = null;
         chests.clear();
-        for (int cx = SectionPos.blockToSectionCoord(room.x1()); cx <= SectionPos.blockToSectionCoord(room.x2()); cx++)
-            for (int cz = SectionPos.blockToSectionCoord(room.z1()); cz <= SectionPos.blockToSectionCoord(room.z2()); cz++)
-                for (BlockEntity e : p.level().getChunk(cx, cz).getBlockEntities().values()) {
-                    BlockPos at = e.getBlockPos();
-                    if (room.contains(at.getX(), at.getY(), at.getZ()) && storage(e)) chests.add(at.immutable());
-                }
-        chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
-        if (errand != null) chests.sort(Comparator.comparing(at -> java.util.Collections.disjoint(stock.at(name(p, at)).keySet(), errand.keySet())));
-        Kyrox.LOG.info("At the start point, chests: {}", chests.size());
-        var there = chests.stream().map(at -> name(p, at)).toList();
-        stock.keep(there::contains);
-        if (chests.isEmpty() && (errand == null || !errand.isEmpty())) return fail(p, "Im Kistenraum steht keine Kiste");
+        List<BlockPos> boxes = new ArrayList<>(peek ? unopened() : survey.of(Survey.Kind.CHESTS).stream().map(Survey.Found::at).toList()), networks = new ArrayList<>(survey.of(Survey.Kind.NETWORK).stream().map(Survey.Found::at).toList());
+        for (List<BlockPos> some : List.of(boxes, networks)) some.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
+        if (errand != null) boxes.sort(Comparator.comparing(at -> java.util.Collections.disjoint(stock.at(name(at)).keySet(), errand.keySet())));
+        // The network comes first. Its other terminals only count when that one fails.
+        if (!networks.isEmpty()) chests.add(networks.remove(0));
+        chests.addAll(boxes);
+        chests.addAll(networks);
+        Kyrox.LOG.info("Storages in the base: {}", chests.size());
+        if (chests.isEmpty() && (errand == null || !errand.isEmpty())) return fail(p, "There is no storage in the base that Kyrox may use");
         chest = null;
         // Nothing to store and nothing to fetch: that was all.
         advance(p);
@@ -563,22 +634,9 @@ public final class Home extends Module {
         return GRID.matcher(BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString()).matches();
     }
 
-    /** What stands in the base to craft at or to smelt in, as far as it is loaded. */
+    /** What stands in the base to craft at or to smelt in and works. */
     List<BlockPos> stations(LocalPlayer p, Station what) {
-        Zone z = walls();
-        List<BlockPos> out = new ArrayList<>();
-        if (z == null || !z.dimension().equals(p.level().dimension().location().getPath())) return out;
-        for (int cx = z.x1() >> 4; cx <= z.x2() >> 4; cx++) for (int cz = z.z1() >> 4; cz <= z.z2() >> 4; cz++) {
-            if (!p.level().hasChunk(cx, cz)) continue;
-            var chunk = p.level().getChunk(cx, cz);
-            for (int cy = z.y1() >> 4; cy <= z.y2() >> 4; cy++) {
-                int i = chunk.getSectionIndexFromSectionY(cy);
-                if (i < 0 || i >= chunk.getSectionsCount() || !chunk.getSection(i).maybeHas(s -> serves(s, what))) continue;
-                for (BlockPos at : BlockPos.betweenClosed(Math.max(z.x1(), cx << 4), Math.max(z.y1(), cy << 4), Math.max(z.z1(), cz << 4), Math.min(z.x2(), (cx << 4) + 15), Math.min(z.y2(), (cy << 4) + 15), Math.min(z.z2(), (cz << 4) + 15)))
-                    if (serves(chunk.getBlockState(at), what)) out.add(at.immutable());
-            }
-        }
-        return out;
+        return Stream.of(Survey.Kind.NETWORK, Survey.Kind.TABLE).flatMap(k -> survey.of(k).stream()).map(Survey.Found::at).filter(at -> serves(p.level().getBlockState(at), what)).toList();
     }
 
     /** The machines for the next step, nearest first. */
@@ -589,14 +647,8 @@ public final class Home extends Module {
             over();
             return Result.DONE;
         }
-        Zone base = walls();
         chests.clear();
-        for (int cx = SectionPos.blockToSectionCoord(base.x1()); cx <= SectionPos.blockToSectionCoord(base.x2()); cx++)
-            for (int cz = SectionPos.blockToSectionCoord(base.z1()); cz <= SectionPos.blockToSectionCoord(base.z2()); cz++)
-                for (BlockEntity e : p.level().getChunk(cx, cz).getBlockEntities().values()) {
-                    BlockPos at = e.getBlockPos();
-                    if (base.contains(at.getX(), at.getY(), at.getZ()) && operates.test(s.machine(), BuiltInRegistries.BLOCK.getKey(e.getBlockState().getBlock()).toString())) chests.add(at.immutable());
-                }
+        for (Survey.Found f : survey.of(Survey.Kind.MACHINES)) if (operates.test(s.machine(), BuiltInRegistries.BLOCK.getKey(f.block()).toString())) chests.add(f.at());
         chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
         // What the steps before left of a chemical is in that one, and the amounts count on it.
         BlockPos same = additive(s) == null ? null : infusers.get(additive(s));
@@ -725,14 +777,25 @@ public final class Home extends Module {
 
     /** The next chest while there is something to do, else false. */
     private boolean another(LocalPlayer p) {
-        if (chests.isEmpty() || !wants(p)) return false;
-        chest = chests.remove(0);
-        enter(p, Leg.IN);
-        return true;
+        while (!chests.isEmpty() && wants(p)) {
+            chest = chests.remove(0);
+            if (work == null && station == null && (network(p, chest) ? served : !peek && errand == null && !lacks(p) && !survey.of(Survey.Kind.NETWORK).isEmpty())) continue;
+            enter(p, Leg.IN);
+            return true;
+        }
+        return false;
     }
 
     private boolean wants(LocalPlayer p) {
-        return station != null || (work != null ? !work.isEmpty() : errand != null ? !errand.isEmpty() : !tooled.test(p) || Use.meals(p) < meals.value || spares(p));
+        return station != null || peek || (work != null ? !work.isEmpty() : errand != null ? !errand.isEmpty() : lacks(p) || spares(p));
+    }
+
+    private boolean lacks(LocalPlayer p) {
+        return !tooled.test(p) || Use.meals(p) < meals.value;
+    }
+
+    private static boolean network(LocalPlayer p, BlockPos at) {
+        return BuiltInRegistries.BLOCK.getKey(p.level().getBlockState(at).getBlock()).getNamespace().equals("refinedstorage");
     }
 
     private static boolean spares(LocalPlayer p) {
@@ -805,6 +868,8 @@ public final class Home extends Module {
             next++;
             return;
         }
+        // As long as there is a network everything goes into that, a chest only gives.
+        if (errand == null && next < m.slots.size() && !Stores.REFINED.isOpen(p) && !survey.of(Survey.Kind.NETWORK).isEmpty()) next = m.slots.size();
         for (; errand == null && next < 2 * m.slots.size(); next++) {
             Slot s = m.slots.get(next % m.slots.size());
             boolean own = s.container == p.getInventory(), out = next >= m.slots.size();
@@ -822,6 +887,7 @@ public final class Home extends Module {
             return;
         }
         if (!network) remember(p, m, chest);
+        else served |= !dark;
         p.closeContainer();
         Kyrox.LOG.info("Moved {} stacks at chest {}", moved, chest.toShortString());
         advance(p);
@@ -866,31 +932,27 @@ public final class Home extends Module {
     private void remember(LocalPlayer p, AbstractContainerMenu m, BlockPos at) {
         Map<String, Integer> items = new HashMap<>();
         for (Slot s : m.slots) if (s.container != p.getInventory() && s.hasItem()) items.merge(Recipes.id(s.getItem()) + (s.getItem().getComponentsPatch().isEmpty() ? "" : Stock.OWN), s.getItem().getCount(), Integer::sum);
-        if (items.equals(stock.at(name(p, at)))) return;
-        stock.put(name(p, at), items);
+        if (stock.knows(name(at)) && items.equals(stock.at(name(at)))) return;
+        stock.put(name(at), items);
         Modules.keep("lager", stock.save());
         asked = null;
     }
 
     /** Notes what the player sees in an own chest. */
     void look(LocalPlayer p, BlockPos at) {
-        Zone room = room();
-        if (running() || room == null || !room.contains(new Zone.Spot(at.getX(), at.getY(), at.getZ(), p.level().dimension().location().getPath())) || !storage(p.level().getBlockEntity(at))) return;
-        remember(p, p.containerMenu, at);
+        BlockPos all = Survey.whole(p.level(), at);
+        Zone base = walls();
+        if (running() || base == null || !base.contains(new Zone.Spot(all.getX(), all.getY(), all.getZ(), p.level().dimension().location().getPath())) || survey.of(Survey.Kind.CHESTS).stream().noneMatch(f -> f.at().equals(all))) return;
+        remember(p, p.containerMenu, all);
     }
 
     /** What may be used of the chests; storage networks count for themselves. */
     Map<String, Integer> chests() {
-        return stock.total();
+        return stock.total(survey.of(Survey.Kind.CHESTS).stream().map(f -> name(f.at())).toList());
     }
 
-    private static String name(LocalPlayer p, BlockPos at) {
-        return at.getX() + " " + at.getY() + " " + at.getZ() + " " + p.level().dimension().location().getPath();
-    }
-
-    /** A chest room is marked, but no chest in it was ever opened. */
-    boolean unseen() {
-        return room() != null && stock.total().isEmpty();
+    private String name(BlockPos at) {
+        return at.getX() + " " + at.getY() + " " + at.getZ() + " " + walls().dimension();
     }
 
     private void visit(String line) {
@@ -926,6 +988,22 @@ public final class Home extends Module {
         if (another(p)) return;
         if (errand != null) over();
         else enter(p, Leg.BACK);
+    }
+
+    /** Every tick, whether it is switched on or not. */
+    public void survey(LocalPlayer p) {
+        survey.tick(p, Modules.known() ? walls() : null);
+        if (survey.complete() && survey.all() != listed) {
+            listed = survey.all();
+            var there = listed.stream().filter(f -> f.kind() == Survey.Kind.CHESTS).map(f -> name(f.at())).collect(java.util.stream.Collectors.toSet());
+            stock.keep(there::contains);
+            asked = null;
+        }
+        // Only who has typed some in an earlier version still sees them, to take them out.
+        typed.hidden = typed.value.isBlank();
+        Zone base = base(), hunting = hunting();
+        String here = p.level().dimension().location().getPath();
+        Render.areas(!outline.value ? List.of() : Stream.of(base, hunting).filter(z -> z != null && z.dimension().equals(here)).toList());
     }
 
     @Override protected void onEnable(LocalPlayer p) {
