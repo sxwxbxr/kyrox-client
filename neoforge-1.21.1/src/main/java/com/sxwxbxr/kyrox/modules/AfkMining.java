@@ -365,6 +365,11 @@ public final class AfkMining extends Module {
         return usable(s) && blocks().stream().map(b -> BuiltInRegistries.BLOCK.get(ResourceLocation.parse(b)).defaultBlockState()).anyMatch(b -> b.requiresCorrectToolForDrops() && s.isCorrectToolForDrops(b));
     }
 
+    /** What came out of the storage at home stays with the player. */
+    void fetched(LocalPlayer p) {
+        if (enabled.value) depot.keep(p, AfkMining::fits);
+    }
+
     Map<net.minecraft.world.item.Item, Integer> packed() {
         return depot.packed;
     }
@@ -426,7 +431,7 @@ public final class AfkMining extends Module {
                     return;
                 }
                 if (quarry == null) face = left;
-                depot.keep(p, AfkMining::fits);
+                depot.resume();
                 visited = HELPED;
                 idle = full = restarts = trashWait = detour = drained = toolless = 0;
                 place = p.position();

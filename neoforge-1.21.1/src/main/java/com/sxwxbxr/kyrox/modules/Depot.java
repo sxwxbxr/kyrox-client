@@ -288,6 +288,13 @@ final class Depot {
         if (full) chest = null;
     }
 
+    /** Back from home, where everything was emptied. */
+    void resume() {
+        spent = false;
+        trouble = null;
+        wait = bag = 0;
+    }
+
     /** Food and a tool fetched at home are not loot. */
     void keep(LocalPlayer p, java.util.function.Predicate<ItemStack> tool) {
         for (int i = 0; i < 36; i++) {

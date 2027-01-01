@@ -409,7 +409,7 @@ public final class Home extends Module {
     }
 
     void stop(LocalPlayer p) {
-        if ((leg == Leg.WORK || unpacking && Stores.BACKPACK.isOpen(p)) && p != null) {
+        if (p != null && (leg == Leg.WORK || unpacking && Stores.BACKPACK.isOpen(p))) {
             // What a dead player takes out is lost.
             if (work != null && p.isAlive()) empty(p);
             p.closeContainer();
@@ -992,6 +992,7 @@ public final class Home extends Module {
 
     private void advance(LocalPlayer p) {
         if (another(p)) return;
+        if (errand == null) Modules.AFK_MINING.fetched(p);
         if (errand != null) over();
         else if (!spares(p) && !Modules.AFK_MINING.packed().isEmpty() && bag < Stores.backpacks(p)) {
             BaritoneLink.stop();

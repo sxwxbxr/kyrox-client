@@ -22,6 +22,7 @@
 * AFK Mining: If it cannot store or cannot get home, the message tells why.
 ! In a marked base nothing is built, so there it waits without an Emergency Shelter.
 ! This version was tested in a small world with the mods it works with, not in the whole of All the Mods 10. It was not tested on a server with several players.
+! AFK Mining: At home it waits with your backpacks while you have the chat or your inventory open.
 ! AFK Mining: If a run is ended before its things are at home, what it has put into your backpacks stays there. The next run leaves it alone.
 ! Phone Message: What goes straight into a linked backpack does not count, and the picture says so then. Up to 2 seconds before a chest is opened or the run ends can also be missing for a backpack.
 

@@ -2007,6 +2007,7 @@ public final class SelfTest {
     /** Two small backpacks, then a chest; a zombie comes while the second one is filled. */
     private void backpack() throws Exception {
         reset();
+        set("afkmining", "kisten", true);
         equip(true);
         cmd("item replace entity @p hotbar.5 with chest 4");
         cmd("item replace entity @p hotbar.6 with sophisticatedbackpacks:backpack");
@@ -2162,6 +2163,9 @@ public final class SelfTest {
                 cmd("fill " + (trap.getX() - 4) + " -61 " + (trap.getZ() - 4) + " " + (trap.getX() + 4) + " -55 " + (trap.getZ() + 4) + " bedrock hollow");
             }
             if (kind.equals("free way")) {
+                // It fetches food of a kind it did not have before.
+                cmd("item replace block 15 -60 2 container.0 with bread 64");
+                cmd("clear @p cooked_beef");
                 // The chat is open at the moment the backpack is to be emptied.
                 boolean[] chat = {false};
                 java.util.function.Consumer<net.neoforged.neoforge.client.event.ClientTickEvent.Pre> type = e -> {
@@ -2180,6 +2184,7 @@ public final class SelfTest {
                 int diamonds = count("diamond");
                 boolean on = until(() -> count0or(net.minecraft.world.item.Items.DIAMOND) > diamonds, 60);
                 check("goes home with a full backpack, and back to the same place", goes && stored && there && on, goes + " " + stored + " " + there + " " + on + ", at " + get(() -> p().blockPosition().subtract(place).toShortString()) + " from it, end " + parked());
+                check("food from home stays with the player", count("bread") > 0, count("bread"));
                 turn("afkmining", false);
                 int iron = inWorn(IRON), gold = inWorn("gold_ingot");
                 cmd("tp @p 9.5 -60 0.5");
@@ -2199,6 +2204,19 @@ public final class SelfTest {
             if (trap != null) cmd("fill " + (trap.getX() - 4) + " -60 " + (trap.getZ() - 4) + " " + (trap.getX() + 4) + " -55 " + (trap.getZ() + 4) + " air");
             if (shut != null) cmd("fill " + (shut.getX() - 2) + " -62 " + (shut.getZ() - 2) + " " + (shut.getX() + 2) + " -56 " + (shut.getZ() + 2) + " air");
         }
+        check("the connection may break while the backpack is emptied", get(() -> {
+            try {
+                var unpacking = Modules.HOME.getClass().getDeclaredField("unpacking");
+                unpacking.setAccessible(true);
+                unpacking.setBoolean(Modules.HOME, true);
+                var stop = Modules.HOME.getClass().getDeclaredMethod("stop", net.minecraft.client.player.LocalPlayer.class);
+                stop.setAccessible(true);
+                stop.invoke(Modules.HOME, (Object) null);
+                return !unpacking.getBoolean(Modules.HOME);
+            } catch (ReflectiveOperationException x) {
+                return false;
+            }
+        }), "");
         set("afkmining", "minuten", 0.0);
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         cmd("curios clear @p");
