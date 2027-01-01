@@ -273,8 +273,8 @@ final class Depot {
             p.closeContainer();
             phase = Phase.OFF;
             Kyrox.LOG.info("Stored {} stacks in backpack {}{}", moved, bag, left ? ", it does not take everything" : "");
-            // One refused item does not make it full.
-            if (left && moved == 0) bag++;
+            // One refused item does not make it full, and one that still fits does not make it useful.
+            if (left && (moved == 0 || AfkMining.free(p) < com.sxwxbxr.kyrox.core.Afk.FREE_SLOTS)) bag++;
             else if (moved == 0) wait = PAUSE;
             return;
         }
@@ -286,6 +286,14 @@ final class Depot {
         if (moved > 0) stored.accept(chest);
         else if (!full) wait = PAUSE;
         if (full) chest = null;
+    }
+
+    /** Food and a tool fetched at home are not loot. */
+    void keep(LocalPlayer p, java.util.function.Predicate<ItemStack> tool) {
+        for (int i = 0; i < 36; i++) {
+            ItemStack s = p.getInventory().getItem(i);
+            if (!s.isEmpty() && (Use.meal(s) || tool.test(s))) own.merge(s.getItem(), p.getInventory().countItem(s.getItem()), Math::max);
+        }
     }
 
     boolean spare(LocalPlayer p, ItemStack s) {

@@ -18,9 +18,11 @@
 ~ Phone Message: «Collected» replaces «Mined», which counted blocks. Items you put down again, and what you fetch from chests, do not count.
 * AFK Mining: The pause menu kept Kyrox from filling the backpack, so it stopped with a full inventory.
 * AFK Mining: One item that does not go into the backpack no longer makes it count as full.
+* AFK Mining: A full backpack that still takes a little of one item no longer holds it up. It goes on to the next backpack, a chest or home.
 * AFK Mining: If it cannot store or cannot get home, the message tells why.
 ! In a marked base nothing is built, so there it waits without an Emergency Shelter.
-! This version was tested in a small world with the mods it works with, not in the whole of All the Mods 10.
+! This version was tested in a small world with the mods it works with, not in the whole of All the Mods 10. It was not tested on a server with several players.
+! AFK Mining: If a run is ended before its things are at home, what it has put into your backpacks stays there. The next run leaves it alone.
 ! Phone Message: What goes straight into a linked backpack does not count, and the picture says so then. Up to 2 seconds before a chest is opened or the run ends can also be missing for a backpack.
 
 = 0.6.0-prerelease3 | 01.01.2027 | 1.21.1

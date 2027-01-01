@@ -220,7 +220,7 @@ public final class AfkMining extends Module {
                 .allMatch(b -> !b.requiresCorrectToolForDrops() || Use.find(p, s -> usable(s) && s.isCorrectToolForDrops(b) ? 1 : 0) >= 0);
     }
 
-    private static int free(LocalPlayer p) {
+    static int free(LocalPlayer p) {
         int n = 0;
         for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).isEmpty()) n++;
         return n;
@@ -426,6 +426,7 @@ public final class AfkMining extends Module {
                     return;
                 }
                 if (quarry == null) face = left;
+                depot.keep(p, AfkMining::fits);
                 visited = HELPED;
                 idle = full = restarts = trashWait = detour = drained = toolless = 0;
                 place = p.position();

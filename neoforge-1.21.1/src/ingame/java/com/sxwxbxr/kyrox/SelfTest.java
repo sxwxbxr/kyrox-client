@@ -2162,6 +2162,19 @@ public final class SelfTest {
                 cmd("fill " + (trap.getX() - 4) + " -61 " + (trap.getZ() - 4) + " " + (trap.getX() + 4) + " -55 " + (trap.getZ() + 4) + " bedrock hollow");
             }
             if (kind.equals("free way")) {
+                // The chat is open at the moment the backpack is to be emptied.
+                boolean[] chat = {false};
+                java.util.function.Consumer<net.neoforged.neoforge.client.event.ClientTickEvent.Pre> type = e -> {
+                    if (chat[0] || !field(Modules.HOME, "leg").toString().equals("UNPACK") || (boolean) field(Modules.HOME, "unpacking")) return;
+                    chat[0] = true;
+                    MC().setScreen(new net.minecraft.client.gui.screens.ChatScreen(""));
+                };
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(net.neoforged.neoforge.client.event.ClientTickEvent.Pre.class, type);
+                boolean typed = until(() -> chat[0], 200);
+                sleep(60);
+                check("does not open the backpack while the player writes", typed && get(() -> MC().screen instanceof net.minecraft.client.gui.screens.ChatScreen && !(boolean) field(Modules.HOME, "unpacking")), String.valueOf(get(() -> MC().screen)));
+                net.neoforged.neoforge.common.NeoForge.EVENT_BUS.unregister(type);
+                on(() -> MC().setScreen(null));
                 boolean stored = until(() -> !Modules.HOME.running(), 200);
                 boolean there = until(() -> p().blockPosition().closerThan(place, 4), 120);
                 int diamonds = count("diamond");
@@ -5454,6 +5467,16 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
         set("afkmining", "verlassen", true);
         turn("handy", false);
         set("handy", "adresse", "");
+    }
+
+    private static Object field(Object of, String name) {
+        try {
+            var f = of.getClass().getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(of);
+        } catch (ReflectiveOperationException x) {
+            throw new RuntimeException(x);
+        }
     }
 
     private static java.util.Map<?, ?> told() throws Exception {

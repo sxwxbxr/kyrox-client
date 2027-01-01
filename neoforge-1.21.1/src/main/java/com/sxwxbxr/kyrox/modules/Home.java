@@ -134,6 +134,8 @@ public final class Home extends Module {
         for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2, field1, field2, hunt1, hunt2, top, bottom)) s.perWorld = true;
         uses.values().forEach(s -> s.perWorld = true);
         for (Setting<?> s : List.of(room1, room2, field1, field2, corner1, corner2, hunt1, hunt2, outline, adopted)) s.hidden = true;
+        // A profile from before would switch the way home on again.
+        adopted.byHand = true;
         uses.values().forEach(s -> s.hidden = true);
     }
 
@@ -407,12 +409,13 @@ public final class Home extends Module {
     }
 
     void stop(LocalPlayer p) {
-        if ((leg == Leg.WORK || leg == Leg.UNPACK) && p != null) {
+        if ((leg == Leg.WORK || unpacking && Stores.BACKPACK.isOpen(p)) && p != null) {
             // What a dead player takes out is lost.
             if (work != null && p.isAlive()) empty(p);
             p.closeContainer();
         }
         leg = Leg.OFF;
+        unpacking = false;
         BaritoneLink.gentle(false);
     }
 
@@ -447,8 +450,11 @@ public final class Home extends Module {
     Result step(LocalPlayer p, boolean busy) {
         if (busy) {
             if (leg == Leg.UNPACK) {
-                if (p.containerMenu != p.inventoryMenu) p.closeContainer();
-                age = 0;
+                // One that was asked for may still open, and is closed then.
+                if (unpacking && Stores.BACKPACK.isOpen(p)) {
+                    p.closeContainer();
+                    unpacking = false;
+                }
             }
             if (leg == Leg.WORK || leg == Leg.OPEN) {
                 if (leg == Leg.WORK) {
@@ -996,33 +1002,48 @@ public final class Home extends Module {
 
     /** The backpack that is emptied next. */
     private int bag;
+    /** The open backpack is the one asked for here, not one the player has opened. */
+    private boolean unpacking;
 
     /** What mining has put into the backpacks comes out again, one click per tick, and then into the storage. */
     private Result unpack(LocalPlayer p) {
+        if (!unpacking) {
+            if (!Hands.screenFree() || !Hands.inventoryFree(p)) return Result.GOING;
+            Stores.openBackpack(p, bag);
+            unpacking = true;
+            age = still = next = 0;
+            return Result.GOING;
+        }
         if (!Stores.BACKPACK.isOpen(p)) {
-            if (age == 1) Stores.openBackpack(p, bag);
             if (age > ANSWER) {
                 Kyrox.LOG.info("Backpack {} does not open", bag);
                 bag++;
+                unpacking = false;
                 advance(p);
             }
             still = 0;
             return Result.GOING;
         }
-        if (still++ < CONTENT) return Result.GOING;
+        // The click would put what the player holds into the backpack.
+        if (still++ < CONTENT || !p.containerMenu.getCarried().isEmpty()) return Result.GOING;
         Map<net.minecraft.world.item.Item, Integer> packed = Modules.AFK_MINING.packed();
         AbstractContainerMenu m = p.containerMenu;
         Slot to = m.slots.stream().filter(s -> s.container == p.getInventory() && s.getContainerSlot() < 36 && !s.hasItem()).findFirst().orElse(null);
         for (Slot s : to == null ? List.<Slot>of() : Stores.packed(m)) {
             net.minecraft.world.item.Item item = s.getItem().getItem();
             int n = s.getItem().getComponentsPatch().isEmpty() ? Math.min(packed.getOrDefault(item, 0), item.getDefaultMaxStackSize()) : 0;
-            if (n == 0) continue;
+            if (n == 0 || s.index < next) continue;
             int part = Stores.part(p, m, s, to, n);
+            if (part == 0) {
+                next = s.index + 1;
+                return Result.GOING;
+            }
             packed.computeIfPresent(item, (k, v) -> v > part ? v - part : null);
             moved++;
             return Result.GOING;
         }
         p.closeContainer();
+        unpacking = false;
         Kyrox.LOG.info("Took {} stacks out of backpack {}", moved, bag);
         if (to != null || moved == 0) bag++;
         return begin(p);
