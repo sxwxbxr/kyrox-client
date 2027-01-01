@@ -163,6 +163,7 @@ public final class SelfTest {
             part(parts, "dusk", () -> hunt(List.of("night")));
             part(parts, "den", () -> hunt(List.of("den 1", "den 2", "den 3")));
             part(parts, "disks", this::disks);
+            part(parts, "patterns", this::patterns);
             part(parts, "making", this::making);
             part(parts, "machines", this::machines);
             part(parts, "home", () -> home(parts.contains("long") ? 27 : 9));
@@ -2704,7 +2705,7 @@ public final class SelfTest {
         away();
         for (String kind : List.of("chests", "full", "stale", "shrunk", "grid", "ordered", "refused", "forgotten", "both", "wireless", "mine", "barehanded")) {
             boolean orders = kind.equals("ordered") || kind.equals("refused") || kind.equals("forgotten") || kind.equals("wireless") || kind.equals("both"), grid = kind.equals("grid") || orders;
-            if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) continue;
+            if (grid && !net.neoforged.fml.ModList.get().isLoaded("refinedstorage") || kind.equals("wireless") && MC().getSingleplayerServer() == null) continue;
             reset();
             cmd("clear @p");
             boolean mine = kind.equals("mine"), bare = kind.equals("barehanded");
@@ -2719,7 +2720,7 @@ public final class SelfTest {
             String wood = "{Slot:0b,id:\"minecraft:oak_log\",count:20},{Slot:1b,id:\"minecraft:cobblestone\",count:64}";
             BlockPos first = grid ? new BlockPos(15, -60, 3) : new BlockPos(14, -60, -2);
             if (grid) {
-                cmd("setblock 15 -60 3 chest{Items:[" + iron + (kind.equals("refused") || kind.equals("wireless") ? "" : ",{Slot:3b,id:\"minecraft:oak_log\",count:20}") + ",{Slot:4b,id:\"minecraft:cobblestone\",count:64}]}");
+                cmd("setblock 15 -60 3 chest{Items:[" + iron + (kind.equals("refused") ? "" : ",{Slot:3b,id:\"minecraft:oak_log\",count:20}") + ",{Slot:4b,id:\"minecraft:cobblestone\",count:64}]}");
                 cmd("setblock 13 -60 3 refinedstorage:creative_controller");
                 cmd("setblock 14 -60 3 refinedstorage:external_storage[direction=east]");
                 cmd("setblock 12 -60 3 refinedstorage:grid");
@@ -2730,7 +2731,8 @@ public final class SelfTest {
                     cmd("setblock 13 -60 4 refinedstorage:autocrafter[direction=south]" + (server == null && !kind.equals("forgotten") ? PLANKS : ""));
                     sleep(10);
                     if (server != null && !kind.equals("forgotten")) server.submit(() -> {
-                        try { PatternSetup.planks(server.overworld(), new BlockPos(13, -60, 4)); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
+                        // With nobody in front of it the work is never done.
+                        try { if (kind.equals("wireless")) PatternSetup.process(server.overworld(), new BlockPos(13, -60, 4), "minecraft:oak_log", "minecraft:oak_planks", 4); else PatternSetup.planks(server.overworld(), new BlockPos(13, -60, 4)); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
                     }).join();
                 }
             } else {
@@ -2790,7 +2792,7 @@ public final class SelfTest {
             if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && count("raw_iron") >= 3 && tidy() && !get(() -> m("afkmining").enabled.value), state + ", named iron " + count("raw_iron"));
             else if (kind.equals("refused") || kind.equals("forgotten")) {
                 check("gives up when the network cannot make it, " + kind, started && finished && whole && count("iron_pickaxe") == 0, state);
-                if (kind.equals("refused")) check("does not order again right after giving up", !order("minecraft:iron_pickaxe", 2, 2) && told("schon bestellt").contains("schon bestellt"), notice());
+                if (kind.equals("refused")) check("tells at once that material is missing", notice().contains("fehlen Zutaten") && !notice().contains("Reserve"), notice());
             }
             else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
             else if (kind.equals("full")) check("ends with a full inventory, all stays in the chest", started && finished && whole && count("iron_pickaxe") == 0 && tidy() && (inBox(first, "raw_iron") == 20 || inBox(first, "raw_iron") == -1), state);
@@ -3872,6 +3874,80 @@ public final class SelfTest {
         }
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
+    }
+
+    /** What the network has made in a machine, and what comes into it from a mob farm. */
+    private void patterns() throws Exception {
+        var server = MC().getSingleplayerServer();
+        if (server == null || !net.neoforged.fml.ModList.get().isLoaded("refinedstorage") || !net.neoforged.fml.ModList.get().isLoaded("mekanism")) return;
+        // The chests of the farm are outside the chest room.
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "14 -60 -4 overworld", "lager2", "15 -60 1 overworld", "jagd1", "-20 -60 0 overworld", "jagd2", "-32 -60 12 overworld"};
+        BlockPos cube = new BlockPos(11, -60, 3), smelter = new BlockPos(11, -60, 4), farm = new BlockPos(10, -57, -1);
+        String power = "mekanism:ultimate_energy_cube[facing=north]{component_config:{config0:[I;4,4,4,4,4,4],eject0:1b},energy_containers:[{container:0b,stored:" + CHARGE + "L}]}";
+        for (String kind : List.of("in a machine", "slowly", "without material", "importer", "external storage", "never")) {
+            boolean farmed = kind.equals("importer") || kind.equals("external storage");
+            plain(marks);
+            network("4k_storage_disk");
+            cmd("give @p " + (kind.equals("without material") ? "raw_iron 2" : "raw_iron 20"));
+            cmd("give @p cobblestone 64");
+            cmd("give @p oak_log 20");
+            into(GRID, -60);
+            if (farmed) {
+                cmd("setblock 10 -57 -1 chest{Items:[{Slot:0b,id:\"minecraft:bone\",count:20},{Slot:1b,id:\"minecraft:rotten_flesh\",count:30}]}");
+                cmd("setblock 10 -57 0 refinedstorage:" + (kind.equals("importer") ? "importer" : "external_storage") + "[direction=north]");
+            } else {
+                cmd("fill 10 -59 4 12 -59 4 refinedstorage:cable");
+                cmd("setblock 10 -60 4 refinedstorage:autocrafter[direction=east]");
+                // Seen from the front, to the north: in from the west, out to the east.
+                cmd("setblock 11 -60 4 mekanism:energized_smelter[facing=north]{component_config:{config0:[I;1,1,1,1,1,1],eject0:0b,config3:[I;0,4,1,0,0,0],eject3:0b}}");
+                cmd("setblock 12 -60 4 refinedstorage:importer[direction=west]");
+                if (kind.equals("in a machine")) cmd("setblock 11 -60 3 " + power);
+                sleep(20);
+                server.submit(() -> {
+                    try { PatternSetup.process(server.overworld(), new BlockPos(10, -60, 4), "minecraft:raw_iron", "minecraft:iron_ingot", 1); } catch (ReflectiveOperationException x) { throw new RuntimeException(x); }
+                }).join();
+            }
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            turn("heimkehr", true);
+            sleep(100);
+            int bones = shows("minecraft:bone");
+            cmd("clear @p");
+            cmd("tp @p 1.5 -60 6.5");
+            sleep(20);
+            long since = System.currentTimeMillis();
+            if (farmed) {
+                boolean began = order("minecraft:bone_block", 1, 2), hunted = false;
+                var plan = get(() -> Modules.PROCURE.last());
+                for (int i = 0; i < 120 && get(() -> Modules.PROCURE.running()); i++) {
+                    hunted |= get(() -> Modules.AFK_MINING.enabled.value);
+                    sleep(20);
+                }
+                check("takes the drops of a farm from the network, " + kind, began && !hunted && count("minecraft:bone_block") == 1, began + ", hunted " + hunted + ", bones shown " + bones + ", " + plan + ", " + notice());
+                check("and leaves the rest there", shows("minecraft:bone") == 17, shows("minecraft:bone"));
+                continue;
+            }
+            boolean began = order("minecraft:bucket", 1, 2);
+            boolean asked = get(() -> Modules.PROCURE.last().steps().stream().anyMatch(v -> v.machine().equals("kyrox:network")));
+            if (kind.equals("slowly")) {
+                sleep(1700);
+                check("waits for a machine that needs its time", get(() -> Modules.PROCURE.running()), notice());
+                cmd("setblock 11 -60 3 " + power);
+            }
+            for (int i = 0; i < 480 && get(() -> Modules.PROCURE.running()); i++) sleep(20);
+            long took = (System.currentTimeMillis() - since) / 1000;
+            String text = notice();
+            int left = shows("minecraft:raw_iron"), made = shows("minecraft:iron_ingot");
+            String state = began + ", asked " + asked + ", " + took + " s, buckets " + count("minecraft:bucket") + ", raw iron " + left + ", ingots " + made + ", " + text;
+            if (kind.equals("without material")) check("ends at once when the network lacks material", began && asked && took < 50 && count("minecraft:bucket") == 0 && left == 2 && text.contains("fehlen Zutaten"), state);
+            else if (kind.equals("never")) {
+                check("gives up on a machine that never works", began && asked && count("minecraft:bucket") == 0 && took > 280, state);
+                cmd("tp @p 1.5 -60 6.5");
+                sleep(20);
+                boolean twice = order("minecraft:bucket", 1, 2);
+                check("and does not order it twice", !twice && told("schon bestellt").contains("schon bestellt"), twice + ", " + notice());
+            } else check("goes on with what the network has made, " + kind, began && asked && count("minecraft:bucket") == 1 && left == 17 && made == 0, state);
+        }
+        plain(marks);
     }
 
     private boolean ordered(String id, int n) throws Exception {

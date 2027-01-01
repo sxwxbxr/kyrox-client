@@ -13,6 +13,9 @@
 * Item Beschaffen: Nach einem Absturz während eines Auftrags bleiben AutoFight, AutoEat, AutoTotem und NoFall nicht mehr eingeschaltet, wenn du sie ausgeschaltet hattest.
 * Item Beschaffen: Schaltest du eine dieser vier Funktionen während eines Auftrags selbst um, gilt das auch danach.
 * Item Beschaffen: Verlässt die Figur während eines Auftrags die Welt, steht auf dem Bildschirm «Beschaffen beendet» statt «AFK-Mining beendet».
+~ Item Beschaffen: Hat Refined Storage eine Bestellung angenommen, wartet die Figur länger auf das nächste Stück. So reicht die Zeit auch für Muster, die eine Maschine beliefern.
+~ Item Beschaffen: Fehlen Refined Storage die Zutaten für eine Bestellung, endet der Auftrag sofort und sagt es. Vorher wartete er 60 Sekunden.
+% Item Beschaffen | Eine angenommene Bestellung gilt als gescheitert nach | 60 Sekunden | 5 Minuten ohne neues Item | Procure#BEGUN=6000/1200
 
 = 0.6.0-prerelease2 | 01.01.2027 | 1.21.1
 > Item Beschaffen jagt jetzt auch: Knochen, Fäden, Schwarzpulver und mehr, an einem Ort, den du markierst.

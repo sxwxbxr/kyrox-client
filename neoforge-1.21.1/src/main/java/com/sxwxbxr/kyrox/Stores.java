@@ -9,12 +9,14 @@ import com.refinedmods.refinedstorage.api.network.node.grid.GridExtractMode;
 import com.refinedmods.refinedstorage.common.api.RefinedStorageApi;
 import com.refinedmods.refinedstorage.common.grid.AbstractGridContainerMenu;
 import com.refinedmods.refinedstorage.common.support.packet.c2s.C2SPackets;
+import com.refinedmods.refinedstorage.common.support.packet.s2c.AutocraftingResponsePacket;
 import com.refinedmods.refinedstorage.common.support.resource.ItemResource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
@@ -151,9 +153,25 @@ public enum Stores {
         return out;
     }
 
+    private static final Map<UUID, String> ASKED = new ConcurrentHashMap<>();
+    private static final Map<String, Boolean> BEGUN = new ConcurrentHashMap<>();
+
     /** Asks the open storage network to make some; nothing comes when it lacks the material. */
     public static void order(String item, int n) {
-        REFINED.guard(() -> C2SPackets.sendAutocraftingRequest(UUID.randomUUID(), new ItemResource(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item))), n, false));
+        UUID id = UUID.randomUUID();
+        BEGUN.remove(item);
+        ASKED.put(id, item);
+        REFINED.guard(() -> C2SPackets.sendAutocraftingRequest(id, new ItemResource(BuiltInRegistries.ITEM.get(ResourceLocation.parse(item))), n, false));
+    }
+
+    /** @return whether the network makes the last order of it, null while it has not answered */
+    public static Boolean begun(String item) {
+        return BEGUN.get(item);
+    }
+
+    /** Network thread. */
+    public static void heard(Object payload) {
+        if (!ASKED.isEmpty()) REFINED.guard(() -> Refined.heard(payload));
     }
 
     public boolean isOpen(LocalPlayer p) {
@@ -259,6 +277,12 @@ public enum Stores {
             for (var r : ((AbstractGridContainerMenu) m).getRepository().copyBackingList().copyState())
                 if (r.resource() instanceof ItemResource i && i.components().isEmpty()) out.merge(BuiltInRegistries.ITEM.getKey(i.item()).toString(), count(r.amount()), Integer::sum);
             return out;
+        }
+
+        static void heard(Object payload) {
+            if (!(payload instanceof AutocraftingResponsePacket answer)) return;
+            String item = ASKED.remove(answer.id());
+            if (item != null) BEGUN.put(item, answer.success());
         }
 
         static void patterns(AbstractContainerMenu m, Map<String, Integer> out) {

@@ -4,6 +4,7 @@
   "plugin": "com.sxwxbxr.kyrox.MixinCheck",
   "compatibilityLevel": "JAVA_21",
   "client": [
+    "AnswerMixin",
     "BaritoneCostMixin",
     "BiomeSeed",
     "CactusMixin",

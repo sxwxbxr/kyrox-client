@@ -60,7 +60,7 @@ public final class Procure extends Module {
     /** Among the storages: what Refined Storage has patterns for. */
     private static final String PATTERNS = "Muster in Refined Storage", NETWORK = "kyrox:network";
     /** Ticks without a new item after which an order has failed, and to wait for the window. */
-    private static final int PATIENCE = 1200, ANSWER = 200;
+    private static final int PATIENCE = 1200, BEGUN = 6000, ANSWER = 200;
 
     private final Setting.Text query = text("suche", "Item suchen", "");
     private final Setting.Places hits = places("treffer", "Treffer", this::choose);
@@ -117,6 +117,8 @@ public final class Procure extends Module {
     private int arrived, waited;
     /** Items the network could not make; the next plan goes another way. */
     private final Set<String> refused = new HashSet<>();
+    /** The same for lack of material. */
+    private final Set<String> starved = new HashSet<>();
     private int looked = -1;
     /** In the inventory when the first step began. */
     private Map<String, Integer> ready = Map.of();
@@ -173,6 +175,7 @@ public final class Procure extends Module {
     public void moved() {
         abort(MC.player, "die Welt wurde gewechselt");
         refused.clear();
+        starved.clear();
         idle.clear();
         going.clear();
         seen.load(Modules.kept("bestand"));
@@ -212,6 +215,7 @@ public final class Procure extends Module {
         if (!running()) make.value = START;
         // Chosen again: the network or a machine may work by now.
         refused.clear();
+        starved.clear();
         idle.clear();
         mark();
     }
@@ -479,7 +483,16 @@ public final class Procure extends Module {
         if (now != arrived) waited = 0;
         arrived = now;
         orders.entrySet().removeIf(e -> there.getOrDefault(e.getKey(), 0) - before.getOrDefault(e.getKey(), 0) >= e.getValue());
-        if (++waited > PATIENCE) {
+        List<String> lacking = orders.keySet().stream().filter(id -> Boolean.FALSE.equals(Stores.begun(id))).toList();
+        for (String id : lacking) {
+            Kyrox.LOG.info("Refined Storage has no material for {}", id);
+            refused.add(id);
+            starved.add(id);
+            ordered.put(id, 0);
+            orders.remove(id);
+        }
+        // Once begun it comes, and a machine may need its time.
+        if (!orders.isEmpty() && ++waited > (orders.keySet().stream().allMatch(id -> Boolean.TRUE.equals(Stores.begun(id))) ? BEGUN : PATIENCE)) {
             Kyrox.LOG.info("Refined Storage did not make {}", orders);
             refused.addAll(orders.keySet());
             later();
@@ -707,7 +720,7 @@ public final class Procure extends Module {
             return;
         }
         if (!lacking.isEmpty()) {
-            end((job.taken().keySet().stream().anyMatch(refused::contains) ? "Refined Storage hat nicht alles hergestellt, es fehlt " : Modules.HOME.dark() ? "das Refined-Storage-Terminal ist aus, prüfe Strom und Kabel; es fehlt " : Modules.HOME.shut() != null ? "die Kiste bei " + Modules.HOME.shut() + " geht nicht auf (fremdes Gebiet oder blockiert); es fehlt " : "im Lager fehlt jetzt ") + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))) + (tight ? ", die Reserve bleibt liegen" : ""));
+            end((job.taken().keySet().stream().anyMatch(starved::contains) ? "in Refined Storage fehlen Zutaten, offen ist " : job.taken().keySet().stream().anyMatch(refused::contains) ? "Refined Storage hat nicht alles hergestellt, es fehlt " : Modules.HOME.dark() ? "das Refined-Storage-Terminal ist aus, prüfe Strom und Kabel; es fehlt " : Modules.HOME.shut() != null ? "die Kiste bei " + Modules.HOME.shut() + " geht nicht auf (fremdes Gebiet oder blockiert); es fehlt " : "im Lager fehlt jetzt ") + String.join(" und ", lacking.subList(0, Math.min(3, lacking.size()))) + (tight && starved.isEmpty() ? ", die Reserve bleibt liegen" : ""));
             return;
         }
         todo.clear();
