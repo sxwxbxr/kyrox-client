@@ -44,7 +44,7 @@ import net.minecraft.world.phys.Vec3;
 public final class Home extends Module {
     enum Result { GOING, DONE, FAILED }
 
-    private enum Leg { OFF, LOOK, OUT, IN, OPEN, WORK, BACK }
+    private enum Leg { OFF, LOOK, OUT, IN, OPEN, WORK, UNPACK, BACK }
 
     /** This near to the marked base nothing is dug on the way home or for an order: a house is often larger than its marks. */
     private static final int MARGIN = 16;
@@ -64,6 +64,8 @@ public final class Home extends Module {
     private final Map<Survey.Kind, Setting.Bool> uses = new java.util.EnumMap<>(Map.of(
             Survey.Kind.NETWORK, bool("nutztnetz", "Use Refined Storage", true), Survey.Kind.MACHINES, bool("nutztmaschinen", "Use machines", true),
             Survey.Kind.CHESTS, bool("nutztkisten", "Use chests", true), Survey.Kind.FIELD, bool("nutztfeld", "Use the field", true), Survey.Kind.TABLE, bool("nutzttisch", "Use Crafting Table and Furnace", true)));
+    /** Coming home from mining was switched on once, when a base was there; whoever switches it off keeps that. */
+    private final Setting.Bool adopted = bool("uebernommen", "Return home was switched on with the base", false);
     private final Setting.Bool outline = bool("rahmen", "Show base outline in the world", false);
     public final Survey survey = new Survey();
     /** The finds that the known contents were last compared with. */
@@ -131,7 +133,7 @@ public final class Home extends Module {
         found.own = false;
         for (Setting<?> s : List.of(corner1, corner2, start, typed, room1, room2, field1, field2, hunt1, hunt2, top, bottom)) s.perWorld = true;
         uses.values().forEach(s -> s.perWorld = true);
-        for (Setting<?> s : List.of(room1, room2, field1, field2, corner1, corner2, hunt1, hunt2, outline)) s.hidden = true;
+        for (Setting<?> s : List.of(room1, room2, field1, field2, corner1, corner2, hunt1, hunt2, outline, adopted)) s.hidden = true;
         uses.values().forEach(s -> s.hidden = true);
     }
 
@@ -303,6 +305,12 @@ public final class Home extends Module {
         return active() && incomplete() == null && shutIn() == null && target().dimension().equals(p.level().dimension().location().getPath());
     }
 
+    /** @return why nobody can come home although it is wanted, or null */
+    String obstacle(LocalPlayer p) {
+        if (!active() || corner1.value.isEmpty() && corner2.value.isEmpty() && target() == null || ready(p)) return null;
+        return incomplete() != null ? incomplete() : shutIn() != null ? shutIn() : "the base lies in another dimension";
+    }
+
     /** @param tooled a usable tool is there @param fits this one would be */
     void go(LocalPlayer p, Predicate<LocalPlayer> tooled, Predicate<ItemStack> fits) {
         errand = null;
@@ -392,13 +400,14 @@ public final class Home extends Module {
         settled = typed.value.isBlank();
         Zone keep = margin();
         // An order has nothing to dig itself out of: mining brings the player to the start point by itself.
+        bag = 0;
         digs = errand == null && (underground(p) || BaseGuard.dugAt(p.blockPosition()) && below(p)) && (keep == null || !keep.contains(new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath())));
         chests.clear();
         Kyrox.LOG.info("Way home from {}, may dig {}", p.blockPosition().toShortString(), digs);
     }
 
     void stop(LocalPlayer p) {
-        if (leg == Leg.WORK && p != null) {
+        if ((leg == Leg.WORK || leg == Leg.UNPACK) && p != null) {
             // What a dead player takes out is lost.
             if (work != null && p.isAlive()) empty(p);
             p.closeContainer();
@@ -437,6 +446,10 @@ public final class Home extends Module {
     /** Every tick. @param busy fighting, eating or in the shelter */
     Result step(LocalPlayer p, boolean busy) {
         if (busy) {
+            if (leg == Leg.UNPACK) {
+                if (p.containerMenu != p.inventoryMenu) p.closeContainer();
+                age = 0;
+            }
             if (leg == Leg.WORK || leg == Leg.OPEN) {
                 if (leg == Leg.WORK) {
                     if (cap != null && p.containerMenu != p.inventoryMenu && !Stores.REFINED.isOpen(p)) remember(p, p.containerMenu, chest);
@@ -489,6 +502,7 @@ public final class Home extends Module {
                 open(p);
                 yield Result.GOING;
             }
+            case UNPACK -> unpack(p);
             case WORK -> {
                 if (work != null) yield operate(p);
                 work(p);
@@ -973,11 +987,53 @@ public final class Home extends Module {
     private void advance(LocalPlayer p) {
         if (another(p)) return;
         if (errand != null) over();
-        else enter(p, Leg.BACK);
+        else if (!spares(p) && !Modules.AFK_MINING.packed().isEmpty() && bag < Stores.backpacks(p)) {
+            BaritoneLink.stop();
+            leg = Leg.UNPACK;
+            age = moved = 0;
+        } else enter(p, Leg.BACK);
+    }
+
+    /** The backpack that is emptied next. */
+    private int bag;
+
+    /** What mining has put into the backpacks comes out again, one click per tick, and then into the storage. */
+    private Result unpack(LocalPlayer p) {
+        if (!Stores.BACKPACK.isOpen(p)) {
+            if (age == 1) Stores.openBackpack(p, bag);
+            if (age > ANSWER) {
+                Kyrox.LOG.info("Backpack {} does not open", bag);
+                bag++;
+                advance(p);
+            }
+            still = 0;
+            return Result.GOING;
+        }
+        if (still++ < CONTENT) return Result.GOING;
+        Map<net.minecraft.world.item.Item, Integer> packed = Modules.AFK_MINING.packed();
+        AbstractContainerMenu m = p.containerMenu;
+        Slot to = m.slots.stream().filter(s -> s.container == p.getInventory() && s.getContainerSlot() < 36 && !s.hasItem()).findFirst().orElse(null);
+        for (Slot s : to == null ? List.<Slot>of() : Stores.packed(m)) {
+            net.minecraft.world.item.Item item = s.getItem().getItem();
+            int n = s.getItem().getComponentsPatch().isEmpty() ? Math.min(packed.getOrDefault(item, 0), item.getDefaultMaxStackSize()) : 0;
+            if (n == 0) continue;
+            int part = Stores.part(p, m, s, to, n);
+            packed.computeIfPresent(item, (k, v) -> v > part ? v - part : null);
+            moved++;
+            return Result.GOING;
+        }
+        p.closeContainer();
+        Kyrox.LOG.info("Took {} stacks out of backpack {}", moved, bag);
+        if (to != null || moved == 0) bag++;
+        return begin(p);
     }
 
     /** Every tick, whether it is switched on or not. */
     public void survey(LocalPlayer p) {
+        if (!adopted.value && base() != null) {
+            adopted.value = enabled.value = true;
+            Modules.save();
+        }
         survey.tick(p, Modules.known() && !vast() ? walls() : null);
         if (survey.complete() && survey.all() != listed) {
             listed = survey.all();

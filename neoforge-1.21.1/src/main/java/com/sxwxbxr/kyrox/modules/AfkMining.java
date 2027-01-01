@@ -97,6 +97,12 @@ public final class AfkMining extends Module {
     /** Ticks after coming back in which the same trouble means that home did not help. */
     private static final int HELPED = 1200;
     private int visited;
+    /** Where it stopped mining to go home; it goes on there. Null when it is not on the way there. */
+    private net.minecraft.core.BlockPos face;
+    private net.minecraft.core.BlockPos left;
+    private long wentHome;
+    /** This near to that place it may go on as well. */
+    private static final int NEARBY = 16;
     /** Waits without a shelter, which would stand in the base. */
     private boolean standing;
     private int tries;
@@ -155,7 +161,8 @@ public final class AfkMining extends Module {
         } else {
             if (prey != null || outward) BaritoneLink.gentle(false);
             outward = false;
-            BaritoneLink.mine(blocks());
+            if (face != null) BaritoneLink.go(face.getX(), face.getY(), face.getZ());
+            else BaritoneLink.mine(blocks());
         }
     }
 
@@ -286,6 +293,7 @@ public final class AfkMining extends Module {
 
     @Override protected void onEnable(LocalPlayer p) {
         leaving = parked = null;
+        face = null;
         if (!BaritoneLink.loaded()) {
             refuse("Baritone is not installed");
             return;
@@ -357,14 +365,30 @@ public final class AfkMining extends Module {
         return usable(s) && blocks().stream().map(b -> BuiltInRegistries.BLOCK.get(ResourceLocation.parse(b)).defaultBlockState()).anyMatch(b -> b.requiresCorrectToolForDrops() && s.isCorrectToolForDrops(b));
     }
 
+    Map<net.minecraft.world.item.Item, Integer> packed() {
+        return depot.packed;
+    }
+
     /** The way home instead of the end. */
     private void end(LocalPlayer p, String why) {
+        if (face != null && why.equals(Afk.NO_WAY)) {
+            if (p.blockPosition().closerThan(face, NEARBY)) {
+                Modules.message("The place where it stopped is out of reach, AFK Mining goes on nearby");
+                mineOn();
+            } else park(p, "No way back to the place where it stopped mining");
+            return;
+        }
+        if (why.equals(Afk.FULL_UP) && depot.trouble() != null) why += " (" + depot.trouble() + ")";
         boolean again = visited > 0 && !why.equals(TIME_UP) && !why.equals(GATHERED) && !why.equals(FRUITLESS);
         if (!Modules.HOME.ready(p) || again) {
-            park(p, again ? why + " (also after the way home)" : why);
+            String obstacle = Modules.HOME.obstacle(p);
+            park(p, again ? why + " (also after the way home)" : obstacle != null ? why + ", could not go home: " + obstacle : why);
             return;
         }
         errand = why;
+        left = p.blockPosition();
+        face = null;
+        wentHome = System.currentTimeMillis();
         depot.stop(p);
         surface.stop();
         Modules.HOME.go(p, AfkMining::tools, AfkMining::fits);
@@ -382,7 +406,7 @@ public final class AfkMining extends Module {
             case FAILED -> {
                 boolean inside = Modules.HOME.base() != null && Modules.HOME.base().contains(new com.sxwxbxr.kyrox.core.Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath()));
                 Modules.HOME.stop(p);
-                park(p, Modules.HOME.problem());
+                park(p, errand + ", could not get home: " + Modules.HOME.problem());
                 standing = inside;
                 if (inside) parked = parked.replace("Moving opens the shelter.", "Kyrox waits in the base, moving ends that.");
             }
@@ -396,6 +420,12 @@ public final class AfkMining extends Module {
                     park(p, errand + (Modules.HOME.only() ? ", back at the exit" : ", everything stored"));
                     return;
                 }
+                // About as long as the way here and the storing took.
+                if (minutes.value > 0 && quarry == null && 2 * System.currentTimeMillis() - wentHome - started >= minutes.value * 60000) {
+                    park(p, TIME_UP + ", everything stored");
+                    return;
+                }
+                if (quarry == null) face = left;
                 visited = HELPED;
                 idle = full = restarts = trashWait = detour = drained = toolless = 0;
                 place = p.position();
@@ -403,6 +433,13 @@ public final class AfkMining extends Module {
                 Modules.message("AFK Mining goes on");
             }
         }
+    }
+
+    private void mineOn() {
+        face = null;
+        idle = restarts = detour = 0;
+        BaritoneLink.stop();
+        work();
     }
 
     private void go(String place) {
@@ -474,7 +511,7 @@ public final class AfkMining extends Module {
         // Again and again at the same place means that there is no way on.
         if (rising && !rose) again(p);
         boolean busy = rising || Modules.AUTO_FIGHT.defending() || Modules.SHELTER.running() || Modules.RESTOCK.running() || Hands.using();
-        depot.tick(p, chests.value && (!Modules.HOME.ready(p) || Modules.HOME.only()) && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy);
+        depot.tick(p, chests.value && free(p) < Afk.FREE_SLOTS && trashWait > 0 && trashWait < TRASHED, busy, !Modules.HOME.ready(p) || Modules.HOME.only());
         busy |= depot.running();
         if (!busy) arm(p);
         if (p.position().distanceTo(place) > 3) {
@@ -484,6 +521,7 @@ public final class AfkMining extends Module {
             // Finished or without a path counts faster than standing at a hard block.
             idle += BaritoneLink.working() ? 1 : 10;
         }
+        if (face != null && !busy && !outward && p.blockPosition().closerThan(face, 2.5)) mineOn();
         if (outward && !busy && drying == 0 && detour == 0) {
             idle = 0;
             if (!outward(p)) {
@@ -548,7 +586,7 @@ public final class AfkMining extends Module {
         if (visited > 0) visited--;
         if (free > 0) full = 0;
         // With chests there is more time to find a place for one.
-        else if (!depot.running() && (!chests.value || Depot.chests(p) + Stores.backpacks(p) == 0 || p.tickCount % 6 == 0)) full++;
+        else if (!depot.running() && (!chests.value || depot.spent() || Depot.chests(p) + Stores.backpacks(p) == 0 || p.tickCount % 6 == 0)) full++;
         // A shield begins to charge only a while after the last hit.
         drained = Modules.AUTO_FIGHT.uncharged() && !Modules.AUTO_FIGHT.charging() ? drained + 1 : 0;
         if (drained > DRAINED && !busy) {

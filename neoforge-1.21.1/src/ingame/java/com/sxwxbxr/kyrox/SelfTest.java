@@ -124,6 +124,8 @@ public final class SelfTest {
             part(parts, "criticals", this::criticals);
             part(parts, "hunger", this::hunger);
             part(parts, "backpack", this::backpack);
+            part(parts, "wornbag", this::wornBag);
+            part(parts, "haulhome", this::haulHome);
             part(parts, "restock", this::restock);
             part(parts, "timing", this::timing);
             part(parts, "bunker", this::bunker);
@@ -2037,6 +2039,146 @@ public final class SelfTest {
                 "backpacks " + first + " and " + second + ", chests " + chest + ", carried " + carried + ", on the ground " + ground + " of " + 3 * 26 * 64);
         check("both backpacks and own things are still there", get(() -> Stores.backpacks(p())) == 2 && count("diamond_sword") == 1 && count("diamond_pickaxe") == 1, "");
         check("nobody died", deaths == before && get(() -> p().isAlive()), "");
+    }
+
+    private static final String IRON = "raw_iron";
+
+    /** Everything in the worn backpack, whatever it is. */
+    private int inWorn(String item) throws InterruptedException {
+        on(() -> Stores.openBackpack(p(), 0));
+        until(() -> Stores.BACKPACK.isOpen(p()), 5);
+        sleep(15);
+        int n = get(() -> Stores.BACKPACK.isOpen(p()) ? Stores.BACKPACK.read(p()).getOrDefault("minecraft:" + item, 0) : -1);
+        on(() -> p().closeContainer());
+        sleep(5);
+        return n;
+    }
+
+    /** A backpack in a Curios slot takes what is mined, also below the pause menu and with a marked base. */
+    private void wornBag() throws Exception {
+        String[] marks = {"ecke1", "16 -60 -5 overworld", "ecke2", "22 -57 5 overworld"};
+        for (String kind : List.of("nothing open", "pause menu open", "base marked, way home off", "base marked")) {
+            plain(marks);
+            cmd("curios clear @p");
+            equip(true);
+            cmd("curios replace back 0 @p with sophisticatedbackpacks:diamond_backpack");
+            cmd("fill -23 -60 -20 -21 -58 20 diamond_ore");
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            if (kind.startsWith("base")) {
+                cmd("fill 16 -61 -5 22 -56 5 stone_bricks hollow");
+                cmd("setblock 16 -60 0 oak_door[half=lower,facing=east]");
+                cmd("setblock 16 -59 0 oak_door[half=upper,facing=east]");
+                cmd("setblock 20 -60 3 chest");
+                for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+                cmd("tp @p -12.5 -60 0.5");
+                sleep(60);
+            }
+            sleep(20);
+            check("the worn backpack is seen, " + kind, get(() -> Stores.backpacks(p())) == 1, get(() -> Stores.backpacks(p())));
+            if (kind.startsWith("base")) turn("heimkehr", kind.equals("base marked"));
+            // In a world of one player the real one stops the game; on a server it does not.
+            if (kind.startsWith("pause")) on(() -> MC().setScreen(new net.minecraft.client.gui.screens.PauseScreen(true) {
+                @Override public boolean isPauseScreen() { return false; }
+            }));
+            turn("afkmining", true);
+            sleep(20);
+            if (kind.startsWith("pause")) check("the pause menu is open", get(() -> MC().screen instanceof net.minecraft.client.gui.screens.PauseScreen), "");
+            for (int i = 0; i < 30; i++) cmd("give @p raw_iron 64");
+            until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) >= 64 * 20, 10);
+            boolean emptied = until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) <= 256, 90);
+            int diamonds = count("diamond");
+            boolean on = until(() -> count0or(net.minecraft.world.item.Items.DIAMOND) > diamonds, 60);
+            check("the worn backpack is filled and mining goes on, " + kind, emptied && on && get(() -> m("afkmining").enabled.value) && parked().equals("null"), "emptied " + emptied + ", mines on " + on + ", end " + parked() + ", iron carried " + count(IRON));
+            turn("afkmining", false);
+            sleep(10);
+            int packed = inWorn(IRON);
+            check("the iron is in the worn backpack, " + kind, packed > 1000, packed);
+        }
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        cmd("curios clear @p");
+    }
+
+    /** With the backpack full too it goes home, empties both there and goes on at the same place. Without a way it waits walled in and tells why. */
+    private void haulHome() throws Exception {
+        String[] marks = {"ecke1", "6 -60 -5 overworld", "ecke2", "16 -57 5 overworld"};
+        for (String kind : List.of("free way", "time nearly over", "home shut", "way back shut")) {
+            plain(marks);
+            cmd("curios clear @p");
+            equip(true);
+            cmd("curios replace back 0 @p with sophisticatedbackpacks:backpack");
+            cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
+            cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
+            cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
+            for (int z : new int[] {-4, -2, 2, 4}) cmd("setblock 15 -60 " + z + " barrel");
+            // The place to mine lies farther away than the margin around the base.
+            cmd("fill -62 -61 -8 -25 -61 8 stone");
+            cmd("fill -62 -60 -8 -25 -56 8 air");
+            cmd("fill -60 -60 -6 -58 -58 6 diamond_ore");
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            cmd("tp @p 9.5 -60 0.5");
+            until(() -> Modules.HOME.survey.complete() && Modules.HOME.shutIn() == null, 30);
+            turn("heimkehr", true);
+            // Something of the player's own lies in the backpack and stays there.
+            cmd("give @p gold_ingot 7");
+            sleep(10);
+            on(() -> Stores.openBackpack(p(), 0));
+            until(() -> Stores.BACKPACK.isOpen(p()), 5);
+            sleep(15);
+            on(() -> p().containerMenu.slots.stream().filter(s -> s.container == p().getInventory() && s.getItem().is(net.minecraft.world.item.Items.GOLD_INGOT)).findFirst()
+                    .ifPresent(s -> MC().gameMode.handleInventoryMouseClick(p().containerMenu.containerId, s.index, 0, net.minecraft.world.inventory.ClickType.QUICK_MOVE, p())));
+            sleep(5);
+            on(() -> p().closeContainer());
+            cmd("tp @p -50.5 -60 0.5");
+            sleep(40);
+            set("afkmining", "minuten", kind.startsWith("time") ? 5.0 : 0.0);
+            turn("afkmining", true);
+            sleep(60);
+            for (int i = 0; i < 26; i++) cmd("give @p raw_iron 64");
+            until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) >= 64 * 20, 10);
+            boolean first = until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) <= 256, 90);
+            if (kind.startsWith("time")) on(() -> { try {
+                var f = com.sxwxbxr.kyrox.modules.AfkMining.class.getDeclaredField("started");
+                f.setAccessible(true);
+                f.setLong(Modules.AFK_MINING, System.currentTimeMillis() - 265_000);
+            } catch (ReflectiveOperationException x) { throw new RuntimeException(x); } });
+            for (int i = 0; i < 30; i++) cmd("give @p raw_iron 64");
+            BlockPos shut = kind.startsWith("home") ? get(() -> Modules.HOME.exit()) : null;
+            if (shut != null) cmd("fill " + (shut.getX() - 2) + " -62 " + (shut.getZ() - 2) + " " + (shut.getX() + 2) + " -56 " + (shut.getZ() + 2) + " bedrock hollow");
+            boolean goes = until(() -> Modules.HOME.running(), 150);
+            BlockPos place = get(() -> p().blockPosition());
+            if (kind.startsWith("way back")) {
+                until(() -> p().getX() > 6, 120);
+                cmd("fill -64 -62 -10 -24 -50 10 bedrock hollow");
+            }
+            if (kind.equals("free way")) {
+                boolean stored = until(() -> !Modules.HOME.running(), 200);
+                boolean there = until(() -> p().blockPosition().closerThan(place, 4), 120);
+                int diamonds = count("diamond");
+                boolean on = until(() -> count0or(net.minecraft.world.item.Items.DIAMOND) > diamonds, 60);
+                check("goes home with a full backpack, and back to the same place", first && goes && stored && there && on, first + " " + goes + " " + stored + " " + there + " " + on + ", at " + get(() -> p().blockPosition().subtract(place).toShortString()) + " from it, end " + parked());
+                turn("afkmining", false);
+                int iron = inWorn(IRON), gold = inWorn("gold_ingot");
+                cmd("tp @p 9.5 -60 0.5");
+                sleep(20);
+                int home = 0;
+                for (int z : new int[] {-4, -2, 2, 4}) home += Math.max(0, inBox(new BlockPos(15, -60, z), IRON));
+                check("the backpack is emptied too, own things stay in it", iron == 0 && gold == 7 && home > 26 * 64, "iron in it " + iron + ", gold " + gold + ", iron at home " + home);
+            } else if (kind.startsWith("time")) {
+                boolean over = until(() -> !parked().equals("null"), 240);
+                check("ends at home when the time is too short for the way back", first && goes && over && parked().contains("The time is up, everything stored") && get(() -> p().getX()) > -20, parked() + ", at x " + get(() -> p().getX()));
+            } else {
+                boolean over = until(() -> !parked().equals("null"), 400), safe = over && until(() -> Modules.SHELTER.closed(), 60);
+                check("walls itself in and tells why, " + kind, goes && safe && parked().contains(kind.startsWith("home") ? "could not get home: No way to the exit" : "No way back to the place"), goes + " " + over + " " + safe + ", " + parked());
+            }
+            turn("afkmining", false);
+            sleep(10);
+            cmd("fill -64 -62 -10 -24 -50 10 air");
+            if (shut != null) cmd("fill " + (shut.getX() - 2) + " -62 " + (shut.getZ() - 2) + " " + (shut.getX() + 2) + " -56 " + (shut.getZ() + 2) + " air");
+        }
+        set("afkmining", "minuten", 0.0);
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        cmd("curios clear @p");
     }
 
     private static boolean good() {

@@ -53,6 +53,12 @@ final class Depot {
     /** The backpack to fill next; behind the last one it is the turn of the chests. */
     private int bag;
     private boolean inBag;
+    /** Nothing that is carried takes any more; until the next try. */
+    private boolean spent;
+    /** Why nothing could be put away the last time, or null. */
+    private String trouble;
+    /** Plain items that went into the backpacks: only these are taken out at home. */
+    final Map<Item, Integer> packed = new HashMap<>();
     /** Interrupted, so there is more to put into this chest. */
     private boolean pending;
 
@@ -63,6 +69,9 @@ final class Depot {
 
     void begin(LocalPlayer p) {
         own.clear();
+        packed.clear();
+        spent = false;
+        trouble = null;
         for (int i = 0; i < 36; i++) {
             ItemStack s = p.getInventory().getItem(i);
             if (!s.isEmpty()) own.merge(s.getItem(), s.getCount(), Integer::sum);
@@ -75,6 +84,15 @@ final class Depot {
 
     boolean running() {
         return phase != Phase.OFF;
+    }
+
+    /** Waiting for room makes no sense. */
+    boolean spent() {
+        return spent;
+    }
+
+    String trouble() {
+        return trouble;
     }
 
     static int chests(LocalPlayer p) {
@@ -99,8 +117,8 @@ final class Depot {
         return Targets.near(p, 8, true, false, false).stream().anyMatch(e -> Targets.distance(p, e) < 4 || p.hasLineOfSight(e));
     }
 
-    /** Called every tick while mining. @param wanted the inventory is nearly full @param busy fighting, eating or in the shelter */
-    void tick(LocalPlayer p, boolean wanted, boolean busy) {
+    /** Called every tick while mining. @param wanted the inventory is nearly full @param busy fighting, eating or in the shelter @param boxes chests may be put down */
+    void tick(LocalPlayer p, boolean wanted, boolean busy, boolean boxes) {
         if (wait > 0) wait--;
         if (late > 0 && !running()) {
             late--;
@@ -112,12 +130,13 @@ final class Depot {
         }
         if (!running() && (!wanted && !(pending && chest != null && there(p)) || wait > 0)) return;
         if (busy || enemies(p)) {
+            trouble = busy ? "Kyrox was busy" : "enemies were near";
             stop(p);
             return;
         }
         age++;
         switch (phase) {
-            case OFF -> start(p);
+            case OFF -> start(p, boxes);
             case BAG -> {
                 if (age == 1) Stores.openBackpack(p, bag);
                 if (open(p, true)) {
@@ -126,6 +145,7 @@ final class Depot {
                     go(Phase.STORE);
                 } else if (age > ANSWER) {
                     Kyrox.LOG.info("Backpack {} does not open", bag);
+                    trouble = "the backpack did not open";
                     bag++;
                     phase = Phase.OFF;
                 }
@@ -146,6 +166,7 @@ final class Depot {
 
     private void fail(String why) {
         Kyrox.LOG.info("Storing failed: {}", why);
+        trouble = why;
         if (!inBag) {
             chest = null;
             pending = false;
@@ -159,18 +180,21 @@ final class Depot {
         return p.level().getBlockState(chest).is(Blocks.CHEST) && p.canInteractWithBlock(chest, 0);
     }
 
-    private void start(LocalPlayer p) {
-        if (Minecraft.getInstance().screen != null || !p.onGround()) return;
+    private void start(LocalPlayer p, boolean boxes) {
+        if (!Hands.screenFree()) trouble = "a window was open";
+        if (!Hands.screenFree() || !p.onGround()) return;
         if (bag < Stores.backpacks(p)) {
             go(Phase.BAG);
             return;
         }
-        if (chest != null && there(p)) {
+        if (boxes && chest != null && there(p)) {
             go(Phase.OPEN);
             return;
         }
-        if (bag > 0 && chests(p) == 0) {
+        if (!boxes || bag > 0 && chests(p) == 0) {
             // Somebody may have emptied them meanwhile.
+            if (bag > 0 && trouble == null) trouble = "the backpack is full";
+            spent = true;
             bag = 0;
             wait = 12 * PAUSE;
             return;
@@ -232,8 +256,15 @@ final class Depot {
             Slot s = m.slots.get(next);
             int before = s.getItem().getCount();
             if (s.container != p.getInventory() || !spare(p, s.getItem())) continue;
+            Item item = s.getItem().getComponentsPatch().isEmpty() ? s.getItem().getItem() : null;
             Minecraft.getInstance().gameMode.handleInventoryMouseClick(m.containerId, s.index, 0, ClickType.QUICK_MOVE, p);
-            if (s.getItem().getCount() < before) moved++;
+            int gone = before - s.getItem().getCount();
+            if (gone > 0) {
+                moved++;
+                spent = false;
+                trouble = null;
+                if (inBag && item != null) packed.merge(item, gone, Integer::sum);
+            }
             next++;
             return;
         }
@@ -241,8 +272,9 @@ final class Depot {
             boolean left = m.slots.stream().anyMatch(s -> s.container == p.getInventory() && spare(p, s.getItem()));
             p.closeContainer();
             phase = Phase.OFF;
-            Kyrox.LOG.info("Stored {} stacks in backpack {}{}", moved, bag, left ? ", it takes no more" : "");
-            if (left) bag++;
+            Kyrox.LOG.info("Stored {} stacks in backpack {}{}", moved, bag, left ? ", it does not take everything" : "");
+            // One refused item does not make it full.
+            if (left && moved == 0) bag++;
             else if (moved == 0) wait = PAUSE;
             return;
         }

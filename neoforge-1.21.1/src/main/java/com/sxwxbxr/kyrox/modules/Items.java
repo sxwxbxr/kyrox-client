@@ -280,7 +280,7 @@ public final class Items {
 
         @Override protected void tick(LocalPlayer p) {
             // With a window open the player is moving items on purpose.
-            if (MC.screen == null && Hands.inventoryFree(p) && !Hands.using()) for (int i = 0; i < 9; i++) {
+            if (Hands.screenFree() && Hands.inventoryFree(p) && !Hands.using()) for (int i = 0; i < 9; i++) {
                 ItemStack was = last[i], now = p.getInventory().getItem(i);
                 if (was == null || was.isEmpty()) continue;
                 boolean ranOut = now.isEmpty() && was.getCount() <= 1;

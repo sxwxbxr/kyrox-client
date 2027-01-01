@@ -55,6 +55,11 @@ public final class Kyrox {
         NeoForge.EVENT_BUS.addListener(ScreenEvent.KeyPressed.Pre.class, e -> {
             if (!(e.getScreen() instanceof MenuScreen) && Modules.PROCURE.key.matches(e.getKeyCode(), e.getScanCode()) && Modules.PROCURE.point()) e.setCanceled(true);
         });
+        // Another program in front opens the pause menu by itself; work that goes on alone does not want it.
+        NeoForge.EVENT_BUS.addListener(ScreenEvent.Opening.class, e -> {
+            if (e.getNewScreen() instanceof net.minecraft.client.gui.screens.PauseScreen && !Minecraft.getInstance().isWindowActive()
+                    && (Modules.AFK_MINING.enabled.value || Modules.PROCURE.running())) e.setCanceled(true);
+        });
         NeoForge.EVENT_BUS.addListener(MovementInputUpdateEvent.class, Control::apply);
         NeoForge.EVENT_BUS.addListener(RenderGuiEvent.Post.class, e -> Hud.draw(e.getGuiGraphics(), e.getPartialTick().getGameTimeDeltaPartialTick(true)));
         NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> {

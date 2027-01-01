@@ -481,7 +481,7 @@ public final class Restock extends Module {
         String id = tools.value.stream().filter(t -> worn.contains(t) && !retry.containsKey(t)).findFirst().orElse(null);
         boolean look = id == null && wait <= 0 && searchable();
         if (look) id = tools.value.stream().filter(t -> !retry.containsKey(t) && best(p, t) > 0 && best(p, t) <= early.value).findFirst().orElse(null);
-        if (id == null || MC.screen != null || !Hands.inventoryFree(p) || !p.onGround() || p.isInWater() || p.isInLava() || Modules.AFK_MINING.storing() || !quiet(p)) return;
+        if (id == null || !Hands.screenFree() || !Hands.inventoryFree(p) || !p.onGround() || p.isInWater() || p.isInLava() || Modules.AFK_MINING.storing() || !quiet(p)) return;
         if (free(p) < 2) {
             retry.put(id, RETRY / 4);
             Modules.message("No room to craft, two slots have to be free");

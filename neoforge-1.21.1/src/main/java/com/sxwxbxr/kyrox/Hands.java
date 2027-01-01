@@ -56,6 +56,12 @@ public final class Hands {
         return p.containerMenu == p.inventoryMenu && p.inventoryMenu.getCarried().isEmpty();
     }
 
+    /** No window the player is working in: the pause menu opens by itself as soon as another program is in front, and mining goes on below it. */
+    public static boolean screenFree() {
+        Minecraft mc = Minecraft.getInstance();
+        return mc.screen == null || mc.screen instanceof net.minecraft.client.gui.screens.PauseScreen || mc.screen instanceof com.sxwxbxr.kyrox.MenuScreen && !mc.isWindowActive();
+    }
+
     /** Takes the inventory slot (0 to 35) into the main hand. */
     public static boolean select(LocalPlayer p, int slot) {
         Inventory inv = p.getInventory();

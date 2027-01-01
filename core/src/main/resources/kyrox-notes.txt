@@ -4,6 +4,18 @@
 // # Function | Setting | old | new | place in the code=value, /divisor if needed, or place~excerpt.
 // % like #, for internal values without a setting. NotesTest compares the value with the code.
 
+= 0.6.0-prerelease4 | 01.01.2027 | 1.21.1
+> AFK Mining fills your backpack again, also while you are in another program. When the backpack is full too, it goes home, empties both there and goes on at the same place.
++ AFK Mining: At home it also stores what it has put into your backpacks. What was in them before stays there.
++ AFK Mining: After storing it walks back to the place where it stopped and goes on there. If the time left is shorter than the way, it ends at home.
+~ AFK Mining: Backpacks are always filled first, also with a marked base.
+~ Base: «Return home from mining» is switched on once as soon as a base is marked. You can switch it off again.
+~ While AFK Mining or an order runs, the pause menu no longer opens when you go to another program.
+* AFK Mining: The pause menu kept Kyrox from filling the backpack, so it stopped with a full inventory.
+* AFK Mining: One item that does not go into the backpack no longer makes it count as full.
+* AFK Mining: If it cannot store or cannot get home, the message tells why.
+! In a marked base nothing is built, so there it waits without an Emergency Shelter.
+
 = 0.6.0-prerelease3 | 01.01.2027 | 1.21.1
 > Kyrox no longer digs its way out of your base. You only mark two corners, and it finds storage, machines, chests and fields by itself. Everything is in English now.
 + Base: New page with a picture of your base that you can turn. It shows what Kyrox has found, and you can leave out each kind.

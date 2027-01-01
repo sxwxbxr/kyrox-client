@@ -147,6 +147,13 @@ public enum Stores {
         });
     }
 
+    /** Filled places of the open backpack. */
+    public static List<Slot> packed(AbstractContainerMenu m) {
+        List<Slot> out = new ArrayList<>();
+        BACKPACK.guard(() -> out.addAll(Backpack.slots(m)));
+        return out;
+    }
+
     /** Plain items the open storage network has a pattern for. */
     public static Map<String, Integer> patterns(LocalPlayer p) {
         Map<String, Integer> out = new HashMap<>();
