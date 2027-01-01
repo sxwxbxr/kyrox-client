@@ -188,7 +188,22 @@ public final class Shelter extends Module {
     }
 
     public boolean canBuild(LocalPlayer p) {
-        return barred == 0 && hasBlocks(p) && room(p) && !BaseGuard.closed(p.getBlockX(), p.getBlockY(), p.getBlockZ());
+        return canBuild(p, false);
+    }
+
+    /** @param last nothing else saves the player: then also close to the base, but never in it */
+    boolean canBuild(LocalPlayer p, boolean last) {
+        if (barred > 0 || !hasBlocks(p) || !room(p)) return false;
+        BlockPos at = p.blockPosition();
+        if (BaseGuard.closed(at.getX(), at.getY(), at.getZ())) return false;
+        List<BlockPos> walls = plan(p, at, 1, 0).stream().map(b -> at.offset(b.x(), b.y(), b.z())).toList();
+        if (walls.stream().anyMatch(b -> BaseGuard.closed(b.getX(), b.getY(), b.getZ()) || ofTheBase(p, b))) return false;
+        return last || walls.stream().noneMatch(b -> BaseGuard.beside(b.getX(), b.getY(), b.getZ()));
+    }
+
+    /** Stands in the margin and would have to go for the walls. */
+    private static boolean ofTheBase(LocalPlayer p, BlockPos at) {
+        return BaseGuard.around(at.getX(), at.getY(), at.getZ()) && !p.level().getBlockState(at).canBeReplaced();
     }
 
     /** For the log, when there was no cover. */
@@ -323,7 +338,7 @@ public final class Shelter extends Module {
     private boolean place(LocalPlayer p, BlockPos pos) {
         BlockState there = p.level().getBlockState(pos);
         if (!there.canBeReplaced()) {
-            MC.gameMode.startDestroyBlock(pos, Direction.UP);
+            if (!ofTheBase(p, pos)) MC.gameMode.startDestroyBlock(pos, Direction.UP);
             return false;
         }
         // Asked before the block is taken in hand, or the weapon would never charge.

@@ -341,7 +341,7 @@ public final class Restock extends Module {
         rest = wait = 0;
         phase = Phase.IDLE;
         table = oven = null;
-        loaded = false;
+        loaded = lent = false;
         halted = 0;
         packed.clear();
     }

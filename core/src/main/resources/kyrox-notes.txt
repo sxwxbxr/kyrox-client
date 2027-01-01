@@ -18,6 +18,12 @@
 ~ Item Beschaffen: Kommt von einer angenommenen Bestellung nichts, sagt Kyrox, dass sie in Refined Storage noch offen sein kann. Es bestellt dasselbe länger nicht nochmals, auch nach einem Neustart.
 ~ AFK-Mining: Auch der Werkzeug-Nachschub läuft neben Mitspielern und Monstern weiter, die nicht herankommen.
 * Profile: Lädst du während eines Auftrags ein Profil, gelten dessen Schalter auch danach.
+* Item Beschaffen: Auf dem Weg von der Basis zum Startpunkt baute die Figur Blöcke deines Hauses ab. Auf dem Weg gräbt und setzt sie jetzt nichts mehr. Gibt es keinen freien Weg, endet der Auftrag und sagt es.
+~ Item Beschaffen: Liegt alles im Lager, bleibt die Figur in der Basis und stellt es im Crafting Grid her, sonst an einer Werkbank in der Basis.
+* AFK-Mining, Gehe zu, Abbauen, Folgen und Todespunkt: In der Nähe deiner Basis gräbt und baut Kyrox nicht mehr, auch wenn dein Haus grösser ist als die Eckpunkte. AFK-Mining läuft zuerst hinaus und sucht Erze weiter weg. Gibt es keinen freien Weg, sagt es das. Ohne markierte Basis gilt das rund um den Startpunkt.
+* Notbunker: Nahe der Basis läuft die Figur zuerst einige Blöcke weg, bevor sie den letzten Bunker baut. Blöcke der Basis schlägt sie dafür nie ab.
+* Werkzeug-Nachschub: Nach einem Auftrag an der Werkbank der Basis vergass die Figur beim nächsten Mal, ihre eigene Werkbank mitzunehmen.
+# AFK-Mining | Kein Graben rund um die Basis | 1 Block | 16 Blöcke | Home#MARGIN=16
 % Item Beschaffen | Dasselbe wird nicht nochmals bestellt während | 5 Minuten | 30 Minuten | Procure#ORDERED=30
 % Item Beschaffen | Eine angenommene Bestellung gilt als gescheitert nach | 60 Sekunden | 5 Minuten ohne neues Item | Procure#BEGUN=6000/1200
 

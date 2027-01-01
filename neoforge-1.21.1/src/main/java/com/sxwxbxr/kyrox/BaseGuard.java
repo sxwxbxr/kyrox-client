@@ -23,7 +23,7 @@ public final class BaseGuard {
     private static volatile Zone zone;
     /** The marked field, usually outside the base: no way is dug through it. */
     private static volatile Zone field;
-    /** Around the base: no way leads through what stands here, but the shelter and the own table are free. */
+    /** Around the base, or around the start point without one: Baritone neither digs nor builds here, but the shelter and the own table are free. */
     private static volatile Zone margin;
     private static long told;
     /** A plant of the marked field, only while it is clicked. */
@@ -63,10 +63,22 @@ public final class BaseGuard {
         return around != null && around.contains(x, y, z) || spared(x, y, z);
     }
 
+    /** In the margin, where a house can be larger than its marks. */
+    public static boolean around(int x, int y, int z) {
+        Zone around = margin;
+        return around != null && around.contains(x, y, z);
+    }
+
+    /** Closer to the base than a few blocks. */
+    public static boolean beside(int x, int y, int z) {
+        Zone house = zone;
+        return house != null && house.grow(2, 2, 2).contains(x, y, z);
+    }
+
     /** Where no own table or chest is put down: closer to the base than a few blocks, between the plants, on foreign land. */
     public static boolean spared(int x, int y, int z) {
-        Zone plants = field, house = zone;
-        return house != null && house.grow(2, 2, 2).contains(x, y, z) || plants != null && plants.contains(x, y, z) || foreign.has(ChunkPos.asLong(x >> 4, z >> 4));
+        Zone plants = field;
+        return beside(x, y, z) || plants != null && plants.contains(x, y, z) || foreign.has(ChunkPos.asLong(x >> 4, z >> 4));
     }
 
     /** No block here is broken or placed. */
@@ -112,7 +124,9 @@ public final class BaseGuard {
 
     /** The last safeguard, whoever asks. */
     public static boolean refusesDigging(BlockPos at) {
-        return !at.equals(except) && closed(at.getX(), at.getY(), at.getZ()) && refused("dig", at);
+        if (at.equals(except)) return false;
+        // Baritone should not even try around the base; that it does means its costs did not take hold.
+        return (closed(at.getX(), at.getY(), at.getZ()) || BaritoneLink.digging() && avoided(at.getX(), at.getY(), at.getZ())) && refused("dig", at);
     }
 
     /** Only what opens a window or a door may be clicked. */

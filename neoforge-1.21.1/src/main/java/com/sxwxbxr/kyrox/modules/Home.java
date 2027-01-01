@@ -171,9 +171,11 @@ public final class Home extends Module {
         return z == null ? null : z.grow(1, 0, 0);
     }
 
-    /** Where neither a way nor an order digs. */
+    /** Where Baritone does not dig; without a marked base around the place to come home to. */
     public Zone margin() {
         Zone z = walls();
+        Zone.Spot gate = z == null ? target() : null;
+        if (gate != null) z = new Zone(gate.x(), gate.y(), gate.z(), gate.x(), gate.y(), gate.z(), gate.dimension());
         return z == null ? null : z.grow(MARGIN, MARGIN, MARGIN);
     }
 
@@ -554,9 +556,11 @@ public final class Home extends Module {
         return s.getBlock() instanceof net.minecraft.world.level.block.CraftingTableBlock || grid(s) && s.getValues().entrySet().stream().noneMatch(e -> e.getKey().getName().equals("active") && e.getValue().equals(false));
     }
 
+    private static final java.util.regex.Pattern GRID = java.util.regex.Pattern.compile("refinedstorage:(\\w+_)?crafting_grid");
+
     /** A Crafting Grid of Refined Storage. */
     static boolean grid(net.minecraft.world.level.block.state.BlockState s) {
-        return BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString().matches("refinedstorage:(\\w+_)?crafting_grid");
+        return GRID.matcher(BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString()).matches();
     }
 
     /** What stands in the base to craft at or to smelt in, as far as it is loaded. */

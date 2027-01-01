@@ -312,7 +312,7 @@ public final class AutoFight extends Module {
         boolean deadly = soon > 0 && Weapons.health(p) <= soon + poison(p) + 1 && !Modules.SHELTER.running() && !Control.playerSteers();
         // Knocked into the air by an arrow it can build as soon as it has landed.
         if (deadly && !p.onGround()) hanging = hung + 1;
-        if (deadly && Modules.SHELTER.canBuild(p)) {
+        if (deadly && Modules.SHELTER.canBuild(p, true)) {
             Kyrox.LOG.info("Cover before the next hit gets deadly");
             covered = now + 100;
             defending = true;

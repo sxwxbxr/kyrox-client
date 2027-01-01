@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.BaseGuard;
 import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Hands;
 import com.sxwxbxr.kyrox.Kyrox;
@@ -53,8 +54,14 @@ final class Surface {
     private boolean footing(LocalPlayer p) {
         BlockPos below = p.blockPosition().below();
         if (!p.level().getBlockState(below).canBeReplaced()) return true;
+        if (beside(below)) return false;
         Hands.take(this, p);
         return Shelter.put(p, below, Modules.SHELTER.materials(p));
+    }
+
+    /** So close to the base nothing is dug or placed. */
+    private static boolean beside(BlockPos at) {
+        return BaseGuard.beside(at.getX(), at.getY(), at.getZ());
     }
 
     private static boolean solid(LocalPlayer p, BlockPos at) {
@@ -70,10 +77,11 @@ final class Surface {
     private static int work(LocalPlayer p, BlockPos feet, BlockPos step) {
         int n = solid(p, step) ? 0 : 1;
         // In the middle of a lake there is nothing to put a block against.
-        if (n > 0 && java.util.Arrays.stream(Direction.values()).noneMatch(d -> solid(p, step.relative(d)))) return -1;
+        if (n > 0 && (beside(step) || java.util.Arrays.stream(Direction.values()).noneMatch(d -> solid(p, step.relative(d))))) return -1;
         for (BlockPos at : room(feet, step)) {
             if (p.level().getFluidState(at).is(FluidTags.LAVA)) return -1;
             if (!solid(p, at)) continue;
+            if (beside(at)) return -1;
             if (p.level().getBlockState(at).getDestroySpeed(p.level(), at) < 0) return -1;
             for (Direction d : Direction.values()) if (p.level().getFluidState(at.relative(d)).is(FluidTags.LAVA)) return -1;
             n += 2;
@@ -176,6 +184,7 @@ final class Surface {
                 Control.move(0, 0, true, false);
                 return true;
             }
+            if (beside(at)) return true;
             Hands.take(this, p);
             digging = true;
             dig(p, at);

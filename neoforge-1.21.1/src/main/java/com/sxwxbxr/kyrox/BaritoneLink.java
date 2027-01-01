@@ -129,6 +129,12 @@ public final class BaritoneLink {
         Api.leave(x, y, z);
     }
 
+    /** Out of this area to any side. */
+    public static void outside(com.sxwxbxr.kyrox.core.Zone area) {
+        job = () -> outside(area);
+        Api.outside(area);
+    }
+
     /** Out of the water to the nearest dry place. */
     public static void dry() {
         job = BaritoneLink::dry;
@@ -237,6 +243,19 @@ public final class BaritoneLink {
 
         static void leave(int x, int y, int z) {
             main().getCustomGoalProcess().setGoalAndPath(new GoalRunAway(6, new net.minecraft.core.BlockPos(x, y, z)));
+        }
+
+        static void outside(com.sxwxbxr.kyrox.core.Zone area) {
+            main().getCustomGoalProcess().setGoalAndPath(new Goal() {
+                @Override public boolean isInGoal(int x, int y, int z) {
+                    return !area.contains(x, y, z);
+                }
+
+                @Override public double heuristic(int x, int y, int z) {
+                    // About the ticks that a block takes at a run.
+                    return isInGoal(x, y, z) ? 0 : 3.5 * (1 + Math.min(Math.min(x - area.x1(), area.x2() - x), Math.min(z - area.z1(), area.z2() - z)));
+                }
+            });
         }
 
         static void level(int y) {

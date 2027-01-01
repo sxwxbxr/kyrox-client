@@ -167,6 +167,7 @@ public final class SelfTest {
             part(parts, "making", this::making);
             part(parts, "indoors", this::indoors);
             part(parts, "machines", this::machines);
+            part(parts, "largehouse", this::largeHouse);
             part(parts, "home", () -> home(parts.contains("long") ? 30 : 10));
             part(parts, "park", this::park);
             part(parts, "phone", this::phone);
@@ -2321,13 +2322,15 @@ public final class SelfTest {
                 cmd("setblock 14 -60 3 refinedstorage:external_storage[direction=east]");
                 cmd("setblock 12 -60 3 refinedstorage:grid");
             }
-            cmd("fill 19 -60 -4 24 -56 4 stone");
-            cmd("fill 20 -60 -3 23 -57 3 diamond_ore");
-            // Far enough from the base to dig out of it.
             cmd("fill 36 -60 -6 48 -52 6 " + (kind.equals("deep") ? "stone" : "air"));
             if (kind.equals("deep")) cmd("fill 40 -60 -1 43 -58 1 diamond_ore");
+            else {
+                // Farther off than the margin, in which nothing is dug.
+                cmd("fill 39 -60 -4 44 -56 4 stone");
+                cmd("fill 40 -60 -3 43 -57 3 diamond_ore");
+            }
             cmd(kind.equals("deep") ? "fill 39 -60 0 39 -59 0 air" : "say near");
-            cmd(kind.equals("deep") ? "tp @p 39.5 -60 0.5" : "tp @p 17.5 -60 0.5");
+            cmd(kind.equals("deep") ? "tp @p 39.5 -60 0.5" : "tp @p 37.5 -60 0.5");
             sleep(20);
             Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
             for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], kind.equals("typed") ? "" : marks[i + 1]);
@@ -2339,7 +2342,7 @@ public final class SelfTest {
             turn("afkmining", true);
             sleep(60);
             boolean started = get(() -> m("afkmining").enabled.value);
-            if (kind.equals("buried")) cmd("fill 18 -60 -4 18 -56 4 stone");
+            if (kind.equals("buried")) cmd("fill 38 -60 -4 38 -56 4 stone");
             if (kind.equals("time")) cmd("give @p raw_iron 320");
             if (kind.equals("nothing")) cmd("give @p cooked_beef 64");
             if (kind.equals("full") || kind.equals("shut") || kind.equals("typed") || kind.equals("buried") || kind.equals("deep")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
@@ -2367,6 +2370,12 @@ public final class SelfTest {
             String at = get(() -> p() == null ? "gone" : p().blockPosition().toShortString());
             check("way home, " + kind + ", run " + round, started && left && back && fine && changed.isEmpty(), "started " + started + ", left " + left + ", back " + back + ", changed " + changed + ", at " + at + ", end " + end);
             if (started && left && back && fine && changed.isEmpty()) good++;
+            if (kind.equals("time")) {
+                boolean shut = until(() -> Modules.SHELTER.closed(), 20);
+                var all = get(SelfTest::land);
+                var close = all.keySet().stream().filter(b -> b.getX() >= 3 && b.getX() < 18 && Math.abs(b.getZ()) < 9 && b.getY() >= -60 && !all.get(b).defaultBlockState().isAir() && !before.containsKey(b)).toList();
+                check("the shelter stands off the base", shut && close.isEmpty(), "closed " + shut + ", too close " + close + ", at " + get(() -> p().blockPosition().toShortString()));
+            }
             if (kind.equals("hungry") || kind.equals("grid")) {
                 set("heimkehr", "suche", "bread");
                 sleep(5);
@@ -2869,6 +2878,52 @@ public final class SelfTest {
         }
         for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
         on(() -> MC().setScreen(null));
+        // The orders above worked at what stands in the base and left it there; an own table still has to go.
+        cmd("recipe give @p *");
+        restock("after an order in the base", true, null, List.of("iron_ingot 3", "stick 2", "crafting_table"), "crafting_table 1", "iron_ingot 0");
+    }
+
+    /** A house five blocks larger than its marks: whatever Baritone is told in it, it goes through the door or stays. */
+    private void largeHouse() throws Exception {
+        String[] marks = {"ecke1", "8 -60 -3 overworld", "ecke2", "14 -57 3 overworld", "start", "-2 -60 0 overworld", "lager1", "10 -60 -3 overworld", "lager2", "14 -60 1 overworld"};
+        for (String kind : List.of("mining, door", "mining, shut", "mining, only the start point", "going, door", "going, shut")) {
+            plain(marks);
+            equip(true);
+            cmd("fill 2 -61 -9 20 -51 9 stone_bricks hollow");
+            if (kind.endsWith("door")) {
+                cmd("setblock 2 -60 0 oak_door[half=lower,facing=east]");
+                cmd("setblock 2 -59 0 oak_door[half=upper,facing=east]");
+            }
+            // One vein right behind the wall, one farther off than the margin.
+            // Grass below them would turn into dirt by itself.
+            cmd("fill 22 -61 -1 23 -61 1 dirt");
+            cmd("fill 40 -61 -1 42 -61 1 dirt");
+            cmd("fill 22 -60 -1 23 -59 1 diamond_ore");
+            cmd("fill 40 -60 -1 42 -59 1 diamond_ore");
+            cmd("tp @p 11.5 -60 0.5");
+            sleep(20);
+            boolean only = kind.contains("only"), mining = kind.startsWith("mining"), open = kind.endsWith("door");
+            for (int i = 0; i < marks.length; i += 2) if (!only || marks[i].equals("start")) set("heimkehr", marks[i], only ? "11 -60 0 overworld" : marks[i + 1]);
+            set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
+            set("ziel", "ziel", "36 -60 0");
+            sleep(10);
+            var before = get(SelfTest::land);
+            turn("heimkehr", true);
+            if (mining) turn("afkmining", true);
+            else on(() -> Modules.run("ziel", p()));
+            boolean out = until(() -> mining ? count0or(net.minecraft.world.item.Items.DIAMOND) > 0 : p().getX() > 34, open ? 90 : 15);
+            String end = parked();
+            var now = get(SelfTest::land);
+            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at)).toList();
+            boolean fine = out == open && changed.isEmpty() && (!mining || open || end.contains("ohne zu graben")) && get(() -> p() != null && p().isAlive());
+            check("a house larger than its marks, " + kind, fine, "out " + out + ", changed " + changed.size() + " " + changed.stream().limit(4).map(at -> at.toShortString() + " " + before.get(at) + " to " + now.get(at)).toList() + ", at " + get(() -> p() == null ? "gone" : p().blockPosition().toShortString()) + ", end " + end);
+            turn("afkmining", false);
+            on(() -> Modules.run("stopp", p()));
+            sleep(10);
+        }
+        // Higher than what the other parts clear.
+        cmd("fill 2 -60 -9 20 -51 9 air");
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
     }
 
     /** What the other parts leave out: material from a backpack and AE2, more ores, more machines of a kind and more than a stack. */

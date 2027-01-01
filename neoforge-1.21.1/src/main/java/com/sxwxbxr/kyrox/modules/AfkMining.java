@@ -16,6 +16,7 @@ import com.sxwxbxr.kyrox.core.Afk;
 import com.sxwxbxr.kyrox.core.Damage;
 import com.sxwxbxr.kyrox.core.Phone;
 import com.sxwxbxr.kyrox.core.Setting;
+import com.sxwxbxr.kyrox.core.Zone;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
@@ -82,6 +83,14 @@ public final class AfkMining extends Module {
     private int gone;
     /** Why the work has ended and since when, while the player waits in the shelter; else null. */
     private String parked;
+    private static final String NO_EXIT = "Kein Weg aus der Basis hinaus, ohne zu graben. Öffne eine Tür oder einen Durchgang, oder starte weiter weg";
+    /** Ticks for the way out of the margin. */
+    private static final int LONGEST_WAY = 2400;
+    /** On the way out of the margin around the base, for so many ticks, and for so many of them without a way. */
+    private boolean outward;
+    private int onWay, lost;
+    /** Ticks on the way to a place for the last shelter, -1 once that is over. */
+    private int aside;
     private String cause;
     /** Why it goes home. */
     private String errand = "";
@@ -138,10 +147,36 @@ public final class AfkMining extends Module {
 
     private void work() {
         if (hunting()) prey.again();
-        else {
-            if (prey != null) BaritoneLink.gentle(false);
+        else if (inside(MC.player)) {
+            if (!outward) lost = onWay = 0;
+            outward = true;
+            BaritoneLink.gentle(true);
+            BaritoneLink.outside(Modules.HOME.margin());
+        } else {
+            if (prey != null || outward) BaritoneLink.gentle(false);
+            outward = false;
             BaritoneLink.mine(blocks());
         }
+    }
+
+    /** So close to the base that nothing may be dug. */
+    private static boolean inside(LocalPlayer p) {
+        var z = Modules.HOME.margin();
+        return z != null && z.dimension().equals(p.level().dimension().location().getPath()) && z.contains(p.getBlockX(), p.getBlockY(), p.getBlockZ());
+    }
+
+    /** Walks out of the margin before it mines. @return whether it goes on */
+    private boolean outward(LocalPlayer p) {
+        if (!inside(p)) {
+            BaritoneLink.stop();
+            work();
+            return true;
+        }
+        onWay++;
+        if (BaritoneLink.working()) return onWay < LONGEST_WAY;
+        // One search that finds nothing can be a door that just closed or a chunk that is not there yet.
+        if (++lost % 40 == 20) work();
+        return lost < 140;
     }
 
     /** @return why gathering is over, null while it goes on */
@@ -277,7 +312,7 @@ public final class AfkMining extends Module {
         running = true;
         Modules.MESSAGE.begin();
         started = System.currentTimeMillis();
-        low = standing = false;
+        low = standing = outward = false;
         visited = 0;
         mined = blocks();
         self = p;
@@ -449,6 +484,18 @@ public final class AfkMining extends Module {
             // Finished or without a path counts faster than standing at a hard block.
             idle += BaritoneLink.working() ? 1 : 10;
         }
+        if (outward && !busy && drying == 0 && detour == 0) {
+            idle = 0;
+            if (!outward(p)) {
+                BaritoneLink.gentle(false);
+                outward = false;
+                park(p, NO_EXIT);
+                // Shut in by the house already, and leaving the world would be no help.
+                standing = true;
+                parked = parked.replace("Bewegen öffnet den Bunker.", "Die Figur bleibt stehen, Bewegen beendet das.");
+                return;
+            }
+        }
         if (Modules.RESTOCK.fetching() && (restarts > 1 || !tools(p))) Modules.RESTOCK.giveUp();
         if (!busy && !blocks().equals(mined)) {
             mined = blocks();
@@ -586,7 +633,9 @@ public final class AfkMining extends Module {
         parked = "AFK-Mining gestoppt um " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ": " + why + ". Bewegen öffnet den Bunker.";
         cause = why;
         tries = 0;
-        built = standing = false;
+        built = standing = outward = false;
+        aside = 0;
+        BaritoneLink.gentle(false);
         Kyrox.LOG.info("AFK mining stopped: {}, at {}", why, p.blockPosition().toShortString());
         depot.stop(p);
         BaritoneLink.stop();
@@ -599,6 +648,25 @@ public final class AfkMining extends Module {
         if (cause.startsWith(TIME_UP) || cause.startsWith(Afk.NO_WAY)) Modules.MESSAGE.tell(Phone.Event.DONE, "Fertig nach #", "AFK-Mining fertig", cause + ". " + waits);
         else if (cause.startsWith(Afk.FULL_UP)) Modules.MESSAGE.tell(Phone.Event.FULL, "Inventar voll nach #", "Inventar voll", cause + ". " + waits);
         else Modules.MESSAGE.tell(Phone.Event.STOPPED, walled ? "Eingemauert, wartet auf dich" : standing ? "Gestoppt, wartet in der Basis" : "Gestoppt, steht ungeschützt", "AFK-Mining gestoppt", cause + ". " + waits);
+    }
+
+    /** The shelter belongs a few blocks away from the base. @return whether it still walks there */
+    private boolean stepsAside(LocalPlayer p) {
+        Zone walls = Modules.HOME.walls();
+        if (walls == null || aside < 0) return false;
+        Zone near = walls.grow(3, 3, 3);
+        boolean there = !near.dimension().equals(p.level().dimension().location().getPath()) || !near.contains(p.getBlockX(), p.getBlockY(), p.getBlockZ());
+        if (!there && aside == 0) {
+            BaritoneLink.gentle(true);
+            BaritoneLink.outside(near);
+        }
+        if (!there && ++aside < 200 && (aside < 40 || BaritoneLink.working())) return true;
+        if (aside > 0) {
+            BaritoneLink.stop();
+            BaritoneLink.gentle(false);
+        }
+        aside = -1;
+        return false;
     }
 
     private void guard(LocalPlayer p) {
@@ -626,9 +694,10 @@ public final class AfkMining extends Module {
         }
         built = false;
         if (shelter.running() || Modules.AUTO_FIGHT.defending()) return;
+        if (tries == 0 && stepsAside(p)) return;
         tries++;
         // A moment to land or to finish a step; when it must not leave, again every five seconds.
-        if (tries % 100 < 40 && shelter.canBuild(p) && !p.isUnderWater() && !p.isInLava()) {
+        if (tries % 100 < 40 && shelter.canBuild(p, true) && !p.isUnderWater() && !p.isInLava()) {
             shelter.stay(p);
             built = true;
             tries = 40;
