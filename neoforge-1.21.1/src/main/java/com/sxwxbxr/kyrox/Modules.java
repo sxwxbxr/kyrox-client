@@ -138,6 +138,11 @@ public final class Modules {
         boolean ours = AFK_MINING.enabled.value || HOME.running() || PROCURE.running() || BaritoneLink.ours();
         // Commands the player types into Baritone only keep off the base itself.
         BaseGuard.set(HOME.walls(), ours ? HOME.margin() : null, HOME.field(), ok && (ours || BaritoneLink.working()), PROCURE.running());
+        try {
+            if (ok && !MESSAGE.failed) MESSAGE.count(p);
+        } catch (RuntimeException | LinkageError e) {
+            failed(MESSAGE, e);
+        }
         for (Module m : ALL) {
             while (m.key.consumeClick()) if (ok) pressed(m, p);
             try {

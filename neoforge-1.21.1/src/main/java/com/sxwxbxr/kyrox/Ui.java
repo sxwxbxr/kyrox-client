@@ -58,6 +58,16 @@ final class Ui {
         g.pose().scale(1 / gui, 1 / gui, 1);
     }
 
+    /** For a picture of its own, drawn in pixels already. */
+    Ui(GuiGraphics g, int width, int height, double u) {
+        this.g = g;
+        this.seconds = 0;
+        this.width = width;
+        this.height = height;
+        this.u = u;
+        g.pose().pushPose();
+    }
+
     /** Follows Minecraft's GUI scale (4 is large) as long as the window has room for the layout. */
     static double scale(int width, int height, int guiScale) {
         for (double s : SCALES) if (s <= guiScale / 2.0 && width / s >= 1120 && height / s >= 640) return s;

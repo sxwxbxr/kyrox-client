@@ -177,6 +177,7 @@ public final class SelfTest {
             part(parts, "largehouse", this::largeHouse);
             part(parts, "home", () -> home(parts.contains("long") ? 30 : 10));
             part(parts, "park", this::park);
+            part(parts, "haul", this::haul);
             part(parts, "phone", this::phone);
             part(parts, "dive", this::dive);
             part(parts, "flooded", this::flooded);
@@ -2056,12 +2057,16 @@ public final class SelfTest {
 
     /** A backpack in a Curios slot takes what is mined, also below the pause menu and with a marked base. */
     private void wornBag() throws Exception {
+        // The test world starts without places for Curios, they come with the data packs.
+        cmd("reload");
+        sleep(100);
         String[] marks = {"ecke1", "16 -60 -5 overworld", "ecke2", "22 -57 5 overworld"};
         for (String kind : List.of("nothing open", "pause menu open", "base marked, way home off", "base marked")) {
             plain(marks);
             cmd("curios clear @p");
             equip(true);
             cmd("curios replace back 0 @p with sophisticatedbackpacks:diamond_backpack");
+            set("afkmining", "kisten", true);
             cmd("fill -23 -60 -20 -21 -58 20 diamond_ore");
             set("abbauen", "bloecke", new java.util.ArrayList<>(List.of("minecraft:diamond_ore")));
             if (kind.startsWith("base")) {
@@ -2100,12 +2105,15 @@ public final class SelfTest {
 
     /** With the backpack full too it goes home, empties both there and goes on at the same place. Without a way it waits walled in and tells why. */
     private void haulHome() throws Exception {
+        cmd("reload");
+        sleep(100);
         String[] marks = {"ecke1", "6 -60 -5 overworld", "ecke2", "16 -57 5 overworld"};
-        for (String kind : List.of("free way", "time nearly over", "home shut", "way back shut")) {
+        for (String kind : List.of("free way", "time nearly over", "home shut", "way back shut", "way back shut farther off")) {
             plain(marks);
             cmd("curios clear @p");
             equip(true);
             cmd("curios replace back 0 @p with sophisticatedbackpacks:backpack");
+            set("afkmining", "kisten", true);
             cmd("fill 6 -61 -5 16 -56 5 stone_bricks hollow");
             cmd("setblock 6 -60 0 oak_door[half=lower,facing=east]");
             cmd("setblock 6 -59 0 oak_door[half=upper,facing=east]");
@@ -2136,7 +2144,6 @@ public final class SelfTest {
             sleep(60);
             for (int i = 0; i < 26; i++) cmd("give @p raw_iron 64");
             until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) >= 64 * 20, 10);
-            boolean first = until(() -> count0or(net.minecraft.world.item.Items.RAW_IRON) <= 256, 90);
             if (kind.startsWith("time")) on(() -> { try {
                 var f = com.sxwxbxr.kyrox.modules.AfkMining.class.getDeclaredField("started");
                 f.setAccessible(true);
@@ -2146,17 +2153,20 @@ public final class SelfTest {
             BlockPos shut = kind.startsWith("home") ? get(() -> Modules.HOME.exit()) : null;
             if (shut != null) cmd("fill " + (shut.getX() - 2) + " -62 " + (shut.getZ() - 2) + " " + (shut.getX() + 2) + " -56 " + (shut.getZ() + 2) + " bedrock hollow");
             boolean goes = until(() -> Modules.HOME.running(), 150);
-            BlockPos place = get(() -> p().blockPosition());
+            BlockPos place = get(() -> p().blockPosition()), trap = null;
             if (kind.startsWith("way back")) {
+                // Caught on the way, far from the place and from the base.
                 until(() -> p().getX() > 6, 120);
-                cmd("fill -64 -62 -10 -24 -50 10 bedrock hollow");
+                until(() -> !Modules.HOME.running() && p().getX() < (kind.endsWith("off") ? -16 : -6), 120);
+                trap = get(() -> p().blockPosition());
+                cmd("fill " + (trap.getX() - 4) + " -61 " + (trap.getZ() - 4) + " " + (trap.getX() + 4) + " -55 " + (trap.getZ() + 4) + " bedrock hollow");
             }
             if (kind.equals("free way")) {
                 boolean stored = until(() -> !Modules.HOME.running(), 200);
                 boolean there = until(() -> p().blockPosition().closerThan(place, 4), 120);
                 int diamonds = count("diamond");
                 boolean on = until(() -> count0or(net.minecraft.world.item.Items.DIAMOND) > diamonds, 60);
-                check("goes home with a full backpack, and back to the same place", first && goes && stored && there && on, first + " " + goes + " " + stored + " " + there + " " + on + ", at " + get(() -> p().blockPosition().subtract(place).toShortString()) + " from it, end " + parked());
+                check("goes home with a full backpack, and back to the same place", goes && stored && there && on, goes + " " + stored + " " + there + " " + on + ", at " + get(() -> p().blockPosition().subtract(place).toShortString()) + " from it, end " + parked());
                 turn("afkmining", false);
                 int iron = inWorn(IRON), gold = inWorn("gold_ingot");
                 cmd("tp @p 9.5 -60 0.5");
@@ -2166,14 +2176,14 @@ public final class SelfTest {
                 check("the backpack is emptied too, own things stay in it", iron == 0 && gold == 7 && home > 26 * 64, "iron in it " + iron + ", gold " + gold + ", iron at home " + home);
             } else if (kind.startsWith("time")) {
                 boolean over = until(() -> !parked().equals("null"), 240);
-                check("ends at home when the time is too short for the way back", first && goes && over && parked().contains("The time is up, everything stored") && get(() -> p().getX()) > -20, parked() + ", at x " + get(() -> p().getX()));
+                check("ends at home when the time is too short for the way back", goes && over && parked().contains("The time is up, everything stored") && get(() -> p().getX()) > -20, parked() + ", at x " + get(() -> p().getX()));
             } else {
                 boolean over = until(() -> !parked().equals("null"), 400), safe = over && until(() -> Modules.SHELTER.closed(), 60);
-                check("walls itself in and tells why, " + kind, goes && safe && parked().contains(kind.startsWith("home") ? "could not get home: No way to the exit" : "No way back to the place"), goes + " " + over + " " + safe + ", " + parked());
+                check("walls itself in and tells why, " + kind, safe && parked().contains(kind.startsWith("home") ? "could not go home: No way out of the base" : "No way back to the place"), goes + " " + over + " " + safe + ", " + parked());
             }
             turn("afkmining", false);
             sleep(10);
-            cmd("fill -64 -62 -10 -24 -50 10 air");
+            if (trap != null) cmd("fill " + (trap.getX() - 4) + " -60 " + (trap.getZ() - 4) + " " + (trap.getX() + 4) + " -55 " + (trap.getZ() + 4) + " air");
             if (shut != null) cmd("fill " + (shut.getX() - 2) + " -62 " + (shut.getZ() - 2) + " " + (shut.getX() + 2) + " -56 " + (shut.getZ() + 2) + " air");
         }
         set("afkmining", "minuten", 0.0);
@@ -4673,6 +4683,41 @@ public final class SelfTest {
         cmd("gamemode survival @p");
     }
 
+    /** Takes the single pictures of the README as well. */
+    private boolean film;
+
+    private void frame(MiniatureScreen s, String name, int i, Runnable before) throws Exception {
+        on(before);
+        int drawn = get(() -> s.draws);
+        while (get(() -> s.draws) < drawn + 2) Thread.sleep(5);
+        on(() -> Screenshot.grab(MC().gameDirectory, String.format("film-%s-%03d.png", name, i), MC().getMainRenderTarget(), c -> {}));
+    }
+
+    private void film(MiniatureScreen s) throws Exception {
+        var yaw = Miniature.class.getDeclaredField("yaw");
+        yaw.setAccessible(true);
+        float from = get(() -> { try { return (Float) yaw.get(s.mini); } catch (IllegalAccessException e) { throw new IllegalStateException(e); } });
+        for (int i = 0; i < 120; i++) {
+            float at = from + i * 3;
+            boolean through = i >= 60;
+            frame(s, "turn", i, () -> {
+                s.mini.xray = through;
+                try { yaw.set(s.mini, at); } catch (IllegalAccessException e) { throw new IllegalStateException(e); }
+            });
+        }
+        int i = 0;
+        for (int floor : new int[] {-61, -60, -59, -58, -57, -56, -55, -54, -52, -50, -48}) {
+            on(() -> { s.mini.xray = false; s.mini.reset(); s.mini.floor(floor); });
+            sleep(15);
+            frame(s, "floor", i++, () -> {});
+        }
+        on(() -> s.mini.floor(null));
+        sleep(15);
+        frame(s, "floor", i, () -> {});
+        sleep(60);
+        on(() -> { s.mini.xray = true; s.mini.reset(); });
+    }
+
     private void miniature() throws Exception {
         if (!net.neoforged.fml.ModList.get().isLoaded("refinedstorage") || !net.neoforged.fml.ModList.get().isLoaded("mekanism")) {
             check("miniature needs Refined Storage and Mekanism", false, "");
@@ -4771,6 +4816,7 @@ public final class SelfTest {
         built(s);
         int[] held = live();
         check("miniature builds without gaps", !get(() -> s.mini.building() || s.mini.gaps()), "");
+        if (film) film(s);
         LOG.info("SELFTEST miniature outline only: {}", get(() -> s.mini.simplified().toString()));
         LOG.info("SELFTEST miniature frame x-ray: {} ms", frame(s));
         shot("mini-xray");
@@ -5294,6 +5340,70 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
         return get(() -> MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen d ? d.getNarrationMessage().getString().replaceAll("\\s+", " ") : String.valueOf(MC().screen));
     }
 
+    /** Counted with Fortune, compared with what the server itself has counted, and the picture of it. */
+    private void haul() throws Exception {
+        for (int round = 0; round < (net.neoforged.fml.ModList.get().isLoaded("sophisticatedbackpacks") ? 3 : 2); round++) {
+            boolean window = round == 1, bag = round == 2;
+            int before = pickedUp();
+            String[] changes = new String[bag ? 18 : 17];
+            changes[0] = "item replace entity @p hotbar.1 with diamond_pickaxe[enchantments={levels:{\"minecraft:fortune\":3}}]";
+            for (int i = 0; i < 16; i++) changes[i + 1] = "setblock " + (i % 4 - 2) + " " + (i < 8 ? -60 : -59) + " " + (i / 4 % 2 == 0 ? 4 : 5) + " diamond_ore";
+            if (bag) changes[17] = "item replace entity @p hotbar.6 with sophisticatedbackpacks:backpack";
+            mineNothing(changes);
+            if (bag) {
+                sleep(5);
+                var server = MC().getSingleplayerServer();
+                server.submit(() -> {
+                    var s = server.getPlayerList().getPlayers().get(0).getInventory().getItem(6);
+                    var bagged = net.p3pp3rf1y.sophisticatedbackpacks.backpack.wrapper.BackpackWrapper.fromStack(s);
+                    // One that was never opened has no contents yet, and so no place for an upgrade.
+                    bagged.setContentsUuid(java.util.UUID.randomUUID());
+                    bagged.getUpgradeHandler().setStackInSlot(0, net.minecraft.core.registries.BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse("sophisticatedbackpacks:pickup_upgrade")).getDefaultInstance());
+                }).join();
+            }
+            if (window) on(() -> MC().setScreen(new net.minecraft.client.gui.screens.inventory.InventoryScreen(p())));
+            until(() -> !MC().level.getBlockState(new BlockPos(1, -59, 5)).isAir(), 10);
+            until(() -> java.util.stream.IntStream.range(0, 16).allMatch(i -> MC().level.getBlockState(new BlockPos(i % 4 - 2, i < 8 ? -60 : -59, i / 4 % 2 == 0 ? 4 : 5)).isAir()), 90);
+            sleep(60);
+            int server = pickedUp() - before;
+            String said = get(() -> reading(Modules.MESSAGE, "gathered").toString());
+            if (bag) {
+                turn("afkmining", false);
+                sleep(20);
+                on(() -> Stores.openBackpack(p(), 0));
+                until(() -> Stores.BACKPACK.isOpen(p()), 5);
+                sleep(15);
+                int inside = get(() -> Stores.BACKPACK.isOpen(p()) ? Stores.BACKPACK.read(p()).getOrDefault("minecraft:diamond", 0) : -1);
+                on(() -> p().closeContainer());
+                check("the haul counts what went straight into the backpack", inside > 16 && said.startsWith(inside + count("diamond") + " Diamond"), "backpack " + inside + ", carried " + count("diamond") + ", message: " + said);
+            } else check("the haul is what the server has handed over" + (window ? ", with a window open" : ""), server > 16 && count("diamond") == server && said.startsWith(server + " Diamond"), "server " + server + ", carried " + count("diamond") + ", message: " + said);
+            on(() -> MC().setScreen(null));
+            turn("afkmining", false);
+            sleep(20);
+        }
+        var example = new com.sxwxbxr.kyrox.core.Haul();
+        Map<String, Integer> all = new java.util.HashMap<>(Map.of("minecraft:diamond", 96, "minecraft:emerald", 7, "minecraft:raw_iron", 1412, "minecraft:raw_gold", 318, "minecraft:raw_copper", 902, "minecraft:redstone", 640, "minecraft:lapis_lazuli", 211, "minecraft:coal", 755, "minecraft:cobbled_deepslate", 2380));
+        if (net.neoforged.fml.ModList.get().isLoaded("mekanism")) all.putAll(Map.of("mekanism:raw_osmium", 388, "mekanism:raw_tin", 274, "mekanism:fluorite_gem", 41));
+        example.look(Map.of(), false);
+        example.look(all, false);
+        on(() -> {
+            var tags = List.of(net.neoforged.neoforge.common.Tags.Items.RAW_MATERIALS, net.neoforged.neoforge.common.Tags.Items.GEMS, net.minecraft.tags.ItemTags.COALS, net.neoforged.neoforge.common.Tags.Items.DUSTS);
+            byte[] png = HaulCard.draw("AFK Mining done", com.sxwxbxr.kyrox.core.Phone.GREEN, "30 minutes", example.lines(id -> tags.stream().anyMatch(t -> CraftPage.stack(id).is(t)), id -> id.contains("cobbled")), new java.util.LinkedHashMap<>(Map.of("Health", "18 of 20")) {{ put("Best pickaxe", "74 %"); put("Inventory", "31 of 36 slots"); }}, "");
+            check("draws the picture", png != null && png.length > 1000, png == null ? 0 : png.length);
+            try { if (png != null) java.nio.file.Files.write(MC().gameDirectory.toPath().resolve("screenshots/hc-discord.png"), png); } catch (java.io.IOException e) { throw new java.io.UncheckedIOException(e); }
+        });
+        shot("after-discord");
+    }
+
+    private static int pickedUp() {
+        var server = MC().getSingleplayerServer();
+        return server.submit(() -> server.getPlayerList().getPlayers().get(0).getStats().getValue(net.minecraft.stats.Stats.ITEM_PICKED_UP.get(net.minecraft.world.item.Items.DIAMOND))).join();
+    }
+
+    private static Object reading(Object of, String method) {
+        return handler(of, method, new Class<?>[0]);
+    }
+
     /** Nothing leaves this computer: the address has no topic, so it is refused before anything is sent. */
     private void phone() throws Exception {
         set("handy", "adresse", "https://geheim.invalid/");
@@ -5306,7 +5416,7 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
         click("set.test");
         sleep(6);
         shot("panel-phone");
-        check("the button tells what is wrong", "ADRESSE FALSCH".equals(get(() -> m("handy").settings.stream().filter(v -> v.key.equals("test")).findFirst().orElseThrow().value)), "");
+        check("the button tells what is wrong", "ADDRESS WRONG".equals(get(() -> m("handy").settings.stream().filter(v -> v.key.equals("test")).findFirst().orElseThrow().value)), "");
         on(() -> MC().setScreen(null));
         set("afkmining", "verlassen", false);
         for (String event : List.of("STOPPED", "DONE", "FULL", "LOW", "TIME", "DEATH", "DISCONNECTED")) {

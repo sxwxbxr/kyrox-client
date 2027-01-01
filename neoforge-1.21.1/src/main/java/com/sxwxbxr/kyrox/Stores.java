@@ -15,6 +15,8 @@ import com.refinedmods.refinedstorage.common.support.resource.ItemResource;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Set;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -32,7 +34,10 @@ import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer;
 import net.p3pp3rf1y.sophisticatedbackpacks.network.BackpackOpenPayload;
+import net.p3pp3rf1y.sophisticatedbackpacks.network.RequestBackpackInventoryContentsPayload;
 import net.p3pp3rf1y.sophisticatedbackpacks.util.PlayerInventoryProvider;
+import net.p3pp3rf1y.sophisticatedcore.init.ModCoreDataComponents;
+import net.p3pp3rf1y.sophisticatedcore.network.ItemStackReference;
 
 /** Backpack and wireless storage carried by the player. Uses the window each mod opens for its own key, so the server needs nothing. */
 public enum Stores {
@@ -154,6 +159,13 @@ public enum Stores {
         return out;
     }
 
+    /** Asks for what the worn backpacks hold, like their tooltip does. @return the ones that will answer, and null for one that never does */
+    public static Set<String> ask(LocalPlayer p) {
+        Set<String> out = new HashSet<>();
+        BACKPACK.guard(() -> Backpack.ask(p, out));
+        return out;
+    }
+
     /** Plain items the open storage network has a pattern for. */
     public static Map<String, Integer> patterns(LocalPlayer p) {
         Map<String, Integer> out = new HashMap<>();
@@ -255,6 +267,16 @@ public enum Stores {
                 return false;
             });
             return out;
+        }
+
+        static void ask(LocalPlayer p, Set<String> out) {
+            PlayerInventoryProvider.get().runOnBackpacks(p, (stack, handler, identifier, slot) -> {
+                var id = stack.get(ModCoreDataComponents.STORAGE_UUID);
+                if (stack.has(ModCoreDataComponents.LINKED_STORAGE_ENDPOINT) || !MixinCheck.works("BackpackMixin")) out.add(null);
+                else if (id != null && out.add(id.toString()))
+                    PacketDistributor.sendToServer(new RequestBackpackInventoryContentsPayload(id, new ItemStackReference(ItemStackReference.EQUIPMENT_HANDLER, slot, handler, identifier)));
+                return false;
+            });
         }
 
         static boolean shows(AbstractContainerMenu m) {

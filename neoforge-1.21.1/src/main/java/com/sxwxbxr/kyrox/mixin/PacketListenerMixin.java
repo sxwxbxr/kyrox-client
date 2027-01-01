@@ -9,6 +9,8 @@ import net.minecraft.network.protocol.game.ClientboundDamageEventPacket;
 import net.minecraft.network.protocol.game.ClientboundLoginPacket;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.network.protocol.game.ClientboundSetHealthPacket;
+import net.minecraft.network.protocol.game.ClientboundTakeItemEntityPacket;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.Mixin;
@@ -41,6 +43,13 @@ class PacketListenerMixin {
     private void kyrox$noHitKnockback(ClientboundSetEntityMotionPacket packet, CallbackInfo ci) {
         var me = Minecraft.getInstance().player;
         if (Modules.ANTI_KNOCKBACK.active() && me != null && packet.getId() == me.getId()) ci.cancel();
+    }
+
+    /** After the thread check and before the item is gone. */
+    @Inject(method = "handleTakeItemEntity", at = @At(value = "INVOKE", ordinal = 0, target = "Lnet/minecraft/client/multiplayer/ClientLevel;getEntity(I)Lnet/minecraft/world/entity/Entity;"))
+    private void kyrox$picked(ClientboundTakeItemEntityPacket packet, CallbackInfo ci) {
+        var mc = Minecraft.getInstance();
+        if (mc.player != null && packet.getPlayerId() == mc.player.getId() && mc.level.getEntity(packet.getItemId()) instanceof ItemEntity e) Modules.MESSAGE.picked(e.getItem(), packet.getAmount());
     }
 
     @Inject(method = "handleAnimate", at = @At("TAIL"))

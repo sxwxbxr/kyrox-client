@@ -83,7 +83,7 @@ public final class AfkMining extends Module {
     private int gone;
     /** Why the work has ended and since when, while the player waits in the shelter; else null. */
     private String parked;
-    private static final String NO_EXIT = "No way out of the base without digging. Open a door or a passage, or start farther away";
+    private static final String NO_EXIT = "No way out of the base without digging. Open a door or a passage, or start farther away", NO_RETURN = "No way back to the place where it stopped mining";
     /** Ticks for the way out of the margin. */
     private static final int LONGEST_WAY = 2400;
     /** On the way out of the margin around the base, for so many ticks, and for so many of them without a way. */
@@ -375,7 +375,7 @@ public final class AfkMining extends Module {
             if (p.blockPosition().closerThan(face, NEARBY)) {
                 Modules.message("The place where it stopped is out of reach, AFK Mining goes on nearby");
                 mineOn();
-            } else park(p, "No way back to the place where it stopped mining");
+            } else park(p, NO_RETURN);
             return;
         }
         if (why.equals(Afk.FULL_UP) && depot.trouble() != null) why += " (" + depot.trouble() + ")";
@@ -527,7 +527,7 @@ public final class AfkMining extends Module {
             if (!outward(p)) {
                 BaritoneLink.gentle(false);
                 outward = false;
-                park(p, NO_EXIT);
+                park(p, face != null ? NO_RETURN : NO_EXIT);
                 Zone walls = Modules.HOME.walls();
                 // Elsewhere, as in an old mine or on an island, it needs the usual protection.
                 if (walls == null || !walls.contains(p.getBlockX(), p.getBlockY(), p.getBlockZ())) return;
@@ -671,7 +671,7 @@ public final class AfkMining extends Module {
 
     /** The work is over, the player stays in the world behind walls and the helpers go on watching. */
     private void park(LocalPlayer p, String why) {
-        parked = "AFK Mining stopped at " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ": " + why + ". Moving opens the shelter.";
+        parked = "AFK Mining stopped at " + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ": " + why + ". " + collected() + "Moving opens the shelter.";
         cause = why;
         tries = 0;
         built = standing = outward = false;
@@ -682,6 +682,11 @@ public final class AfkMining extends Module {
         BaritoneLink.stop();
         p.displayClientMessage(Component.literal(parked), false);
         untold = UNSURE;
+    }
+
+    private static String collected() {
+        String all = Modules.MESSAGE.gathered();
+        return all.isEmpty() ? "" : "Collected: " + all + ". ";
     }
 
     private void tellEnd(boolean walled) {

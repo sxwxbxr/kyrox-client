@@ -5,6 +5,7 @@
   "compatibilityLevel": "JAVA_21",
   "client": [
     "AnswerMixin",
+    "BackpackMixin",
     "BaritoneCostMixin",
     "BiomeSeed",
     "CactusMixin",
@@ -16,7 +17,6 @@
     "LivingEntityMixin",
     "LocalPlayerMixin",
     "MinecraftMixin",
-    "MinedMixin",
     "PacketListenerMixin",
     "PlayerMixin"
   ],

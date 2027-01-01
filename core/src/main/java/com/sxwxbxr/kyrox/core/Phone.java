@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.core;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
@@ -17,7 +18,7 @@ public final class Phone {
     public static final int BLUE = 0x2D81FF, GREEN = 0x3FD6B8, YELLOW = 0xFFC14D, RED = 0xFF6259;
 
     public enum Event {
-        STOPPED(YELLOW), DISCONNECTED(RED), DEATH(RED), LOW(YELLOW), FULL(YELLOW), DONE(GREEN);
+        STOPPED(YELLOW), DISCONNECTED(RED), DEATH(RED), LOW(YELLOW), FULL(YELLOW), DONE(GREEN), REPORT(BLUE);
 
         public final int color;
 
@@ -26,12 +27,13 @@ public final class Phone {
         }
     }
 
-    /** @param brief what the notification on the phone shows @param facts side by side below the text, in their order */
-    public record Note(String brief, String title, String text, int color, Map<String, String> facts, String version, java.time.Instant at) {}
+    /** @param brief what the notification on the phone shows @param facts side by side below the text, in their order @param picture a PNG, or null */
+    public record Note(String brief, String title, String text, int color, Map<String, String> facts, String version, java.time.Instant at, byte[] picture) {}
 
     /** Milliseconds between two messages about the same. */
     static final int PAUSE = 30000;
     private static final int TIMEOUT = 5_000;
+    private static final String PICTURE = "kyrox.png", LINE = "----KyroxMessage7d1f0c2a";
     /** The connection that broke is often the one the message needs, so it tries again. Seconds before each attempt. */
     private static final int[] WAITS = {0, 10, 60, 300};
 
@@ -93,8 +95,18 @@ public final class Phone {
         StringBuilder fields = new StringBuilder();
         note.facts.forEach((name, value) -> fields.append(fields.length() == 0 ? "" : ",").append("{\"name\":").append(quoted(name)).append(",\"value\":").append(quoted(value)).append(",\"inline\":true}"));
         return "{\"content\":" + quoted((mention ? "<@" + user + "> " : "") + note.brief) + ",\"embeds\":[{\"title\":" + quoted(note.title) + ",\"description\":" + quoted(note.text) + ",\"color\":" + note.color
-                + ",\"fields\":[" + fields + "],\"footer\":{\"text\":" + quoted("Kyrox " + note.version) + "},\"timestamp\":" + quoted(note.at.toString()) + "}]"
+                + ",\"fields\":[" + fields + "],\"footer\":{\"text\":" + quoted("Kyrox " + note.version) + "},\"timestamp\":" + quoted(note.at.toString()) + (note.picture == null ? "" : ",\"image\":{\"url\":\"attachment://" + PICTURE + "\"}") + "}]"
                 + ",\"allowed_mentions\":{\"parse\":[]" + (mention ? ",\"users\":[\"" + user + "\"]" : "") + "}}";
+    }
+
+    /** The card and its picture in one request. */
+    static byte[] form(Note note, String user) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[][] parts = {("--" + LINE + "\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n" + json(note, user)
+                + "\r\n--" + LINE + "\r\nContent-Disposition: form-data; name=\"files[0]\"; filename=\"" + PICTURE + "\"\r\nContent-Type: image/png\r\n\r\n").getBytes(StandardCharsets.UTF_8),
+                note.picture, ("\r\n--" + LINE + "--\r\n").getBytes(StandardCharsets.UTF_8)};
+        for (byte[] part : parts) out.write(part, 0, part.length);
+        return out.toByteArray();
     }
 
     /** The same in one line, for ntfy. */
@@ -112,30 +124,43 @@ public final class Phone {
             return;
         }
         URI uri = uri(address);
-        SENDER.execute(() -> deliver(uri, discord(uri) ? json(note, user.trim()) : plain(note), discord(uri), WAITS, result));
+        SENDER.execute(() -> tell(uri, discord(uri), user.trim(), note, WAITS, result));
+    }
+
+    /** Without the picture when only that is refused. */
+    static void tell(URI uri, boolean card, String user, Note note, int[] waits, Consumer<String> result) {
+        if (!card) deliver(uri, plain(note), false, waits, result);
+        else if (note.picture == null || !deliver(uri, form(note, user), "multipart/form-data; boundary=" + LINE, waits, result))
+            deliver(uri, json(new Note(note.brief, note.title, note.text, note.color, note.facts, note.version, note.at, null), user), true, waits, result);
     }
 
     static void deliver(URI uri, String body, boolean json, int[] waits, Consumer<String> result) {
+        deliver(uri, body.getBytes(StandardCharsets.UTF_8), json ? "application/json" : "text/plain; charset=utf-8", waits, result);
+    }
+
+    /** @return false when the other end refuses the content itself */
+    private static boolean deliver(URI uri, byte[] body, String type, int[] waits, Consumer<String> result) {
         for (int wait : waits) {
             try {
                 Thread.sleep(wait * 1000L);
-                int code = post(uri.toURL(), body, json);
+                int code = post(uri.toURL(), body, type);
                 result.accept(code / 100 == 2 ? "ARRIVED" : "ERROR " + code);
                 // Anything but «too often» and trouble at the other end stays as it is.
-                if (code != 429 && code < 500) return;
+                if (code != 429 && code < 500) return code != 400 && code != 413;
             } catch (IOException e) {
                 // Its message can hold the address.
                 result.accept("NO CONNECTION");
             } catch (InterruptedException e) {
-                return;
+                return true;
             } catch (RuntimeException e) {
                 result.accept("ERROR");
-                return;
+                return true;
             }
         }
+        return true;
     }
 
-    private static int post(URL url, String body, boolean json) throws IOException {
+    private static int post(URL url, byte[] body, String type) throws IOException {
         HttpURLConnection c = (HttpURLConnection) url.openConnection();
         try {
             c.setConnectTimeout(TIMEOUT);
@@ -146,10 +171,10 @@ public final class Phone {
             c.setRequestMethod("POST");
             // Discord refuses the name Java gives itself.
             c.setRequestProperty("User-Agent", "Kyrox-Client");
-            c.setRequestProperty("Content-Type", json ? "application/json" : "text/plain; charset=utf-8");
+            c.setRequestProperty("Content-Type", type);
             c.setDoOutput(true);
             try (java.io.OutputStream out = c.getOutputStream()) {
-                out.write(body.getBytes(StandardCharsets.UTF_8));
+                out.write(body);
             }
             return c.getResponseCode();
         } finally {

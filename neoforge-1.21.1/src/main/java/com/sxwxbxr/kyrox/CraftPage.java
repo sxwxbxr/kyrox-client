@@ -17,7 +17,7 @@ final class CraftPage {
         this.menu = menu;
     }
 
-    private static ItemStack stack(String id) {
+    static ItemStack stack(String id) {
         ResourceLocation at = ResourceLocation.tryParse(id);
         return at == null ? ItemStack.EMPTY : BuiltInRegistries.ITEM.get(at).getDefaultInstance();
     }
