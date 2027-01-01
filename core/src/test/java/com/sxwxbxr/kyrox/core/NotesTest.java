@@ -42,14 +42,14 @@ class NotesTest {
             Matcher code = p.matcher(source);
             assertTrue(code.find(), value.code() + " is not in the code");
             assertEquals(m.group(4), code.group(1), v.id() + ", " + value.setting());
-            Matcher shown = Pattern.compile("\\d+(,\\d+)?").matcher(value.after());
-            if (m.group(4).equals("true")) assertTrue(value.after().startsWith("an"), value.setting());
+            Matcher shown = Pattern.compile("\\d+(\\.\\d+)?").matcher(value.after());
+            if (m.group(4).equals("true")) assertTrue(value.after().startsWith("on"), value.setting());
             else {
                 assertTrue(shown.find(), value.setting());
                 double n = Double.parseDouble(m.group(4));
                 if (m.group(5) != null) n /= Double.parseDouble(m.group(5));
                 if (m.group(6) != null) n = n * Double.parseDouble(m.group(6)) - Double.parseDouble(m.group(7));
-                assertEquals(n, Double.parseDouble(shown.group().replace(',', '.')), 1e-9, value.setting());
+                assertEquals(n, Double.parseDouble(shown.group()), 1e-9, value.setting());
             }
         }
     }

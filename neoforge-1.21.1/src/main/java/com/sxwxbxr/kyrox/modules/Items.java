@@ -99,7 +99,7 @@ public final class Items {
     }
 
     public static final class AutoEat extends Module {
-        private final Setting.Num below = num("ab", "Essen ab so vielen Hungerpunkten", 14, 1, 19, 1);
+        private final Setting.Num below = num("ab", "Eat at this much hunger", 14, 1, 19, 1);
 
         public AutoEat() {
             super(Category.ALLTAG, "autoeat", "AutoEat");
@@ -120,8 +120,8 @@ public final class Items {
         /** A chosen tool with no more uses than this left stays unused, as with Baritone's own choice. */
         private static final int RESERVE = 10;
 
-        private final Setting.Tool stone = tool("stein", "Stein und andere normale Blöcke"), ore = tool("erze", "Erze"),
-                wood = tool("holz", "Holz"), earth = tool("erde", "Erde, Sand und Kies");
+        private final Setting.Tool stone = tool("stein", "Stone and other common blocks"), ore = tool("erze", "Ores"),
+                wood = tool("holz", "Wood"), earth = tool("erde", "Dirt, sand and gravel");
 
         public AutoTool() {
             super(Category.ALLTAG, "autotool", "AutoTool");
@@ -209,7 +209,7 @@ public final class Items {
     /** Only the 27 slots between hotbar and armour; hotbar, armour, offhand and Curios stay as they are. */
     public static final class Sort extends Module {
         public Sort() {
-            super(Category.ALLTAG, "sortieren", "Inventar sortieren", true);
+            super(Category.ALLTAG, "sortieren", "Sort Inventory", true);
         }
 
         @Override protected void run(LocalPlayer p) {
@@ -239,11 +239,11 @@ public final class Items {
     }
 
     public static final class Trash extends Module {
-        private final Setting.Ids list = ids("liste", "Was Müll ist", false, "minecraft:cobblestone", "minecraft:cobbled_deepslate",
+        private final Setting.Ids list = ids("liste", "What counts as trash", false, "minecraft:cobblestone", "minecraft:cobbled_deepslate",
                 "minecraft:dirt", "minecraft:gravel", "minecraft:andesite", "minecraft:diorite", "minecraft:granite", "minecraft:tuff", "minecraft:netherrack");
 
         public Trash() {
-            super(Category.ALLTAG, "muell", "Müll wegwerfen", true);
+            super(Category.ALLTAG, "muell", "Drop Trash", true);
         }
 
         @Override protected void run(LocalPlayer p) {
@@ -258,16 +258,16 @@ public final class Items {
                 Hands.click(p, i, 1, ClickType.THROW);
                 thrown++;
             }
-            Modules.message(list.value.isEmpty() ? "Die Müll-Liste ist leer (Menü, Alltag)" : thrown + " Stapel weggeworfen");
+            Modules.message(list.value.isEmpty() ? "The trash list is empty (menu, Everyday)" : thrown + " stacks dropped");
         }
     }
 
     public static final class Refill extends Module {
-        private final Setting.Num below = num("ab", "Auffüllen ab Anzahl", 8, 1, 32, 1);
+        private final Setting.Num below = num("ab", "Refill at this count", 8, 1, 32, 1);
         private final ItemStack[] last = new ItemStack[9];
 
         public Refill() {
-            super(Category.ALLTAG, "nachfuellen", "Hotbar nachfüllen");
+            super(Category.ALLTAG, "nachfuellen", "Refill Hotbar");
         }
 
         @Override protected void onEnable(LocalPlayer p) {

@@ -14,17 +14,17 @@ import net.minecraft.world.item.ItemStack;
 
 /** Tells in time that the tool in the hand or something worn breaks soon and that nothing more fits into the inventory. */
 public final class Warnings extends Module {
-    private final Setting.Bool tool = bool("werkzeug", "Werkzeug fast kaputt", true);
-    private final Setting.Bool armour = bool("ruestung", "Rüstung und Elytra fast kaputt", true);
-    private final Setting.Num left = num("nutzungen", "Warnen ab übrigen Nutzungen", 30, 5, 200, 5);
-    private final Setting.Bool full = bool("voll", "Inventar voll", true);
+    private final Setting.Bool tool = bool("werkzeug", "Tool almost broken", true);
+    private final Setting.Bool armour = bool("ruestung", "Armor and elytra almost broken", true);
+    private final Setting.Num left = num("nutzungen", "Warn at uses left", 30, 5, 200, 5);
+    private final Setting.Bool full = bool("voll", "Inventory full", true);
 
     private final Alarm alarm = new Alarm();
     /** What was in each hand and worn, the Elytra in a Curios slot last. */
     private final String[] held = new String[EquipmentSlot.values().length + 1];
 
     public Warnings() {
-        super(Category.ALLTAG, "warnungen", "Warnungen");
+        super(Category.ALLTAG, "warnungen", "Warnings");
     }
 
     @Override protected void tick(LocalPlayer p) {
@@ -34,7 +34,7 @@ public final class Warnings extends Module {
         for (EquipmentSlot slot : EquipmentSlot.values())
             if ((slot.getType() == EquipmentSlot.Type.HAND ? tool : armour).value) breaks(p.getItemBySlot(slot), slot.ordinal(), now, found);
         if (armour.value) breaks(CuriosLink.worn(p, s -> s.getItem() instanceof ElytraItem), held.length - 1, now, found);
-        if (full.value && alarm.due("voll", p.getInventory().getFreeSlot() < 0, now)) found.add("Inventar voll");
+        if (full.value && alarm.due("voll", p.getInventory().getFreeSlot() < 0, now)) found.add("Inventory full");
         if (!found.isEmpty()) Modules.message(String.join(", ", found));
     }
 
@@ -48,6 +48,6 @@ public final class Warnings extends Module {
         if (!alarm.due(what, s.isDamageableItem() && uses <= Math.min(left.asInt(), s.getMaxDamage() / 4), now)) return;
         // The last one of an Elytra does not fly any more.
         if (s.getItem() instanceof ElytraItem) uses--;
-        found.add(s.getHoverName().getString() + ": noch " + uses + (uses == 1 ? " Nutzung" : " Nutzungen"));
+        found.add(s.getHoverName().getString() + ":  " + uses + (uses == 1 ? " use" : " uses"));
     }
 }

@@ -18,11 +18,11 @@ class PhoneTest {
     @Test void onlyKnownAddresses() {
         assertNull(Phone.problem("https://discord.com/api/webhooks/1/abc"));
         assertNull(Phone.problem(" https://ntfy.sh/a_long-topic1 "));
-        assertEquals("NUR HTTPS", Phone.problem("http://ntfy.sh/topic"));
-        assertEquals("ADRESSE FALSCH", Phone.problem("https://ntfy.sh/"));
-        assertEquals("ADRESSE FALSCH", Phone.problem("https://discord.com.example.org/api/webhooks/1/abc"));
-        assertEquals("ADRESSE FEHLT", Phone.problem("  "));
-        assertEquals("ADRESSE FALSCH", Phone.problem("not an address"));
+        assertEquals("HTTPS ONLY", Phone.problem("http://ntfy.sh/topic"));
+        assertEquals("ADDRESS WRONG", Phone.problem("https://ntfy.sh/"));
+        assertEquals("ADDRESS WRONG", Phone.problem("https://discord.com.example.org/api/webhooks/1/abc"));
+        assertEquals("ADDRESS MISSING", Phone.problem("  "));
+        assertEquals("ADDRESS WRONG", Phone.problem("not an address"));
     }
 
     @Test void mentionsNobodyElse() {
@@ -66,17 +66,17 @@ class PhoneTest {
         URI uri = URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/topic");
         try {
             Phone.deliver(uri, "Gestorben, für dich", false, new int[] {0, 0, 0}, said::add);
-            assertEquals(List.of("FEHLER 500", "ANGEKOMMEN"), said);
+            assertEquals(List.of("ERROR 500", "ARRIVED"), said);
             assertEquals("text/plain; charset=utf-8 Gestorben, für dich", got.get(1));
             said.clear();
             code.set(404);
             Phone.deliver(uri, "{}", true, new int[] {0, 0, 0}, said::add);
-            assertEquals(List.of("FEHLER 404"), said);
+            assertEquals(List.of("ERROR 404"), said);
         } finally {
             server.stop(0);
         }
         said.clear();
         Phone.deliver(uri, "x", false, new int[] {0}, said::add);
-        assertEquals(List.of("KEINE VERBINDUNG"), said);
+        assertEquals(List.of("NO CONNECTION"), said);
     }
 }

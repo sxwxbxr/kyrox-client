@@ -13,7 +13,7 @@ public abstract class Module {
     /** Set by the first tick: modules are built before Minecraft is. */
     protected static Minecraft MC;
 
-    public enum Category { SEHEN("Sehen"), BEWEGEN("Bewegen"), ANTI("Anti"), KAMPF("Kampf"), ALLTAG("Alltag"), BARITONE("Baritone");
+    public enum Category { SEHEN("Vision"), BEWEGEN("Movement"), ANTI("Anti"), KAMPF("Combat"), ALLTAG("Everyday"), BARITONE("Mining");
 
         public final String label;
 
@@ -40,7 +40,7 @@ public abstract class Module {
         this.id = id;
         this.name = name;
         this.action = action;
-        enabled = new Setting.Bool("an", name, false);
+        enabled = new Setting.Bool("on", name, false);
         key = new KeyMapping("key.kyrox." + id, InputConstants.UNKNOWN.getValue(), Modules.KEYS);
     }
 

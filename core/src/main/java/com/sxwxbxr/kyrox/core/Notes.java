@@ -18,7 +18,7 @@ public final class Notes {
     public record Version(String id, String date, String minecraft, List<String> release, List<String> added, List<String> changed, List<String> fixed,
                           List<String> known, List<Value> values, List<Value> internal, List<String> hints) {
         public String title() {
-            return id.replace("-prerelease", " Prerelease ").replace("-vorab", " Vorab ");
+            return id.replace("-prerelease", " Prerelease ").replace("-vorab", " Prerelease ");
         }
     }
 

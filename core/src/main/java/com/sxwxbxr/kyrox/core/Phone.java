@@ -58,11 +58,11 @@ public final class Phone {
 
     /** What is wrong with the address, or null. */
     public static String problem(String address) {
-        if (address.trim().isEmpty()) return "ADRESSE FEHLT";
+        if (address.trim().isEmpty()) return "ADDRESS MISSING";
         URI uri = uri(address);
-        if (uri == null || uri.getHost() == null || uri.getPath() == null) return "ADRESSE FALSCH";
-        if (!"https".equalsIgnoreCase(uri.getScheme())) return "NUR HTTPS";
-        return discord(uri) || uri.getPath().matches("/[-_A-Za-z0-9]{1,64}") ? null : "ADRESSE FALSCH";
+        if (uri == null || uri.getHost() == null || uri.getPath() == null) return "ADDRESS WRONG";
+        if (!"https".equalsIgnoreCase(uri.getScheme())) return "HTTPS ONLY";
+        return discord(uri) || uri.getPath().matches("/[-_A-Za-z0-9]{1,64}") ? null : "ADDRESS WRONG";
     }
 
     private static URI uri(String address) {
@@ -120,16 +120,16 @@ public final class Phone {
             try {
                 Thread.sleep(wait * 1000L);
                 int code = post(uri.toURL(), body, json);
-                result.accept(code / 100 == 2 ? "ANGEKOMMEN" : "FEHLER " + code);
+                result.accept(code / 100 == 2 ? "ARRIVED" : "ERROR " + code);
                 // Anything but «too often» and trouble at the other end stays as it is.
                 if (code != 429 && code < 500) return;
             } catch (IOException e) {
                 // Its message can hold the address.
-                result.accept("KEINE VERBINDUNG");
+                result.accept("NO CONNECTION");
             } catch (InterruptedException e) {
                 return;
             } catch (RuntimeException e) {
-                result.accept("FEHLER");
+                result.accept("ERROR");
                 return;
             }
         }

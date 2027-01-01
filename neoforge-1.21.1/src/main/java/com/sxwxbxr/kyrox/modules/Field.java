@@ -105,7 +105,7 @@ final class Field {
 
     /** Places that could not be planted again. */
     String left() {
-        return bare.isEmpty() ? "" : " Auf " + bare.size() + (bare.size() == 1 ? " Platz" : " Plätzen") + " im Feld fehlt die neue Pflanze.";
+        return bare.isEmpty() ? "" : " In the field " + bare.size() + (bare.size() == 1 ? " plant is" : " plants are") + " not set again.";
     }
 
     Home.Result step(LocalPlayer p, boolean busy) {
@@ -119,7 +119,7 @@ final class Field {
             BlockPos edge = BlockPos.containing(clamp(p.getX(), zone.x1(), zone.x2()), zone.y1(), clamp(p.getZ(), zone.z1(), zone.z2()));
             if (!far) walk(p, edge, () -> BaritoneLink.go(edge.getX(), null, edge.getZ()));
             far = true;
-            return stuck(p) ? fail("Kein Weg zum Feld ohne Abbauen") : Home.Result.GOING;
+            return stuck(p) ? fail("No way to the field without digging") : Home.Result.GOING;
         }
         if (far) target = null;
         far = false;
@@ -130,7 +130,7 @@ final class Field {
         int have = goal.keySet().stream().mapToInt(id -> own.getOrDefault(id, 0)).sum();
         if (have != gained) last = age;
         gained = have;
-        if (age - last > IDLE) return fail("Im Feld geht es nicht weiter");
+        if (age - last > IDLE) return fail("No progress in the field");
         Set<String> open = new HashSet<>();
         goal.forEach((id, n) -> { if (own.getOrDefault(id, 0) < n) open.add(id); });
         Predicate<BlockPos> plantable = at -> level.getBlockState(at).isAir() && (bare.get(at).clicked == 0 || age - bare.get(at).clicked > SURE) && Items.AutoFarm.seed(p, at, bare.get(at).seed) >= 0;
@@ -184,8 +184,8 @@ final class Field {
         // The server may still take a plant back.
         if (bare.values().stream().anyMatch(b -> b.clicked > 0 && age - b.clicked <= SURE)) return Home.Result.GOING;
         if (open.isEmpty()) return Home.Result.DONE;
-        if (!room) return fail("Das Inventar ist voll");
-        return fail(ripe.isEmpty() ? "im Feld ist nichts mehr reif, es fehlen noch " + String.join(" und ", open.stream().map(id -> goal.get(id) - own.getOrDefault(id, 0) + " " + Procure.name(id)).toList()) : "Kein Weg zu den reifen Pflanzen ohne Abbauen");
+        if (!room) return fail("The inventory is full");
+        return fail(ripe.isEmpty() ? "nothing in the field is ripe any more, still missing: " + String.join(" and ", open.stream().map(id -> goal.get(id) - own.getOrDefault(id, 0) + " " + Procure.name(id)).toList()) : "No way to the ripe plants without digging");
     }
 
     /** On farmland it lies inside the block of the soil. */

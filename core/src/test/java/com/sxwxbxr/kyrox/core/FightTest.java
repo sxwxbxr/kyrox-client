@@ -251,9 +251,9 @@ class FightTest {
     @Test void nobodyRunsAtAWitchWithLittleHealthButStaysWithHer() {
         var sword = List.of(new Weapon(7, 12.5, true, false));
         Decision far = Fight.decide(healthy(8), List.of(witch(7, true)), sword, Decision.NOTHING);
-        assertNotEquals("Hexe zuerst", far.reason());
+        assertNotEquals("Witch first", far.reason());
         Decision near = new Decision(Fight.Action.FIGHT, 9, 0, Fight.Outlook.CALM, "");
-        assertEquals("Hexe zuerst", Fight.decide(healthy(8), List.of(witch(2, true)), sword, near).reason());
+        assertEquals("Witch first", Fight.decide(healthy(8), List.of(witch(2, true)), sword, near).reason());
     }
 
     @Test void weakenedItLeavesTheWitchAlone() {

@@ -18,7 +18,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Stops at deep edges like sneaking does (mixin.PlayerMixin); whoever falls all the same gets a block underneath. */
 public final class AntiFall extends Module {
-    private final Setting.Num depth = num("tiefe", "Bremsen ab mehr Blöcken Falltiefe als", 4, 2, 20, 1);
+    private final Setting.Num depth = num("tiefe", "Brake before falls of more blocks than", 4, 2, 20, 1);
     /** Since the ground was left: by the own jump key, hit by something, rescue under way. */
     private boolean jumped, hit, rescuing;
     private Vec3 ground;

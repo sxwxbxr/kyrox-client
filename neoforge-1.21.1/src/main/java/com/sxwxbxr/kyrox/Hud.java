@@ -61,7 +61,7 @@ final class Hud {
         int x = ui.width - w - ui.px(20), y = ui.height - bottom - h + ui.px(16 * (1 - a));
         ui.box(x, y, w, h, Ui.fade(Ui.SUNKEN, a), Ui.fade(Ui.BORDER_STRONG, a));
         ui.fill(x, y, ui.px(3), h, Ui.fade(Ui.ACCENT, a));
-        ui.text(Type.LABEL, "HINWEIS", x + ui.px(18), y + ui.px(20), Ui.fade(Ui.MUTED, a));
+        ui.text(Type.LABEL, "NOTE", x + ui.px(18), y + ui.px(20), Ui.fade(Ui.MUTED, a));
         ui.text(Type.BODY, ui.shorten(Type.BODY, notice, w - ui.px(36)), x + ui.px(18), y + ui.px(39), Ui.fade(Ui.TEXT, a));
     }
 
@@ -76,7 +76,7 @@ final class Hud {
         if (o.style() == null) return;
         String about = o.estimated() ? "~" : "";
         String numbers = "S " + about + o.hitsToKill() + "   T " + about + o.hitsToDie(), style = o.style().label.toUpperCase(java.util.Locale.GERMAN);
-        String guess = o.estimated() ? "GESCHÄTZT" : "";
+        String guess = o.estimated() ? "PROTECTED" : "";
         int color = switch (o.style()) {
             case BOLD -> Ui.GOOD;
             case TIGHT -> Ui.WARN;

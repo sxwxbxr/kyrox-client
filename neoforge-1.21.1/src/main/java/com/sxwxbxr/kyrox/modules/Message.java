@@ -17,9 +17,9 @@ import net.minecraft.world.entity.LivingEntity;
 
 /** Tells the phone what happens during AFK mining. */
 public final class Message extends Module {
-    private final Setting.Text address = text("adresse", "Adresse (Discord-Webhook oder ntfy)", "");
-    private final Setting.Text user = text("nutzer", "Discord-Nutzer-ID für Erwähnung", "");
-    private final Setting.Press test = press("test", "Testnachricht", "SENDEN", this::test);
+    private final Setting.Text address = text("adresse", "Address (Discord webhook or ntfy)", "");
+    private final Setting.Text user = text("nutzer", "Discord user ID to mention", "");
+    private final Setting.Press test = press("test", "Test message", "SEND", this::test);
     private final Map<Phone.Event, Setting.Bool> wanted = new EnumMap<>(Phone.Event.class);
     private final Setting.Bool where, server;
 
@@ -33,16 +33,16 @@ public final class Message extends Module {
     private LocalPlayer me;
 
     public Message() {
-        super(Category.BARITONE, "handy", "Handy-Nachricht");
+        super(Category.BARITONE, "handy", "Phone Message");
         address.secret = true;
-        wanted.put(Phone.Event.STOPPED, bool("stopp", "AFK-Mining gestoppt oder eingemauert", true));
-        wanted.put(Phone.Event.DISCONNECTED, bool("getrennt", "Vom Server getrennt oder Welt verlassen", true));
-        wanted.put(Phone.Event.DEATH, bool("tod", "Gestorben", true));
-        wanted.put(Phone.Event.LOW, bool("leben", "Wenig Leben", true));
-        wanted.put(Phone.Event.FULL, bool("voll", "Inventar voll", true));
-        wanted.put(Phone.Event.DONE, bool("fertig", "Nichts mehr abzubauen", true));
-        where = bool("ort", "Koordinaten mitschicken", false);
-        server = bool("server", "Servername mitschicken", false);
+        wanted.put(Phone.Event.STOPPED, bool("stopp", "AFK Mining stopped or in the shelter", true));
+        wanted.put(Phone.Event.DISCONNECTED, bool("getrennt", "Disconnected from the server or left the world", true));
+        wanted.put(Phone.Event.DEATH, bool("tod", "Died", true));
+        wanted.put(Phone.Event.LOW, bool("leben", "Low health", true));
+        wanted.put(Phone.Event.FULL, bool("voll", "Inventory full", true));
+        wanted.put(Phone.Event.DONE, bool("fertig", "Nothing left to mine", true));
+        where = bool("ort", "Send coordinates along", false);
+        server = bool("server", "Send the server name along", false);
         where.byHand = server.byHand = true;
     }
 
@@ -74,13 +74,13 @@ public final class Message extends Module {
         me = p;
         place = p.blockPosition().toShortString();
         host = MC.getCurrentServer() == null ? "" : MC.getCurrentServer().name;
-        health = Math.round(p.getHealth()) + " von " + Math.round(p.getMaxHealth());
-        used = p.getInventory().items.stream().filter(s -> !s.isEmpty()).count() + " von 36 Plätzen";
+        health = Math.round(p.getHealth()) + " of " + Math.round(p.getMaxHealth());
+        used = p.getInventory().items.stream().filter(s -> !s.isEmpty()).count() + " of 36 slots";
     }
 
     private void test() {
-        test.value = "SENDET";
-        Phone.send(address.value, user.value, new Phone.Note("Testnachricht", "Kyrox ist verbunden", "So sehen deine Nachrichten aus.", Phone.BLUE, Map.of(), version(), Instant.now()), r -> test.value = r);
+        test.value = "SENDING";
+        Phone.send(address.value, user.value, new Phone.Note("Test message", "Kyrox is connected", "This is what your messages look like.", Phone.BLUE, Map.of(), version(), Instant.now()), r -> test.value = r);
     }
 
     private static String version() {
@@ -90,7 +90,7 @@ public final class Message extends Module {
     /** How long this run has lasted, in words for a sentence. */
     private String time() {
         long minutes = (System.currentTimeMillis() - since) / 60000;
-        return minutes + (minutes == 1 ? " Minute" : " Minuten");
+        return minutes + (minutes == 1 ? " minute" : " minutes");
     }
 
     /** Who hit last, or null. */
@@ -106,12 +106,12 @@ public final class Message extends Module {
         if (MC.player != null) look(MC.player);
         Map<String, String> facts = new LinkedHashMap<>();
         boolean dead = event == Phone.Event.DEATH, done = event == Phone.Event.DONE;
-        if (!dead && !done && !health.isEmpty()) facts.put("Leben", health);
-        facts.put("Laufzeit", time());
-        facts.put("Abgebaut", mined + (mined == 1 ? " Block" : " Blöcke"));
-        if (dead) facts.put("Gegner besiegt", String.valueOf(kills));
-        if (done && !used.isEmpty()) facts.put("Inventar", used);
-        String more = (where.value && !place.isEmpty() ? " Bei " + place + "." : "") + (server.value && !host.isEmpty() ? " Server: " + host + "." : "");
+        if (!dead && !done && !health.isEmpty()) facts.put("Health", health);
+        facts.put("Running time", time());
+        facts.put("Mined", mined + (mined == 1 ? " block" : " blocks"));
+        if (dead) facts.put("Enemies defeated", String.valueOf(kills));
+        if (done && !used.isEmpty()) facts.put("Inventory", used);
+        String more = (where.value && !place.isEmpty() ? " At " + place + "." : "") + (server.value && !host.isEmpty() ? " Server: " + host + "." : "");
         String line = brief.replace("#", time());
         Kyrox.LOG.info("Phone message {}: {} | {} {}", event, line, text, facts);
         Phone.send(address.value, user.value, new Phone.Note(line, title, text + more, event.color, facts, version(), Instant.now()), r -> Kyrox.LOG.info("Phone message {}: {}", event, r));

@@ -19,34 +19,34 @@ public final class Profiles extends Module {
     private int current;
 
     public Profiles() {
-        super(Category.ALLTAG, "profile", "Profile", true);
+        super(Category.ALLTAG, "profile", "Profiles", true);
         for (int i = 1; i <= COUNT; i++) {
             int n = i;
             names.add(text("name" + n, "Name of profile " + n, ""));
             press("load" + n, "Load profile " + n, "LOAD", () -> {
                 if (exists(n)) load(n);
-                else Modules.message(name(n) + " ist noch leer");
+                else Modules.message(name(n) + " is still empty");
             });
             Setting.Press[] store = new Setting.Press[1];
             long[] asked = {0};
-            store[0] = press("speichern" + n, "Jetzige Einstellungen als Profil " + n, "SPEICHERN", () -> {
+            store[0] = press("speichern" + n, "Save the current settings as profile " + n, "SAVE", () -> {
                 long now = System.currentTimeMillis();
                 boolean sure = now - asked[0] < SURE;
                 if (exists(n) && !sure) {
                     asked[0] = now;
-                    store[0].value = "ÜBERSCHREIBEN?";
+                    store[0].value = "OVERWRITE?";
                     return;
                 }
                 asked[0] = 0;
                 boolean done = Modules.write(Modules.profile(String.valueOf(n)), Modules.store());
-                store[0].value = done ? "GESPEICHERT" : "FEHLER, SIEHE LOG";
+                store[0].value = done ? "SAVED" : "ERROR, SEE LOG";
                 if (done) current = n;
             });
         }
-        press("zurueck", "Letztes Laden rückgängig machen", "ZURÜCK", () -> {
+        press("zurueck", "Undo the last loading", "BACK", () -> {
             if (busy()) return;
-            if (!Files.exists(Modules.profile(BEFORE))) Modules.message("Es wurde noch kein Profil geladen");
-            else if (Modules.apply(Modules.read(Modules.profile(BEFORE)))) Modules.message("Einstellungen von vor dem Laden sind zurück");
+            if (!Files.exists(Modules.profile(BEFORE))) Modules.message("No profile was loaded yet");
+            else if (Modules.apply(Modules.read(Modules.profile(BEFORE)))) Modules.message("The settings from before the loading are back");
         });
     }
 
@@ -56,13 +56,13 @@ public final class Profiles extends Module {
 
     private String name(int n) {
         String s = names.get(n - 1).value.trim();
-        return s.isEmpty() ? "Profil " + n : "Profil «" + s + "»";
+        return s.isEmpty() ? "Profile " + n : "Profile «" + s + "»";
     }
 
     /** Nobody is there to notice that a profile switched the protection off. */
     private static boolean busy() {
         boolean busy = Modules.AFK_MINING.enabled.value || Modules.HOME.running() || Modules.PROCURE.running();
-        if (busy) Modules.message("Profile lassen sich erst laden, wenn AFK-Mining aus und die Figur daheim ist");
+        if (busy) Modules.message("Profiles can only be loaded when AFK Mining is off and you are home");
         return busy;
     }
 
@@ -71,11 +71,11 @@ public final class Profiles extends Module {
         var stored = Modules.read(Modules.profile(String.valueOf(n)));
         // Without the way back nothing is replaced.
         if (!stored.isEmpty() && !Modules.write(Modules.profile(BEFORE), Modules.store())) {
-            Modules.message("Kann die jetzigen Einstellungen nicht sichern, nichts geladen");
+            Modules.message("Cannot back up the current settings, nothing loaded");
             return;
         }
         if (Modules.apply(stored)) current = n;
-        Modules.message(name(n) + (stored.isEmpty() ? " ist nicht lesbar, siehe Log" : " geladen"));
+        Modules.message(name(n) + (stored.isEmpty() ? " cannot be read, see log" : " loaded"));
     }
 
     @Override protected void run(LocalPlayer p) {
@@ -85,6 +85,6 @@ public final class Profiles extends Module {
             load(n);
             return;
         }
-        Modules.message("Noch kein Profil gespeichert");
+        Modules.message("No profile saved yet");
     }
 }

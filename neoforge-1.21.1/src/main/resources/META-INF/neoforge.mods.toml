@@ -6,7 +6,7 @@ license = "All rights reserved"
 modId = "kyrox"
 version = "${version}"
 displayName = "Kyrox Client"
-description = "Komfort-Client. Nur im Client nötig."
+description = "Comfort client. Only needed on the client."
 
 [[mixins]]
 config = "kyrox.mixins.json"

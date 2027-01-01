@@ -31,7 +31,7 @@ public final class Fight {
 
     /** How the fight looks: plenty of reserve, close, or lost. */
     public enum Style {
-        BOLD("Angriff"), TIGHT("Vorsichtig"), BAD("Rückzug");
+        BOLD("Attack"), TIGHT("Careful"), BAD("Retreat");
 
         public final String label;
 
@@ -64,7 +64,7 @@ public final class Fight {
     }
 
     public record Decision(Action action, int target, int weapon, Outlook outlook, String reason) {
-        public static final Decision NOTHING = new Decision(Action.NONE, -1, -1, Outlook.CALM, "Kein Gegner");
+        public static final Decision NOTHING = new Decision(Action.NONE, -1, -1, Outlook.CALM, "No enemy");
     }
 
     private static final double RESERVE = 1.3;
@@ -188,49 +188,49 @@ public final class Fight {
         double nearest = enemies.stream().mapToDouble(Enemy::distance).min().orElse(99);
 
         for (Enemy e : enemies)
-            if (e.exploding && e.distance < 5) return new Decision(Action.BACK_OFF, e.id, -1, o, "Creeper zündet");
+            if (e.exploding && e.distance < 5) return new Decision(Action.BACK_OFF, e.id, -1, o, "Creeper is about to explode");
 
         boolean canBunker = self.canBunker && !(self.held && nearest <= IN_THE_WAY);
         if (canBunker && nearest <= MELEE_FROM && self.health <= self.lowHealth())
-            return new Decision(Action.BUNKER, -1, -1, o, "Leben sehr niedrig, einmauern");
+            return new Decision(Action.BUNKER, -1, -1, o, "Health very low, building a shelter");
         Enemy witch = enemies.stream().filter(e -> e.first && e.reachable).min(Comparator.comparingDouble((Enemy e) -> e.id == previous.target ? 0 : e.distance)).orElse(null);
         if (witch != null) {
             boolean engaged = previous.action == Action.FIGHT && previous.target == witch.id;
             // Weakened by one of her potions it may take longer than the health lasts.
             boolean worth = o.style != Style.BAD || enemies.size() == 1 && o.margin >= 1;
             if (worth && self.health > Math.max(self.lowHealth() + (engaged ? 0 : witch.hit / 2), witch.hit * (engaged ? 1.3 : 1.6)))
-                return new Decision(Action.FIGHT, witch.id, bestWeapon(weapons, witch, false, 1), o, "Hexe zuerst");
+                return new Decision(Action.FIGHT, witch.id, bestWeapon(weapons, witch, false, 1), o, "Witch first");
             // Too little for the way to her, and running from her step by step only brings more potions.
-            if (canBunker && self.health < self.maxHealth * HURT) return new Decision(Action.BUNKER, -1, -1, o, "Leben zu tief für die Hexe");
+            if (canBunker && self.health < self.maxHealth * HURT) return new Decision(Action.BUNKER, -1, -1, o, "Health too low for the witch");
         }
         if (o.style == Style.BAD) {
-            String why = self.health <= self.returnHealth() ? "Leben niedrig" : "Kampf zu teuer";
-            if ((self.cornered || self.held) && canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + (self.held ? ", komme nicht weg" : ", eingekesselt"));
+            String why = self.health <= self.returnHealth() ? "Health low" : "Fight too costly";
+            if ((self.cornered || self.held) && canBunker) return new Decision(Action.BUNKER, -1, -1, o, why + (self.held ? ", cannot get away" : ", surrounded"));
             boolean enough = self.fled >= FLEE_LIMIT;
             boolean shot = self.fled >= FLEE_FROM_SHOOTERS && order.stream().anyMatch(Enemy::ranged);
-            if ((enough || shot) && canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Rückzug zu lang, einmauern");
+            if ((enough || shot) && canBunker) return new Decision(Action.BUNKER, -1, -1, o, "Retreat takes too long, building a shelter");
             if (self.canHeal && self.health < self.maxHealth * 0.8 && (nearest > 4 || self.cornered && nearest > IN_THE_WAY))
-                return new Decision(Action.HEAL, -1, -1, o, why + ", heile");
+                return new Decision(Action.HEAL, -1, -1, o, why + ", healing");
             if (!self.cornered && !self.held && !(enough && self.health > self.lowHealth() && o.margin >= HOPELESS)) return new Decision(Action.RETREAT, order.get(0).id, -1, o, why);
             // Cornered without blocks or healing, or running for nothing: hitting back is better.
         }
         if (o.style == Style.TIGHT && self.canHeal && nearest > 4 && self.health < self.maxHealth * (0.8 - 0.3 * self.courage))
-            return new Decision(Action.HEAL, -1, -1, o, "Knapp, heile früh");
+            return new Decision(Action.HEAL, -1, -1, o, "Close, healing early");
 
         for (Enemy e : order) {
             int bow = bestWeapon(weapons, e, true, 1);
-            if (bow >= 0 && e.distance > MELEE_FROM) return new Decision(Action.SHOOT, e.id, bow, o, "Fernkampf auf Distanz");
+            if (bow >= 0 && e.distance > MELEE_FROM) return new Decision(Action.SHOOT, e.id, bow, o, "Shooting from a distance");
             if (!e.reachable) continue;
             // Walking past the first one to a weaker one behind it would bring both into reach.
             if (o.style != Style.BOLD) e = enemies.stream().filter(Enemy::reachable).min(Comparator.comparingDouble(Enemy::distance)).orElse(e);
             // The same one until it is dead, or the look would swing between two that are as near.
             if (previous.action == Action.FIGHT) for (Enemy old : enemies) if (old.id == previous.target && old.reachable && old.distance <= Math.max(3, e.distance + 1)) e = old;
             return new Decision(Action.FIGHT, e.id, bestWeapon(weapons, e, false, enemies.size()), o,
-                    o.style == Style.BAD && self.held ? "Komme nicht weg, schlage zurück" : o.style == Style.BOLD ? "Genug Reserve" : "Knapp, zuschlagen und zurück");
+                    o.style == Style.BAD && self.held ? "Cannot get away, hitting back" : o.style == Style.BOLD ? "Enough in reserve" : "Close, hit and step back");
         }
         // A witch on a ledge would go on throwing for ever.
         if (canBunker && self.health < self.maxHealth * HURT && order.stream().anyMatch(Enemy::ranged))
-            return new Decision(Action.BUNKER, -1, -1, o, "Schütze nicht erreichbar, einmauern");
-        return new Decision(Action.NONE, -1, -1, o, "Nicht erreichbar");
+            return new Decision(Action.BUNKER, -1, -1, o, "Archer out of reach, building a shelter");
+        return new Decision(Action.NONE, -1, -1, o, "Out of reach");
     }
 }

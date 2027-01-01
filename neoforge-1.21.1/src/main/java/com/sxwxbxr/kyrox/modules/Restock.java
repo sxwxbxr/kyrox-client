@@ -58,16 +58,16 @@ public final class Restock extends Module {
     static final int RETRY = 1200, TOO_LONG = 2400;
     private static final int LARGEST_BATCH = 16;
 
-    private final Setting.Ids tools = ids("werkzeuge", "Diese Werkzeuge nachcraften", false, "minecraft:iron_pickaxe", "minecraft:iron_sword");
-    private final Setting.Num threshold = num("schwelle", "Neu craften ab so vielen Nutzungen übrig", 30, 11, 200, 1);
-    private final Setting.Num steps = num("stufen", "Zwischenschritte zurück (0: nur fertiges Material)", 2, 0, 5, 1);
-    private final Setting.Bool smelt = bool("schmelzen", "Rohmaterial schmelzen", true);
-    private final Setting.Bool makeOven = bool("ofen", "Fehlenden Ofen craften", true);
-    private final Setting.Num reserve = num("reserve", "So viel von jedem Material übrig lassen", 0, 0, 64, 1);
+    private final Setting.Ids tools = ids("werkzeuge", "Craft these tools again", false, "minecraft:iron_pickaxe", "minecraft:iron_sword");
+    private final Setting.Num threshold = num("schwelle", "Craft a new one at this many uses left", 30, 11, 200, 1);
+    private final Setting.Num steps = num("stufen", "Steps back in the recipe (0: finished material only)", 2, 0, 5, 1);
+    private final Setting.Bool smelt = bool("schmelzen", "Smelt raw material", true);
+    private final Setting.Bool makeOven = bool("ofen", "Craft a missing furnace", true);
+    private final Setting.Num reserve = num("reserve", "Keep this much of each material", 0, 0, 64, 1);
     private final Map<Stores, Setting.Bool> stores = new EnumMap<>(Stores.class);
 
-    private final Setting.Bool search = bool("suchen", "Im AFK-Mining fehlende Kohle und Erze suchen", true);
-    private final Setting.Num early = num("suchstart", "Suche beginnen ab so vielen Nutzungen übrig", 100, 40, 500, 10);
+    private final Setting.Bool search = bool("suchen", "Look for missing coal and ores in AFK Mining", true);
+    private final Setting.Num early = num("suchstart", "Start looking at this many uses left", 100, 40, 500, 10);
 
     /** What can be looked for, and the blocks it comes from. */
     private static final Map<String, List<String>> ORES = new LinkedHashMap<>();
@@ -133,7 +133,7 @@ public final class Restock extends Module {
     /** What of ours still stands in the world, and whether material is in it. */
     private String left = "";
     private boolean elsewhere;
-    private static final String HALTED = "unterbrochen", CANCELLED = "abgebrochen";
+    private static final String HALTED = "interrupted", CANCELLED = "cancelled";
 
     public Restock() {
         super(Category.ALLTAG, "nachschub", "Tool Supply");
@@ -262,7 +262,7 @@ public final class Restock extends Module {
     /** Back to the usual work; what is there has to do. */
     void giveUp() {
         Kyrox.LOG.info("Search for {} without success", goal);
-        Modules.message("Suche erfolglos: " + names());
+        Modules.message("Search without success: " + names());
         goal = null;
         rest = REST;
         retry.clear();
@@ -300,7 +300,7 @@ public final class Restock extends Module {
         searched = 0;
         from = p.position();
         Kyrox.LOG.info("Searching for {} with {} uses left", goal, best(p, target));
-        Modules.message("Suche für " + label(target) + ": " + names());
+        Modules.message("Looking for " + label(target) + ": " + names());
         finish();
         return true;
     }
@@ -352,8 +352,8 @@ public final class Restock extends Module {
     }
 
     private void report() {
-        String text = lent ? oven != null && loaded ? " There is still material in the furnace at " + oven.toShortString() + "." : "" : (table == null ? "" : " Die Werkbank steht noch bei " + table.toShortString() + ".")
-                + (oven == null ? "" : (loaded ? " Der Ofen mit Material steht noch bei " : " Der Ofen steht noch bei ") + oven.toShortString() + ".");
+        String text = lent ? oven != null && loaded ? " There is still material in the furnace at " + oven.toShortString() + "." : "" : (table == null ? "" : " The crafting table still stands at " + table.toShortString() + ".")
+                + (oven == null ? "" : (loaded ? " The furnace with material still stands at " : " The furnace still stands at ") + oven.toShortString() + ".");
         if (order == null) {
             if (!text.isEmpty()) Modules.message(text.trim());
             return;
@@ -484,7 +484,7 @@ public final class Restock extends Module {
         if (id == null || MC.screen != null || !Hands.inventoryFree(p) || !p.onGround() || p.isInWater() || p.isInLava() || Modules.AFK_MINING.storing() || !quiet(p)) return;
         if (free(p) < 2) {
             retry.put(id, RETRY / 4);
-            Modules.message("Kein Platz zum Nachcraften, zwei Plätze müssen frei sein");
+            Modules.message("No room to craft, two slots have to be free");
             return;
         }
         target = id;
@@ -521,7 +521,7 @@ public final class Restock extends Module {
             return;
         }
         Kyrox.LOG.info("No material for {}", target);
-        Modules.message("Material für " + label(target) + " reicht nicht");
+        Modules.message("The material for " + label(target) + " is not enough");
         retry.put(target, RETRY);
         finish();
     }
@@ -529,10 +529,10 @@ public final class Restock extends Module {
     private void fail(LocalPlayer p, String why) {
         Kyrox.LOG.info("Making {} failed: {}", target, why);
         if (order != null) {
-            trouble = free(p) == 0 ? "Das Inventar ist voll" : why.equals(USED) ? "the furnace or Crafting Grid in the base is in use" : why.equals(REFUSED) ? "der Server lässt hier keinen Block setzen (fremdes Gebiet?)" : why.equals(NO_PLACE) ? "hier ist kein Platz für Werkbank oder Ofen" : target == null ? "Material war nicht zu bekommen" : label(target) + " konnte nicht hergestellt werden";
+            trouble = free(p) == 0 ? "The inventory is full" : why.equals(USED) ? "the furnace or Crafting Grid in the base is in use" : why.equals(REFUSED) ? "the server lets nobody place a block here (claimed land?)" : why.equals(NO_PLACE) ? "there is no room here for a crafting table or furnace" : target == null ? "the material could not be had" : label(target) + " could not be made";
             order.clear();
         } else {
-            Modules.message(label(target) + " konnte nicht gecraftet werden");
+            Modules.message(label(target) + " could not be crafted");
             retry.put(target, RETRY);
         }
         close(p);
@@ -656,7 +656,7 @@ public final class Restock extends Module {
         if (made >= 0) {
             equip(p, made);
             Kyrox.LOG.info("New {} is ready", target);
-            Modules.message(label(target) + " nachgecraftet");
+            Modules.message(label(target) + " crafted again");
             worn.remove(target);
             finish();
             return;

@@ -65,21 +65,21 @@ public final class AutoFight extends Module {
     /** Potion of harming, which ignores armour. */
     private static final double HARMING = 6;
 
-    private final Setting.Bool auto = bool("mutauto", "Mut automatisch", true);
-    private final Setting.Num courage = num("mut", "Vorsichtig (0) bis mutig (1)", 0.5, 0, 1, 0.05);
-    private final Setting.Num radius = num("umkreis", "Eingreifen im Umkreis", 8, 3, 16, 1);
-    private final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
-    private final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", false);
-    private final Setting.Bool shield = bool("schild", "Schild benutzen", true);
-    private final Setting.Num ahead = num("schildvorlauf", "Schild so viele Sekunden vor einem Treffer heben", 0.3, 0.3, 2, 0.1);
-    private final Setting.Num rest = num("pause", "Baritone wartet nach dem Kampf (Sekunden)", 3, 0, 30, 1);
-    private final Setting.Bool potions = bool("traenke", "Tränke vor knappen Kämpfen", true);
-    private final Setting.Bool bunker = bool("bunker", "Notbunker bauen", true);
-    private final Setting.Bool run = bool("weglaufen", "Vor dem Einmauern weglaufen (Hexen, Schützen)", true);
-    private final Setting.Bool show = bool("anzeige", "S, T und Stil beim Ziel zeigen", true);
-    private final Setting.Bool charge = bool("ladung", "Strom und Schild der Rüstung mitrechnen", true);
-    private final Setting.Num reserve = num("reserve", "Reserve der Rüstung in Prozent", 25, 0, 90, 5);
-    private final Setting.Num empty = num("deckung", "In Deckung unter so viel Prozent Ladung", 10, 0, 50, 5);
+    private final Setting.Bool auto = bool("mutauto", "Courage automatic", true);
+    private final Setting.Num courage = num("mut", "Careful (0) to brave (1)", 0.5, 0, 1, 0.05);
+    private final Setting.Num radius = num("umkreis", "Step in within", 8, 3, 16, 1);
+    private final Setting.Bool players = bool("spieler", "Attack players", false);
+    private final Setting.Bool animals = bool("tiere", "Animals and neutral mobs", false);
+    private final Setting.Bool shield = bool("schild", "Use a shield", true);
+    private final Setting.Num ahead = num("schildvorlauf", "Raise the shield this many seconds before a hit", 0.3, 0.3, 2, 0.1);
+    private final Setting.Num rest = num("pause", "Baritone waits after a fight (seconds)", 3, 0, 30, 1);
+    private final Setting.Bool potions = bool("traenke", "Potions before close fights", true);
+    private final Setting.Bool bunker = bool("bunker", "Build an Emergency Shelter", true);
+    private final Setting.Bool run = bool("weglaufen", "Run away before building a shelter (witches, archers)", true);
+    private final Setting.Bool show = bool("anzeige", "Show hits, time and style at the target", true);
+    private final Setting.Bool charge = bool("ladung", "Count power and shield of the armor", true);
+    private final Setting.Num reserve = num("reserve", "Reserve of the armor in percent", 25, 0, 90, 5);
+    private final Setting.Num empty = num("deckung", "Take cover below this percent of charge", 10, 0, 50, 5);
 
     private Power power = new Power();
     /** Hits the armour swallows before the reserve is reached, in health points. */
@@ -184,7 +184,7 @@ public final class AutoFight extends Module {
         var o = last.outlook();
         if (o.style() == null) return "";
         String about = o.estimated() ? "~" : "";
-        return "  S " + about + o.hitsToKill() + "  T " + about + o.hitsToDie() + "  " + o.style().label + (o.estimated() ? " (geschätzt)" : "");
+        return "  S " + about + o.hitsToKill() + "  T " + about + o.hitsToDie() + "  " + o.style().label + (o.estimated() ? " (protected)" : "");
     }
 
     @Override protected void onEnable(LocalPlayer p) {

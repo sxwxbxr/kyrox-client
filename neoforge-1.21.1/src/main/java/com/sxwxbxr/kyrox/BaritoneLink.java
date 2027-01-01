@@ -98,7 +98,7 @@ public final class BaritoneLink {
     private static void unusable(LinkageError e) {
         loaded = false;
         Kyrox.LOG.error("This version of Baritone does not fit", e);
-        Modules.message("Diese Baritone-Version passt nicht");
+        Modules.message("This version of Baritone does not fit");
     }
 
     public static void go(int x, Integer y, int z) {

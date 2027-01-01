@@ -28,9 +28,9 @@ public final class Combat {
     /** Shared by the three auras: who, how far, with what. Pets and villagers have no switch on purpose. */
     public abstract static class Aura extends Module {
         protected final Setting.Num range;
-        protected final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
-        protected final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", false);
-        protected final Setting.Bool weapon = bool("waffe", "Beste Waffe nehmen", true);
+        protected final Setting.Bool players = bool("spieler", "Attack players", false);
+        protected final Setting.Bool animals = bool("tiere", "Animals and neutral mobs", false);
+        protected final Setting.Bool weapon = bool("waffe", "Use the best weapon", true);
 
         private final Guard guard = new Guard();
         private long now;
@@ -38,7 +38,7 @@ public final class Combat {
 
         Aura(String id, String name, double range, double max) {
             super(Category.KAMPF, id, name);
-            this.range = num("reichweite", "Reichweite", range, 2, max, 0.1);
+            this.range = num("reichweite", "Reach", range, 2, max, 0.1);
         }
 
         /** Baritone has to wait; gives up on somebody who takes no damage. */
@@ -106,7 +106,7 @@ public final class Combat {
         private static final double REACH = 2.5;
 
         public TpAura() {
-            super("tpaura", "TP-Aura", 8, 9);
+            super("tpaura", "TP Aura", 8, 9);
         }
 
         @Override protected void strike(LocalPlayer p, List<LivingEntity> targets) {
@@ -127,12 +127,12 @@ public final class Combat {
 
     /** The attack key held down: hits what is aimed at, but only fully charged. */
     public static final class Timing extends Module {
-        private final Setting.Bool players = bool("spieler", "Spieler angreifen", false);
-        private final Setting.Bool animals = bool("tiere", "Tiere und neutrale Mobs", true);
+        private final Setting.Bool players = bool("spieler", "Attack players", false);
+        private final Setting.Bool animals = bool("tiere", "Animals and neutral mobs", true);
         private boolean asked;
 
         public Timing() {
-            super(Category.KAMPF, "timing", "Perfektes Timing");
+            super(Category.KAMPF, "timing", "Perfect Timing");
         }
 
         private boolean allowed(Entity e) {
@@ -162,8 +162,8 @@ public final class Combat {
     }
 
     public static final class AutoSteal extends Module {
-        private final Setting.Num delay = num("pause", "Ticks zwischen den Klicks", 1, 0, 10, 1);
-        private final Setting.Bool close = bool("schliessen", "Danach schliessen", true);
+        private final Setting.Num delay = num("pause", "Ticks between clicks", 1, 0, 10, 1);
+        private final Setting.Bool close = bool("schliessen", "Close afterwards", true);
         private int menu = -1, next, wait;
 
         public AutoSteal() {

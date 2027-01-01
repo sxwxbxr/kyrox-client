@@ -43,7 +43,7 @@ public final class CuriosLink {
     private static boolean unusable(LinkageError x) {
         loaded = false;
         Kyrox.LOG.error("This version of Curios does not fit", x);
-        Modules.message("Diese Curios-Version passt nicht, Totems und Elytren dort zählen nicht");
+        Modules.message("This version of Curios does not fit, totems and elytra in it do not count");
         return false;
     }
 

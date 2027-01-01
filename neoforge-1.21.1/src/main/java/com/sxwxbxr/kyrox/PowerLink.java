@@ -36,7 +36,7 @@ public final class PowerLink {
 
     private static void unusable(String mod, Throwable x) {
         Kyrox.LOG.error("This version of {} does not fit", mod, x);
-        Modules.message("Diese Version von " + mod + " passt nicht, die Ladung der Rüstung zählt nicht mit");
+        Modules.message("This version of " + mod + " does not fit, the charge of the armor does not count");
     }
 
     /** Own classes, so that nothing of the mods is loaded when they are missing. */

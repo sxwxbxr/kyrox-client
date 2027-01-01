@@ -381,7 +381,7 @@ public final class Home extends Module {
 
     /** Own material that stayed in a machine, empty when none did. */
     String left() {
-        return work == null || !loaded ? "" : " In der Maschine bei " + chest.toShortString() + " liegt noch Material.";
+        return work == null || !loaded ? "" : " In the machine at " + chest.toShortString() + " there is still material.";
     }
 
     /** @return the step at which the work ended, null when all are done */
@@ -489,8 +489,8 @@ public final class Home extends Module {
                 if (work != null && age > ANSWER && p.containerMenu == p.inventoryMenu) {
                     Kyrox.LOG.info("Machine does not open: {}", chest.toShortString());
                     // Never on to another one while own material lies in this one.
-                    if (loaded) yield fail(p, "Die Maschine bei " + chest.toShortString() + " geht nicht mehr auf, dort liegt noch Material");
-                    yield another(p) ? Result.GOING : fail(p, "Keine passende Maschine geht auf");
+                    if (loaded) yield fail(p, "The machine at " + chest.toShortString() + " does not open any more, there is still material in it");
+                    yield another(p) ? Result.GOING : fail(p, "No fitting machine opens");
                 }
                 open(p);
                 yield Result.GOING;
@@ -588,7 +588,7 @@ public final class Home extends Module {
             walk(p);
             return Result.GOING;
         }
-        if (leg != Leg.IN) return fail(p, digs && leg == Leg.OUT ? "No way to the start point" : "No way to the start point without digging. Kyrox leaves walls alone: open the way or move the start point");
+        if (leg != Leg.IN) return fail(p, digs && leg == Leg.OUT ? "No way to the exit" : "No way to the exit without digging. Kyrox leaves walls alone: open the way or set another exit");
         // One chest behind a machine does not spoil the others.
         unreachable++;
         Kyrox.LOG.info("Chest out of reach: {}", chest.toShortString());
@@ -661,7 +661,7 @@ public final class Home extends Module {
         java.util.Collections.reverse(all);
         all.forEach(id -> input.put(id, s.uses().get(id).intValue()));
         Kyrox.LOG.info("{} {} at one of {} machines", s.made(), s.result(), chests.size());
-        return another(p) ? Result.GOING : fail(p, same == null ? "In der Basis steht keine passende Maschine" : "Der Infuser mit dem Rest des Zusatzes bei " + same.toShortString() + " ist nicht mehr da");
+        return another(p) ? Result.GOING : fail(p, same == null ? "There is no fitting machine in the base" : "The infuser with the rest of the additive at " + same.toShortString() + " is gone");
     }
 
     private static net.minecraft.world.item.Item item(String id) {
@@ -684,12 +684,12 @@ public final class Home extends Module {
         if (loaded && (in.isEmpty() || out.isEmpty())) {
             // Not the window of this machine; on to another one would leave the material behind.
             p.closeContainer();
-            return fail(p, "Ein anderes Fenster ging auf");
+            return fail(p, "Another window opened");
         }
         if (in.isEmpty() || out.isEmpty() || !loaded && (in.stream().anyMatch(Slot::hasItem) || out.stream().anyMatch(Slot::hasItem))) {
             Kyrox.LOG.info("Machine in use: {}", chest.toShortString());
             p.closeContainer();
-            return another(p) ? Result.GOING : fail(p, "Alle passenden Maschinen sind belegt");
+            return another(p) ? Result.GOING : fail(p, "All fitting machines are busy");
         }
         int have = p.getInventory().countItem(item(s.result()));
         if (!loaded || have != seen) waiting = 0;
@@ -699,7 +699,7 @@ public final class Home extends Module {
             // An infuser with a full tank leaves what it did not need; the next one would find the machine in use.
             empty(p);
             p.closeContainer();
-            if (loaded) return fail(p, "Das Inventar ist voll");
+            if (loaded) return fail(p, "The inventory is full");
             if (additive(s) != null) infusers.put(additive(s), chest);
             work.poll();
             return machine(p);
@@ -707,13 +707,13 @@ public final class Home extends Module {
         for (List<Slot> all : List.of(in, out)) for (Slot o : all) if (o.hasItem() && !ours(o, s)) {
             empty(p);
             p.closeContainer();
-            return fail(p, "In der Maschine bei " + chest.toShortString() + " liegt etwas anderes");
+            return fail(p, "In the machine at " + chest.toShortString() + " there is something else");
         }
         for (Slot o : out) if (o.hasItem()) {
             if (++stuck > ANSWER) {
                 empty(p);
                 p.closeContainer();
-                return fail(p, "Das Inventar ist voll");
+                return fail(p, "The inventory is full");
             }
             if (stuck % 10 == 1) MC.gameMode.handleInventoryMouseClick(m.containerId, o.index, 0, ClickType.QUICK_MOVE, p);
             return Result.GOING;
@@ -728,7 +728,7 @@ public final class Home extends Module {
                     p.closeContainer();
                     // An infuser with another chemical in it; the next one may be free.
                     if (!loaded && another(p)) return Result.GOING;
-                    return fail(p, "Eine Maschine nimmt das Material nicht an");
+                    return fail(p, "A machine does not accept the material");
                 }
                 if (stuck % 10 != 1) return Result.GOING;
                 int before = p.getInventory().countItem(item(id));
@@ -744,7 +744,7 @@ public final class Home extends Module {
         if (++waiting <= IDLE) return Result.GOING;
         empty(p);
         p.closeContainer();
-        return fail(p, "Eine Maschine arbeitet nicht oder gibt nichts heraus (kein Strom, oder sie schiebt das Ergebnis automatisch weiter)");
+        return fail(p, "A machine does not work or gives nothing out (no power, or it passes the result on by itself)");
     }
 
     /** @return what an infuser turns into its chemical, null for other machines */
@@ -958,7 +958,7 @@ public final class Home extends Module {
     private void visit(String line) {
         Zone.Spot s = Zone.Spot.read(line.split(" · ")[0]);
         if (s == null || !BaritoneLink.loaded() || running() || Modules.AFK_MINING.enabled.value || !s.dimension().equals(MC.level.dimension().location().getPath())) {
-            Modules.message("Dorthin geht es gerade nicht");
+            Modules.message("Cannot go there right now");
             return;
         }
         BaritoneLink.beside(s.x(), s.y(), s.z());
@@ -1009,7 +1009,7 @@ public final class Home extends Module {
     @Override protected void onEnable(LocalPlayer p) {
         asked = null;
         String why = incomplete();
-        if (why != null) Modules.message("Heimkehren: " + why);
+        if (why != null) Modules.message("Return Home: " + why);
     }
 
     @Override protected void onDisable(LocalPlayer p) {

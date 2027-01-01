@@ -36,7 +36,7 @@ import net.p3pp3rf1y.sophisticatedbackpacks.util.PlayerInventoryProvider;
 
 /** Backpack and wireless storage carried by the player. Uses the window each mod opens for its own key, so the server needs nothing. */
 public enum Stores {
-    BACKPACK("Rucksack", "sophisticatedbackpacks", "(.*_)?backpack") {
+    BACKPACK("Backpack", "sophisticatedbackpacks", "(.*_)?backpack") {
         @Override void request(LocalPlayer p) {
             Backpack.open();
         }
@@ -212,7 +212,7 @@ public enum Stores {
         } catch (LinkageError e) {
             unusable = true;
             Kyrox.LOG.error("This version of {} does not fit", mod, e);
-            Modules.message(label + ": diese Version wird nicht unterstützt");
+            Modules.message(label + ": this version is not supported");
         }
     }
 

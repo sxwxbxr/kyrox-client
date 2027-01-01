@@ -144,7 +144,7 @@ public abstract class Setting<T> {
         /** Walks to one of them. */
         public final Consumer<String> go;
         /** What the menu shows for an empty list and on the button of an entry. */
-        public String none = "Noch keine Kiste gesetzt", act = "HINGEHEN";
+        public String none = "No chest set yet", act = "GO THERE";
         /** Filled by the player, who can empty it as well. */
         public boolean own = true;
 

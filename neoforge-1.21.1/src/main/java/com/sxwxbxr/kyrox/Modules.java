@@ -89,7 +89,7 @@ public final class Modules {
         checked = true;
         NEEDS.forEach((mixin, modules) -> {
             if (!MixinCheck.works(mixin)) for (Module m : modules) {
-                m.broken = "Geht in diesem Modpack nicht, eine andere Mod ändert dieselbe Stelle.";
+                m.broken = "Does not work in this modpack, another mod changes the same place.";
                 Kyrox.LOG.error("{} is not available: {} did not take hold", m.id, mixin);
             }
         });
@@ -99,10 +99,10 @@ public final class Modules {
         Kyrox.LOG.error("{} switched off after an error", m.id, e);
         m.enabled.value = false;
         m.failed = true;
-        message(m.name + " nach einem Fehler ausgeschaltet, siehe Log");
+        message(m.name + " turned off after an error, see log");
         if (m == AFK_MINING) AFK_MINING.abort();
         if (m == PROCURE) try {
-            PROCURE.abort(Module.MC.player, "Fehler, siehe Log");
+            PROCURE.abort(Module.MC.player, "Error, see log");
         } catch (RuntimeException | LinkageError again) {
             Kyrox.LOG.error("{} could not tidy up", m.id, again);
         }
@@ -125,7 +125,7 @@ public final class Modules {
             failed(SHELTER, e);
         }
         try {
-            if (!ok) PROCURE.abort(null, "die Welt wurde verlassen");
+            if (!ok) PROCURE.abort(null, "the world was left");
             else if (!PROCURE.failed) PROCURE.step(p);
         } catch (RuntimeException | LinkageError e) {
             failed(PROCURE, e);
@@ -173,7 +173,7 @@ public final class Modules {
             m.run(p);
         } else {
             toggle(m);
-            message(m.broken != null ? m.name + ": " + m.broken : m.name + (m.enabled.value ? " an" : " aus"));
+            message(m.broken != null ? m.name + ": " + m.broken : m.name + (m.enabled.value ? " on" : " off"));
             save();
         }
     }
@@ -252,7 +252,7 @@ public final class Modules {
     static void enter(String id) {
         if (java.util.Objects.equals(id, world)) return;
         // What it has ordered belongs to the world before.
-        PROCURE.abort(Module.MC.player, "die Welt wurde gewechselt");
+        PROCURE.abort(Module.MC.player, "the world was changed");
         world = id;
         Properties stored = kept("welt");
         for (Module m : ALL) for (Setting<?> s : m.settings) if (s.perWorld) {

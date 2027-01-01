@@ -134,7 +134,7 @@ public final class MenuScreen extends Screen {
         int x = pad * 2 + ui.width(Type.NAME, "Kyrox Client");
         ui.fill(x, 0, l, h, Ui.BORDER);
         long on = Modules.ALL.stream().filter(m -> !m.action && m.enabled.value).count();
-        ui.text(Type.LABEL, on == 0 ? "NICHTS EINGESCHALTET" : on + " EINGESCHALTET", x + pad, 0, 0, h, 0, Ui.MUTED);
+        ui.text(Type.LABEL, on == 0 ? "NOTHING TURNED ON" : on + " TURNED ON", x + pad, 0, 0, h, 0, Ui.MUTED);
         ui.fill(0, h - l, ui.width, l, Ui.BORDER);
         int w = ui.px(48);
         float hover = hover(ui, "close", ui.width - w, 0, w, h - l, this::onClose);
@@ -170,7 +170,7 @@ public final class MenuScreen extends Screen {
         if (sw > ui.px(80)) field(ui, new Field("search", () -> search, v -> {
             search = v;
             scroll = 0;
-        }), "Suchen", ui.width - ui.px(20) - sw, y, sw, h);
+        }), "Search", ui.width - ui.px(20) - sw, y, sw, h);
     }
 
     private double slide = -1, slideWidth = -1;
@@ -188,7 +188,7 @@ public final class MenuScreen extends Screen {
         int rows = (shown.size() + columns - 1) / columns;
         scrollMax = Math.max(0, rows * h + pad - (bottom - top));
         scroll = Mth.clamp(scroll, 0, scrollMax);
-        if (shown.isEmpty()) ui.text(Type.BODY, "Nichts gefunden", pad, top + ui.px(20), Ui.MUTED);
+        if (shown.isEmpty()) ui.text(Type.BODY, "Nothing found", pad, top + ui.px(20), Ui.MUTED);
         for (int i = 0; i < shown.size(); i++) {
             int x = pad + room * (i % columns) / columns, right = pad + room * (i % columns + 1) / columns;
             int y = top + i / columns * h - (int) scroll;
@@ -255,10 +255,10 @@ public final class MenuScreen extends Screen {
         ui.fill(x, y + head, w, l, Ui.BORDER);
         ui.fill(x, y, Math.round(w * a), ui.px(2), area.solid);
 
-        String state = m.action ? "AKTION" : m.enabled.value ? "AN" : "AUS";
+        String state = m.action ? "ACTION" : m.enabled.value ? "ON" : "OFF";
         ui.text(Type.BUTTON, state, x + pad, y, 0, head, 0, !m.action && m.enabled.value ? area.text : Ui.FAINT);
-        String key = m == waitingForKey ? "TASTE DRÜCKEN" : m.key.isUnbound() ? "KEINE TASTE" : m.key.getTranslatedKeyMessage().getString().toUpperCase(Locale.GERMAN);
-        if (m != waitingForKey && shared(m.key) != null) key += " (DOPPELT)";
+        String key = m == waitingForKey ? "PRESS A KEY" : m.key.isUnbound() ? "NO KEY" : m.key.getTranslatedKeyMessage().getString().toUpperCase(Locale.GERMAN);
+        if (m != waitingForKey && shared(m.key) != null) key += " (TWICE)";
         int kw = ui.width(Type.LABEL, key);
         float kh = hover(ui, "key." + m.id, x + w - pad - kw - ui.px(8), y, kw + ui.px(16), head, () -> waitingForKey = m);
         ui.text(Type.LABEL, key, x + w - pad - kw, y, 0, head, 0, m == waitingForKey ? area.text : Ui.mix(Ui.MUTED, Ui.STRONG, kh));
@@ -269,7 +269,7 @@ public final class MenuScreen extends Screen {
         else toggle(ui, "on." + m.id, x + w - pad - ui.px(36), y + head + pad - ui.px(1), m.enabled.value, m.broken == null, area, () -> Modules.toggle(m));
         String info = m == Modules.AUTO_FIGHT && m.active() ? Modules.AUTO_FIGHT.status() : info(m);
         Setting<?> hit = hit(m);
-        if (hit != null) info = "Einstellung: " + hit.label;
+        if (hit != null) info = "Setting: " + hit.label;
         ui.paragraph(Type.BODY, info, x + pad, baseline + ui.px(27), w - 2 * pad, 2, ui.px(18), Ui.MUTED);
     }
 
@@ -304,17 +304,17 @@ public final class MenuScreen extends Screen {
         ui.fill(0, y, ui.width, ui.line(), Ui.BORDER);
         String where;
         var local = minecraft.getSingleplayerServer();
-        if (local != null) where = "EINZELSPIELER · " + local.getWorldData().getLevelName();
+        if (local != null) where = "SINGLEPLAYER · " + local.getWorldData().getLevelName();
         else where = "SERVER · " + (minecraft.getCurrentServer() == null ? "?" : minecraft.getCurrentServer().name);
         String other = shared(Kyrox.MENU);
-        where += " · MENÜTASTE " + Kyrox.MENU.getTranslatedKeyMessage().getString() + (other == null ? "" : ", AUCH BENUTZT VON " + other);
+        where += " · MENU KEY " + Kyrox.MENU.getTranslatedKeyMessage().getString() + (other == null ? "" : ", ALSO USED BY " + other);
         int x = ui.px(20);
         int right = ui.width - ui.px(20 + 36);
         toggle(ui, "calm", right, y + (h - ui.px(20)) / 2, Ui.calm, true, Area.of(category), () -> Ui.calm = !Ui.calm);
-        String calm = "BEWEGUNG REDUZIEREN";
+        String calm = "REDUCE MOTION";
         int cw = ui.width(Type.LABEL, calm);
         ui.text(Type.LABEL, calm, right - ui.px(12) - cw, y, cw, h, 0, Ui.FAINT);
-        String news = Modules.newVersion() ? "NEU: " + Notes.all().get(0).title().toUpperCase(Locale.GERMAN) : "VERSIONSHINWEISE";
+        String news = Modules.newVersion() ? "NEW: " + Notes.all().get(0).title().toUpperCase(Locale.GERMAN) : "RELEASE NOTES";
         int nw = ui.width(Type.LABEL, news), nx = right - ui.px(48) - cw - nw;
         float hover = hover(ui, "notes", nx - ui.px(8), y, nw + ui.px(16), h, () -> {
             Ui.restart("panel");
@@ -377,8 +377,8 @@ public final class MenuScreen extends Screen {
         ui.border(x, y, w, h, Ui.BORDER_STRONG);
         ui.fill(x, y + head - l, w, l, Ui.BORDER);
         ui.fill(x, y, w, ui.px(2), area.solid);
-        ui.text(Type.NAME, "Versions", x + pad, y, 0, head, 0, Ui.STRONG);
-        ui.text(Type.NAME, "hinweise", x + pad + ui.width(Type.NAME, "Versions"), y, 0, head, 0, area.text);
+        ui.text(Type.NAME, "Release ", x + pad, y, 0, head, 0, Ui.STRONG);
+        ui.text(Type.NAME, "Notes", x + pad + ui.width(Type.NAME, "Release "), y, 0, head, 0, area.text);
         int box = ui.px(34), cx = x + w - pad - box, cy = y + (head - box) / 2;
         float hover = hover(ui, "panel.close", cx, cy, box, box, this::back);
         ui.border(cx, cy, box, box, Ui.mix(Ui.BORDER, Ui.BORDER_STRONG, hover));
@@ -391,12 +391,12 @@ public final class MenuScreen extends Screen {
         y = title(ui, "RELEASE NOTES", area.text, x, y + ui.px(28));
         for (String s : v.release()) y += ui.paragraph(Type.BODY, s, x, y + ui.px(14), w, 9, ui.px(18), Ui.STRONG) + ui.px(6);
         y = title(ui, "PATCH NOTES", area.text, x, y + ui.px(12));
-        y = group(ui, "NEU", v.added(), x, y, w);
-        y = group(ui, "GEÄNDERT", v.changed(), x, y, w);
-        y = group(ui, "BEHOBEN", v.fixed(), x, y, w);
-        y = group(ui, "BEKANNTE PROBLEME", v.known(), x, y, w);
-        y = table(ui, area, "WERTE", "EINSTELLUNG", v.values(), x, y, w);
-        y = table(ui, area, "INTERN, NICHT EINSTELLBAR", "WERT", v.internal(), x, y, w);
+        y = group(ui, "NEW", v.added(), x, y, w);
+        y = group(ui, "CHANGED", v.changed(), x, y, w);
+        y = group(ui, "FIXED", v.fixed(), x, y, w);
+        y = group(ui, "KNOWN ISSUES", v.known(), x, y, w);
+        y = table(ui, area, "VALUES", "SETTING", v.values(), x, y, w);
+        y = table(ui, area, "INTERNAL, NOT ADJUSTABLE", "VALUE", v.internal(), x, y, w);
         y += ui.px(8);
         for (String s : v.hints()) y += ui.paragraph(Type.BODY, s, x, y + ui.px(14), w, 9, ui.px(18), Ui.MUTED) + ui.px(6);
         return y;
@@ -421,7 +421,7 @@ public final class MenuScreen extends Screen {
     private static int table(Ui ui, Area area, String name, String what, List<Notes.Value> rows, int x, int y, int w) {
         if (rows.isEmpty()) return y;
         y = title(ui, name, area.text, x, y + ui.px(12));
-        y = values(ui, Type.LABEL, Ui.FAINT, x, y, w, "FUNKTION", what, "ALT", "NEU");
+        y = values(ui, Type.LABEL, Ui.FAINT, x, y, w, "FUNCTION", what, "OLD", "NEW");
         for (Notes.Value n : rows) y = values(ui, Type.BODY, Ui.TEXT, x, y, w, n.function(), n.setting(), n.before(), n.after());
         return y;
     }
@@ -467,7 +467,7 @@ public final class MenuScreen extends Screen {
         ui.border(x, y, w, h, Ui.BORDER_STRONG);
         ui.fill(x, y + head - ui.line(), w, ui.line(), Ui.BORDER);
         ui.fill(x, y, w, ui.px(2), area.solid);
-        ui.text(Type.LABEL, picking == null && choosing == null ? "EINSTELLUNGEN" : open.name.toUpperCase(Locale.GERMAN), x + pad, y + ui.px(41), Ui.MUTED);
+        ui.text(Type.LABEL, picking == null && choosing == null ? "SETTINGS" : open.name.toUpperCase(Locale.GERMAN), x + pad, y + ui.px(41), Ui.MUTED);
         int box = ui.px(34), cx = x + w - pad - box, cy = y + ui.px(20);
         float hover = hover(ui, "panel.close", cx, cy, box, box, this::back);
         ui.border(cx, cy, box, box, Ui.mix(Ui.BORDER, Ui.BORDER_STRONG, hover));
@@ -475,8 +475,8 @@ public final class MenuScreen extends Screen {
         if (choosing != null) {
             ui.text(Type.NAME, ui.shorten(Type.NAME, choosing.label, w - 2 * pad), x + pad, y + ui.px(80), Ui.STRONG);
             int bw = ui.px(150);
-            ui.text(Type.BODY, "Werkzeug im Inventar anklicken", x + pad, y + ui.px(100), 0, ui.px(34), 0, Ui.MUTED);
-            button(ui, "automatic", "AUTOMATISCH", x + w - pad - bw, y + ui.px(100), bw, ui.px(34), true, () -> choose(""));
+            ui.text(Type.BODY, "Click a tool in the inventory", x + pad, y + ui.px(100), 0, ui.px(34), 0, Ui.MUTED);
+            button(ui, "automatic", "AUTOMATIC", x + w - pad - bw, y + ui.px(100), bw, ui.px(34), true, () -> choose(""));
         } else if (picking == null) {
             name(ui, ui.width(Type.BIG, open.name) <= w - 2 * pad ? Type.BIG : Type.NAME, open, x + pad, y + ui.px(92));
             String info = open == Modules.AUTO_FIGHT && open.active() ? Modules.AUTO_FIGHT.status() : info(open);
@@ -487,10 +487,10 @@ public final class MenuScreen extends Screen {
             field(ui, new Field("query", () -> query, v -> {
                 query = v;
                 panelScroll = 0;
-            }), picking.blocks ? "Suchen, oder Tag wie #c:ores" : "Suchen", x + pad, fy, w - 2 * pad - (bw > 0 ? bw + ui.px(8) : 0), ui.px(34));
+            }), picking.blocks ? "Search, or a tag like #c:ores" : "Search", x + pad, fy, w - 2 * pad - (bw > 0 ? bw + ui.px(8) : 0), ui.px(34));
             String tag = query.trim();
             boolean valid = tag.matches("#[a-z0-9_.-]+:[a-z0-9_./-]+");
-            if (bw > 0) button(ui, "tag", "TAG DAZU", x + w - pad - bw, fy, bw, ui.px(34), valid, () -> {
+            if (bw > 0) button(ui, "tag", "ADD TAG", x + w - pad - bw, fy, bw, ui.px(34), valid, () -> {
                 if (!picking.value.contains(tag)) picking.value.add(tag);
                 query = "";
             });
@@ -503,16 +503,16 @@ public final class MenuScreen extends Screen {
         y -= (int) panelScroll;
         Module m = open;
         String other = shared(m.key);
-        ui.text(Type.BODY, other == null ? "Taste (Esc löscht)" : "Taste, auch benutzt von: " + other, x, y, 0, row, 0, Ui.TEXT);
-        String key = m == waitingForKey ? "DRÜCKEN" : m.key.isUnbound() ? "KEINE" : m.key.getTranslatedKeyMessage().getString().toUpperCase(Locale.GERMAN);
+        ui.text(Type.BODY, other == null ? "Key (Esc clears it)" : "Key, also used by: " + other, x, y, 0, row, 0, Ui.TEXT);
+        String key = m == waitingForKey ? "PRESS" : m.key.isUnbound() ? "NONE" : m.key.getTranslatedKeyMessage().getString().toUpperCase(Locale.GERMAN);
         int kw = Math.max(ui.px(120), ui.width(Type.BUTTON, key) + ui.px(24));
         button(ui, "panel.key", key, x + w - kw, y + ui.px(4), kw, ui.px(34), true, () -> waitingForKey = m);
         for (Setting<?> s : shown(m)) {
             y += row;
             if (s == null) {
                 int bw = ui.px(150);
-                ui.text(Type.BODY, "Erweitert", x, y, 0, row, 0, Ui.TEXT);
-                button(ui, "panel.advanced", advanced ? "AUSBLENDEN" : "ANZEIGEN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> advanced = !advanced);
+                ui.text(Type.BODY, "Advanced", x, y, 0, row, 0, Ui.TEXT);
+                button(ui, "panel.advanced", advanced ? "HIDE" : "SHOW", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> advanced = !advanced);
                 continue;
             }
             String id = "set." + s.key;
@@ -521,7 +521,7 @@ public final class MenuScreen extends Screen {
                 case Setting.Bool b -> toggle(ui, id, x + w - ui.px(36), y + ui.px(11), b.value, true, area, () -> b.value = !b.value);
                 case Setting.Num n -> slider(ui, id, n, area, x + w - ui.px(260), y, ui.px(260), row);
                 case Setting.Ids ids -> {
-                    String count = ids.value.size() + " GEWÄHLT";
+                    String count = ids.value.size() + " CHOSEN";
                     int bw = ui.px(150);
                     button(ui, id, count, x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
                         picking = ids;
@@ -537,7 +537,7 @@ public final class MenuScreen extends Screen {
                 }
                 case Setting.Spot t -> {
                     int bw = ui.px(260);
-                    button(ui, id, t.value.isEmpty() ? "HIER SETZEN" : t.value.toUpperCase(Locale.GERMAN), x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
+                    button(ui, id, t.value.isEmpty() ? "SET HERE" : t.value.toUpperCase(Locale.GERMAN), x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
                         var p = minecraft.player;
                         // A second click takes the mark away, so that none is moved by accident.
                         t.value = !t.value.isEmpty() || p == null ? "" : p.getBlockX() + " " + p.getBlockY() + " " + p.getBlockZ() + " " + p.level().dimension().location().getPath();
@@ -580,12 +580,12 @@ public final class MenuScreen extends Screen {
     private void places(Ui ui, String id, Setting.Places l, int x, int y, int w, int row) {
         int bw = ui.px(150);
         if (l.value.isEmpty()) ui.text(Type.BODY, l.none, x + ui.px(16), y + row, 0, row, 0, Ui.MUTED);
-        else if (l.own) button(ui, id, "LISTE LEEREN", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> l.value.clear());
+        else if (l.own) button(ui, id, "CLEAR LIST", x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> l.value.clear());
         for (String place : new java.util.ArrayList<>(l.value)) {
             y += row;
             ui.text(Type.BODY, place, x + ui.px(16), y, 0, row, 0, Ui.MUTED);
             if (!l.act.isEmpty()) button(ui, id + "." + place, l.act, x + w - bw, y + ui.px(4), bw, ui.px(34), true, () -> {
-                if (l.act.equals("HINGEHEN")) onClose();
+                if (l.act.equals("GO THERE")) onClose();
                 l.go.accept(place);
             });
         }
@@ -595,10 +595,10 @@ public final class MenuScreen extends Screen {
     private static final int SLOT = 58;
 
     private static String toolName(Setting.Tool t) {
-        if (t.value.isEmpty()) return "Automatisch";
+        if (t.value.isEmpty()) return "Automatic";
         ResourceLocation id = ResourceLocation.tryParse(ToolChoice.item(t.value));
         String name = id == null || !BuiltInRegistries.ITEM.containsKey(id) ? t.value : BuiltInRegistries.ITEM.get(id).getDefaultInstance().getHoverName().getString();
-        return t.value.contains(" ") ? name + " (verzaubert)" : name;
+        return t.value.contains(" ") ? name + " (enchanted)" : name;
     }
 
     private void choose(String tool) {
@@ -627,7 +627,7 @@ public final class MenuScreen extends Screen {
             if (!s.isEmpty() && !tool) ui.fill(sx + ui.line(), sy + ui.line(), box - 2 * ui.line(), box - 2 * ui.line(), Ui.fade(Ui.BG, 0.7f));
         }
         if (shown.isEmpty()) return;
-        StringBuilder text = new StringBuilder(shown.getHoverName().getString()).append(", ").append(shown.getMaxDamage() - shown.getDamageValue()).append(" Nutzungen");
+        StringBuilder text = new StringBuilder(shown.getHoverName().getString()).append(", ").append(shown.getMaxDamage() - shown.getDamageValue()).append(" uses");
         for (var e : EnchantmentHelper.getEnchantmentsForCrafting(shown).entrySet()) text.append(", ").append(Enchantment.getFullname(e.getKey(), e.getIntValue()).getString());
         ui.text(Type.BODY, ui.shorten(Type.BODY, text.toString(), w), x, y + 4 * size + ui.px(8), 0, ui.px(32), 0, Ui.TEXT);
     }

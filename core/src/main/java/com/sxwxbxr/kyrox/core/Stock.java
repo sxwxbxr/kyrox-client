@@ -51,7 +51,7 @@ public final class Stock {
         record Hit(String text, int amount) {}
         List<Hit> hits = new ArrayList<>();
         places.forEach((place, items) -> items.forEach((key, n) -> {
-            String id = key.replace(OWN, ""), shown = name.apply(id) + (key.equals(id) ? "" : " (geschützt)");
+            String id = key.replace(OWN, ""), shown = name.apply(id) + (key.equals(id) ? "" : " (protected)");
             if (id.contains(q) || shown.toLowerCase(Locale.ROOT).contains(q)) hits.add(new Hit(place + " · " + n + " " + shown.replace(',', ' '), n));
         }));
         hits.stream().sorted(Comparator.comparingInt((Hit h) -> -h.amount)).limit(most).forEach(h -> out.add(h.text));

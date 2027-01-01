@@ -28,7 +28,7 @@ public final class Afk {
     }
 
     public static final int MEALS = 8, BUNKER_BLOCKS = 16, FREE_SLOTS = 3;
-    public static final String FULL_UP = "Inventar voll", NO_WAY = "Baritone kommt nicht weiter", WEAK = "Leben zu niedrig";
+    public static final String FULL_UP = "Inventory full", NO_WAY = "Baritone is stuck", WEAK = "Health too low";
     private static final int STUCK = 600, ATTEMPTS = 5, FULL = 200, LAST_BREATH = 100, STARVING = 6;
 
     private Afk() {}
@@ -36,12 +36,12 @@ public final class Afk {
     /** @return what is missing, empty when the start is fine */
     public static List<String> missing(Kit k) {
         List<String> out = new ArrayList<>();
-        if (!k.blocksChosen) out.add("Blöcke bei «Abbauen» wählen");
-        if (!k.tools) out.add("Werkzeug für alle gewählten Blöcke");
-        if (!k.weapon) out.add("Waffe in der Hotbar");
-        if (k.meals < MEALS) out.add("Essen (" + k.meals + " von " + MEALS + ")");
-        if (k.bunkerBlocks < BUNKER_BLOCKS) out.add("Bunkerblöcke (" + k.bunkerBlocks + " von " + BUNKER_BLOCKS + ")");
-        if (k.freeSlots < FREE_SLOTS) out.add("freie Plätze (" + k.freeSlots + " von " + FREE_SLOTS + ")");
+        if (!k.blocksChosen) out.add("Choose blocks under «Mine»");
+        if (!k.tools) out.add("A tool for all chosen blocks");
+        if (!k.weapon) out.add("A weapon in the hotbar");
+        if (k.meals < MEALS) out.add("Food (" + k.meals + " of " + MEALS + ")");
+        if (k.bunkerBlocks < BUNKER_BLOCKS) out.add("Shelter blocks (" + k.bunkerBlocks + " of " + BUNKER_BLOCKS + ")");
+        if (k.freeSlots < FREE_SLOTS) out.add("Free slots (" + k.freeSlots + " of " + FREE_SLOTS + ")");
         return out;
     }
 
@@ -51,21 +51,21 @@ public final class Afk {
             String danger = danger(s);
             if (danger != null) return new Decision(Action.LEAVE, danger);
         }
-        if (!s.tools) return end("Werkzeug fast kaputt");
-        if (s.meals == 0 && s.foodLevel <= STARVING) return end("Essen ist aus");
+        if (!s.tools) return end("Tool almost broken");
+        if (s.meals == 0 && s.foodLevel <= STARVING) return end("Out of food");
         if (s.full >= FULL) return end(FULL_UP);
         if (s.idle >= STUCK) return s.restarts >= ATTEMPTS ? end(NO_WAY) : new Decision(Action.RESTART, "");
         return s.freeSlots < FREE_SLOTS ? new Decision(Action.TRASH, "") : Decision.GO_ON;
     }
 
     private static String danger(State s) {
-        if (s.hadTotem && !s.totem) return "Letztes Totem verbraucht";
-        if (s.inLava) return "In Lava geraten";
-        if (s.air <= LAST_BREATH) return "Kaum noch Luft";
+        if (s.hadTotem && !s.totem) return "Last totem used";
+        if (s.inLava) return "Fell into lava";
+        if (s.air <= LAST_BREATH) return "Almost out of air";
         if (!s.sheltered && s.health <= s.threshold) return WEAK;
-        if (!s.sheltered && s.losing > 0 && s.health - s.losing <= s.threshold) return "Komme nicht weg und verliere zu schnell Leben";
+        if (!s.sheltered && s.losing > 0 && s.health - s.losing <= s.threshold) return "Cannot get away and losing health too fast";
         double coming = s.overTime + (s.sheltered ? 0 : s.worstHit);
-        if (!s.totem && coming > 0 && s.health <= coming) return "Nächster Treffer wäre tödlich";
+        if (!s.totem && coming > 0 && s.health <= coming) return "The next hit would be deadly";
         return null;
     }
 

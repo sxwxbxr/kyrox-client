@@ -13,16 +13,16 @@ import net.minecraft.core.GlobalPos;
 public final class DeathPoint extends Module {
     private static final int KEPT = 5;
 
-    private final Setting.Bool map = bool("karte", "Wegpunkt in JourneyMap setzen", true);
-    private final Setting.Places places = places("orte", "Letzte Tode, der neuste zuerst", this::go);
+    private final Setting.Bool map = bool("karte", "Set a waypoint in JourneyMap", true);
+    private final Setting.Places places = places("orte", "Last deaths, the newest first", this::go);
     /** Sets a waypoint, when JourneyMap is there. */
     private Consumer<GlobalPos> waypoint;
 
     public DeathPoint() {
-        super(Category.ALLTAG, "todespunkt", "Todespunkt");
+        super(Category.ALLTAG, "todespunkt", "Death Point");
         places.perWorld = true;
         places.own = false;
-        places.none = "Noch keiner gemerkt";
+        places.none = "None noted yet";
     }
 
     public void waypoint(Consumer<GlobalPos> waypoint) {
@@ -39,17 +39,17 @@ public final class DeathPoint extends Module {
         while (places.value.size() > KEPT) places.value.remove(KEPT);
         Modules.save();
         if (map.value && waypoint != null) waypoint.accept(died);
-        Modules.message("Todespunkt gemerkt: " + at);
+        Modules.message("Death point noted: " + at);
     }
 
     private void go(String place) {
         Zone.Spot at = Zone.Spot.read(place);
-        if (!BaritoneLink.loaded()) Modules.message("Baritone ist nicht installiert");
-        else if (Modules.AFK_MINING.enabled.value || Modules.HOME.running()) Modules.message("Zuerst AFK-Mining ausschalten");
-        else if (at == null || !at.dimension().equals(MC.level.dimension().location().getPath())) Modules.message("Dieser Todespunkt liegt in einer anderen Dimension");
+        if (!BaritoneLink.loaded()) Modules.message("Baritone is not installed");
+        else if (Modules.AFK_MINING.enabled.value || Modules.HOME.running()) Modules.message("Turn off AFK Mining first");
+        else if (at == null || !at.dimension().equals(MC.level.dimension().location().getPath())) Modules.message("This death point lies in another dimension");
         else {
             BaritoneLink.go(at.x(), at.y(), at.z());
-            Modules.message("Unterwegs zum Todespunkt bei " + place);
+            Modules.message("On the way to the death point at " + place);
         }
     }
 }

@@ -27,7 +27,7 @@ final class Prey {
             "minecraft:gunpowder", Set.of("minecraft:creeper"),
             "minecraft:slime_ball", Set.of("minecraft:slime"));
     static final Set<String> DROPS = GIVERS.keySet();
-    static final String NO_WAY = "Kein Weg zum Jagdplatz ohne Abbauen";
+    static final String NO_WAY = "No way to the hunting area without digging";
     /** Ticks without a step before a target is given up. */
     private static final int STUCK = 200;
     private static final double CLOSE = 3;

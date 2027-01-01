@@ -99,9 +99,9 @@ public final class Render {
     public static final class Xray extends Module {
         private static final long BUDGET_NANOS = 2_000_000;
 
-        private final Setting.Ids blocks = ids("bloecke", "Blöcke", true, "#c:ores");
-        private final Setting.Num radius = num("chunks", "Umkreis in Chunks", 3, 1, 8, 1);
-        private final Setting.Num limit = num("maximal", "Höchstens so viele", 800, 100, 3000, 100);
+        private final Setting.Ids blocks = ids("bloecke", "Blocks", true, "#c:ores");
+        private final Setting.Num radius = num("chunks", "Radius in chunks", 3, 1, 8, 1);
+        private final Setting.Num limit = num("maximal", "At most this many", 800, 100, 3000, 100);
 
         private final Map<Long, List<BlockPos>> found = new LinkedHashMap<>();
         private final Map<Block, Integer> colors = new java.util.IdentityHashMap<>();
@@ -220,13 +220,13 @@ public final class Render {
     }
 
     public static final class Esp extends Module {
-        private final Setting.Bool chests = bool("kisten", "Kisten (auch Lootr)", true);
-        private final Setting.Bool spawners = bool("spawner", "Spawner", true);
-        private final Setting.Bool hostile = bool("monster", "Monster", true);
-        private final Setting.Bool peaceful = bool("tiere", "Tiere und Dorfbewohner", false);
-        private final Setting.Bool players = bool("spieler", "Spieler", true);
-        private final Setting.Bool items = bool("items", "Liegende Items", true);
-        private final Setting.Num chunks = num("chunks", "Umkreis für Blöcke in Chunks", 6, 1, 16, 1);
+        private final Setting.Bool chests = bool("kisten", "Chests (Lootr too)", true);
+        private final Setting.Bool spawners = bool("spawner", "Spawners", true);
+        private final Setting.Bool hostile = bool("monster", "Monsters", true);
+        private final Setting.Bool peaceful = bool("tiere", "Animals and villagers", false);
+        private final Setting.Bool players = bool("spieler", "Players", true);
+        private final Setting.Bool items = bool("items", "Dropped items", true);
+        private final Setting.Num chunks = num("chunks", "Radius for blocks in chunks", 6, 1, 16, 1);
 
         private final Map<BlockPos, Integer> blocks = new LinkedHashMap<>();
         private int age;

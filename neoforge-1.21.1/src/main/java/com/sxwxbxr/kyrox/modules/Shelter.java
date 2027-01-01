@@ -47,10 +47,10 @@ public final class Shelter extends Module {
     private static final int SHIELD = 6;
     private static final int GIVE_UP = 100, LONGEST_STAY = 1200, CONFIRMED = 5;
 
-    private final Setting.Ids blocks = ids("bloecke", "Erlaubte Blöcke", true, "minecraft:cobblestone", "minecraft:cobbled_deepslate",
+    private final Setting.Ids blocks = ids("bloecke", "Allowed blocks", true, "minecraft:cobblestone", "minecraft:cobbled_deepslate",
             "minecraft:dirt", "minecraft:stone", "minecraft:deepslate", "minecraft:netherrack", "minecraft:andesite", "minecraft:diorite",
             "minecraft:granite", "minecraft:tuff", "minecraft:blackstone", "minecraft:end_stone");
-    private final Setting.Num rate = num("tempo", "Blöcke pro Tick", 4, 1, 12, 1);
+    private final Setting.Num rate = num("tempo", "Blocks per tick", 4, 1, 12, 1);
 
     private Phase phase = Phase.OFF;
     private BlockPos feet;
@@ -71,7 +71,7 @@ public final class Shelter extends Module {
     private final Set<Block> used = new HashSet<>();
 
     public Shelter() {
-        super(Category.KAMPF, "bunker", "Notbunker", true);
+        super(Category.KAMPF, "bunker", "Emergency Shelter", true);
     }
 
     @Override protected void run(LocalPlayer p) {
@@ -80,7 +80,7 @@ public final class Shelter extends Module {
         } else if (!usable()) {
             Modules.message(name + ": " + broken);
         } else if (!hasBlocks(p)) {
-            Modules.message("Zu wenig erlaubte Blöcke für den Bunker");
+            Modules.message("Too few allowed blocks for the shelter");
         } else {
             Vec3 look = p.getLookAngle();
             start(p, look.x, look.z, true);
@@ -268,7 +268,7 @@ public final class Shelter extends Module {
 
     private void close(LocalPlayer p) {
         if (!byKey && Control.playerSteers() || age > GIVE_UP || p.blockPosition().distManhattan(feet) > 1) {
-            Modules.message("Bunker abgebrochen");
+            Modules.message("Shelter cancelled");
             phase = Phase.OPEN;
             age = 0;
             return;
@@ -283,7 +283,7 @@ public final class Shelter extends Module {
             if (++closed < CONFIRMED) return;
             int ticks = age - closed + 1;
             Kyrox.LOG.info("Shelter closed after {} ticks with {} blocks", ticks, placed.size());
-            Modules.message(String.format(Locale.GERMANY, "Bunker zu nach %.2f s", ticks / 20.0));
+            Modules.message(String.format(Locale.GERMANY, "Shelter closed after %.2f s", ticks / 20.0));
             phase = Phase.INSIDE;
             age = 0;
             return;

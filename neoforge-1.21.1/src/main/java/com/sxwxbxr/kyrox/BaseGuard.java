@@ -44,7 +44,7 @@ public final class BaseGuard {
         if (!order || level == null) foreign.clear();
         else if (foreign.look(at -> level.getBlockState(BlockPos.of(at)), System.currentTimeMillis())) {
             Kyrox.LOG.info("The server keeps its blocks around {}, that chunk is left out", Minecraft.getInstance().player.blockPosition().toShortString());
-            Modules.message("Der Server lässt hier nichts abbauen (fremdes Gebiet?), Kyrox sucht woanders");
+            Modules.message("The server lets nobody mine here (claimed land?), Kyrox looks elsewhere");
         }
         if (!working) dug = null;
         zone = working ? here(base) : null;

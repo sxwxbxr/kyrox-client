@@ -421,9 +421,9 @@ public final class SelfTest {
         check("a click opens the notes", get(() -> screen[0].notesAt()).startsWith("0 "), get(() -> screen[0].notesAt()));
         shot("notes-clicked");
         // The newest notes can be too short to scroll.
-        click("version.3");
+        click("version.2");
         sleep(3);
-        int[] row = zone("version.2");
+        int[] row = zone("version.1");
         on(() -> { mouse(row[0] + row[2] * 3.0, row[1] + row[3] / 2.0); });
         sleep(3);
         on(() -> { for (int i = 0; i < 5; i++) screen[0].mouseScrolled(0, 0, 0, -1); });
@@ -748,7 +748,7 @@ public final class SelfTest {
             until(() -> MC().player != null || MC().screen instanceof net.minecraft.client.gui.screens.DisconnectedScreen, 120);
             sleep(60);
             String screen = leftBecause();
-            check(round + (leaves ? ": leaves while the game hangs" : ": stays"), leaves == screen.contains("Ladeschutz"), screen + ", player " + get(() -> p() != null));
+            check(round + (leaves ? ": leaves while the game hangs" : ": stays"), leaves == screen.contains("Loading Protection"), screen + ", player " + get(() -> p() != null));
             hang[0] = 0;
             if (get(() -> p() == null)) rejoin();
             float left = get(() -> p().getHealth());
@@ -776,7 +776,7 @@ public final class SelfTest {
         // The back slot takes only tagged items, which the one of vanilla is not.
         cmd("curios replace curio 0 @p with elytra[damage=402]");
         sleep(20);
-        check("warns about an Elytra in a Curios slot", notice().endsWith(": noch 29 Nutzungen"), notice());
+        check("warns about an Elytra in a Curios slot", notice().endsWith(": 29 uses"), notice());
         turn("warnungen", false);
         for (String totem : List.of("avaritia:infinity_totem", "artifacts:chorus_totem")) {
             reset();
@@ -1860,10 +1860,10 @@ public final class SelfTest {
             cmd("summon " + mob + " 4.5 -60 0.5 {PersistenceRequired:1b,NoAI:1b" + (mob.equals("creeper") ? ",Fuse:80s" : "") + "}");
             turn("autofight", true);
             sleep(30);
-            boolean before = get(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner"));
+            boolean before = get(() -> !Modules.AUTO_FIGHT.status().startsWith("No enemy"));
             if (mob.equals("creeper")) cmd("data merge entity @e[type=creeper,limit=1] {ignited:1b}");
             else cmd("damage @p 2 minecraft:indirect_magic by @e[type=witch,limit=1]");
-            boolean seen = until(() -> !Modules.AUTO_FIGHT.status().startsWith("Kein Gegner") || Modules.SHELTER.running(), 3);
+            boolean seen = until(() -> !Modules.AUTO_FIGHT.status().startsWith("No enemy") || Modules.SHELTER.running(), 3);
             check(mob + " behind a wall counts once it can harm", !before && seen, "before " + before + ", then " + seen + ", " + get(() -> Modules.AUTO_FIGHT.status()));
             turn("autofight", false);
             on(() -> Modules.SHELTER.reset());
@@ -2391,9 +2391,9 @@ public final class SelfTest {
                 case "grid" -> count("bread") >= 32 && count("raw_iron") == 0 && end.equals("null");
                 case "hungry" -> count("bread") >= 32 && end.equals("null");
                 case "toolless" -> count("diamond_pickaxe") == 1 && end.equals("null");
-                case "time" -> count("raw_iron") == 0 && end.contains("Zeit ist um, alles eingelagert");
-                case "nothing" -> end.contains("Zeit ist um");
-                case "typed" -> end.contains("Inventar voll, die Figur ist am Heimziel") && get(() -> p().blockPosition().distManhattan(new BlockPos(3, -60, 0))) <= 1;
+                case "time" -> count("raw_iron") == 0 && end.contains("time is up, everything stored");
+                case "nothing" -> end.contains("time is up");
+                case "typed" -> end.contains("Inventory full, back at the exit") && get(() -> p().blockPosition().distManhattan(new BlockPos(3, -60, 0))) <= 1;
                 default -> end.contains("without digging");
             };
             Map<BlockPos, net.minecraft.world.level.block.Block> before = house, now = get(SelfTest::land);
@@ -2569,10 +2569,10 @@ public final class SelfTest {
                 join();
                 until(() -> MC().player != null && MC().level != null && MC().screen == null, 60);
             }
-            String text = told("Beschaffen beendet");
+            String text = told("Craft Item ended");
             sleep(100);
             boolean idle = get(() -> !Modules.PROCURE.running() && !Modules.RESTOCK.running() && !Modules.HOME.running()), stands = get(() -> ovenNear());
-            check("ends for good and tells where the oven is, " + kind, began && oven && idle && stands && text.contains("Der Ofen") && text.contains("steht noch bei") && (!kind.equals("dead") || text.contains("gestorben")), began + " " + oven + " " + idle + " " + stands + ", " + text);
+            check("ends for good and tells where the oven is, " + kind, began && oven && idle && stands && text.contains("The furnace") && text.contains("still stands at") && (!kind.equals("dead") || text.contains("you died")), began + " " + oven + " " + idle + " " + stands + ", " + text);
             on(() -> Modules.PROCURE.failed = false);
         }
     }
@@ -2589,7 +2589,7 @@ public final class SelfTest {
         boolean began = order("minecraft:iron_pickaxe", 1, 2), field = until(() -> java.util.stream.IntStream.rangeClosed(1, 4).anyMatch(i -> p().inventoryMenu.getSlot(i).hasItem()), 30);
         cmd("execute in minecraft:the_nether run tp @p 0 100 0");
         until(() -> MC().level.dimension() == net.minecraft.world.level.Level.NETHER, 60);
-        String text = told("anderen Dimension");
+        String text = told("another dimension");
         sleep(60);
         boolean clean = get(() -> !Modules.PROCURE.running() && !Modules.RESTOCK.running() && java.util.stream.IntStream.rangeClosed(1, 4).noneMatch(i -> p().inventoryMenu.getSlot(i).hasItem()));
         var server = MC().getSingleplayerServer();
@@ -2601,7 +2601,7 @@ public final class SelfTest {
         int ground = server == null ? -1 : server.submit(() -> server.overworld().getEntities(net.minecraft.world.entity.EntityType.ITEM, i -> worth.containsKey(i.getItem().getItem())).stream().mapToInt(i -> i.getItem().getCount() * worth.get(i.getItem().getItem())).sum()).get();
         // In halves of a plank.
         int wood = count("oak_log") * 8 + count("oak_planks") * 2 + count("crafting_table") * 8 + count("stick");
-        check("ends in another dimension and tells where the crafting field went", began && field && clean && (ground < 0 || wood + ground == 32) && text.contains("am Boden") && !text.contains("ist im Inventar"), began + " " + field + " " + clean + ", wood " + wood + ", wood on the ground " + ground + ", " + text);
+        check("ends in another dimension and tells where the crafting field went", began && field && clean && (ground < 0 || wood + ground == 32) && text.contains("on the ground") && !text.contains("in your inventory"), began + " " + field + " " + clean + ", wood " + wood + ", wood on the ground " + ground + ", " + text);
         cmd("execute in minecraft:overworld run tp @p 0.5 -60 0.5");
         until(() -> MC().level.dimension() == net.minecraft.world.level.Level.OVERWORLD, 60);
         sleep(40);
@@ -2716,7 +2716,7 @@ public final class SelfTest {
         cmd("give @p coal 3");
         sleep(10);
         boolean one = order("minecraft:iron_pickaxe", 1, 1);
-        check("one click only asks", !one && button().equals("WIRKLICH?"), button());
+        check("one click only asks", !one && button().equals("REALLY?"), button());
         press();
         boolean ran = get(() -> Modules.PROCURE.running());
         boolean over = until(() -> !Modules.PROCURE.running(), 90);
@@ -2737,7 +2737,7 @@ public final class SelfTest {
         check("stops on the button and loses nothing", begun && burning && ended && tidy() && iron() == 26 && count("furnace") == 1, begun + " " + burning + " " + ended + ", iron " + iron() + ", in blocks " + count("raw_iron_block") + ", furnace " + count("furnace"));
 
         String told = notice();
-        check("tells what it has made so far", count("raw_iron_block") == 0 || told.contains("Schon daraus gemacht: 1 "), told);
+        check("tells what it has made so far", count("raw_iron_block") == 0 || told.contains("Already made of it: 1 "), told);
         cmd("clear @p");
         cmd("give @p oak_log 4");
         cmd("give @p raw_iron 9");
@@ -2801,7 +2801,7 @@ public final class SelfTest {
                 var network = new com.sxwxbxr.kyrox.core.Stock();
                 Map<String, Integer> all = Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20, "minecraft:oak_log", 20, "minecraft:cobblestone", 64);
                 if (grid) network.put(Stores.REFINED.label, all);
-                if (orders) network.put("Muster in Refined Storage", Map.of("minecraft:oak_planks", 1));
+                if (orders) network.put("Patterns in Refined Storage", Map.of("minecraft:oak_planks", 1));
                 if (kind.equals("both")) chests.put("14 -60 -2 overworld", Map.of("minecraft:oak_planks", 20));
                 if (!grid) {
                     chests.put("14 -60 -2 overworld", mine || bare ? Map.of("minecraft:coal", 20) : Map.of("minecraft:raw_iron", 20, "minecraft:coal", 20));
@@ -2845,11 +2845,11 @@ public final class SelfTest {
             if (mine) check("mines what is missing, then makes two pickaxes", started && finished && whole && count("iron_pickaxe") == 2 && count("raw_iron") >= 3 && tidy() && !get(() -> m("afkmining").enabled.value), state + ", named iron " + count("raw_iron"));
             else if (kind.equals("refused") || kind.equals("forgotten")) {
                 check("gives up when the network cannot make it, " + kind, started && finished && whole && count("iron_pickaxe") == 0, state);
-                if (kind.equals("refused")) check("tells at once that material is missing", notice().contains("fehlen Zutaten") && !notice().contains("Reserve"), notice());
+                if (kind.equals("refused")) check("tells at once that material is missing", notice().contains("ingredients are missing") && !notice().contains("reserve"), notice());
             }
             else if (bare) check("does not mine without equipment", started && finished && whole && count("iron_pickaxe") == 0 && !get(() -> m("afkmining").enabled.value), state);
             else if (kind.equals("full")) check("ends with a full inventory, all stays in the chest", started && finished && whole && count("iron_pickaxe") == 0 && tidy() && (inBox(first, "raw_iron") == 20 || inBox(first, "raw_iron") == -1), state);
-            else if (kind.equals("shrunk")) check("leaves a fifth of what is really there", started && finished && whole && count("iron_pickaxe") == 0 && count("raw_iron") == 5 && notice().contains("Reserve"), state + ", " + notice());
+            else if (kind.equals("shrunk")) check("leaves a fifth of what is really there", started && finished && whole && count("iron_pickaxe") == 0 && count("raw_iron") == 5 && notice().contains("reserve"), state + ", " + notice());
             else if (kind.equals("stale")) check("tells that the chest is empty by now", started && finished && whole && count("iron_pickaxe") == 0, state);
             else {
                 int left = inBox(first, "raw_iron");
@@ -3160,7 +3160,7 @@ public final class SelfTest {
                 sleep(10);
                 started = order("minecraft:bone_block", 1, 2);
                 sleep(60);
-                check("takes no order with too little health", !started && get(() -> p() != null) && notice().contains("Leben"), started + ", " + notice());
+                check("takes no order with too little health", !started && get(() -> p() != null) && notice().contains("ealth"), started + ", " + notice());
                 if (get(() -> p() == null)) rejoin();
                 cmd(frail + 20);
                 continue;
@@ -3217,7 +3217,7 @@ public final class SelfTest {
                 if (shooter) left &= System.currentTimeMillis() - came < 4000;
                 sleep(20);
                 String screen = leftBecause();
-                check("leaves with little health, " + kind, started && home && left && screen.contains("Beschaffen beendet"), left + ", " + screen);
+                check("leaves with little health, " + kind, started && home && left && screen.contains("Craft Item ended"), left + ", " + screen);
             } else {
                 until(() -> MC().player == null || !Modules.PROCURE.running(), 120);
                 sleep(20);
@@ -3341,11 +3341,11 @@ public final class SelfTest {
             String state = started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, has " + count(wanted) + ", bones " + count("bone") + ", string " + count("string") + ", lowest health " + low + ", base whole " + whole + ", mining off " + off + ", at " + get(() -> p().blockPosition().toShortString()) + ", " + told;
             boolean fine = over && whole && deaths == before;
             switch (kind) {
-                case "unmarked" -> check("hunts nothing without marks", fine && !started && told.contains("Jagdplatz"), state);
-                case "in the base" -> check("does not hunt in the base", fine && !started && told.contains("in der Basis"), state);
-                case "walled off" -> check("no way to the place for hunting", fine && started && off && count(wanted) == 0 && told.contains("Kein Weg zum Jagdplatz"), state);
-                case "stopped" -> check("the button ends the hunt", fine && started && off && told.contains("abgebrochen"), state);
-                case "moved into the base" -> check("does not hunt where the marks are moved into the base", fine && started && off && told.contains("in der Basis"), state);
+                case "unmarked" -> check("hunts nothing without marks", fine && !started && told.contains("unting area"), state);
+                case "in the base" -> check("does not hunt in the base", fine && !started && told.contains("in the base"), state);
+                case "walled off" -> check("no way to the place for hunting", fine && started && off && count(wanted) == 0 && told.contains("No way to the hunting area"), state);
+                case "stopped" -> check("the button ends the hunt", fine && started && off && told.contains("cancelled"), state);
+                case "moved into the base" -> check("does not hunt where the marks are moved into the base", fine && started && off && told.contains("in the base"), state);
                 case "only the right ones" -> check("walks only to what gives the item", fine && started && off && calm && met, "calm " + calm + ", met " + met + ", " + state);
                 case "followed 1", "followed 2" -> check("defends itself when it is followed home", fine && started && off && chased && count(wanted) >= 1 && alive("zombie") == 0, "chased " + chased + ", zombies " + alive("zombie") + ", " + state);
                 case "dead" -> check("dying ends the hunt", over && started && off && deaths == before + 1, state);
@@ -3642,7 +3642,7 @@ public final class SelfTest {
         // Around the house on the ground, and as near to the walls inside as the chests let a player stand.
         mark("ecke1", x - 11.5, ground(x - 12, z - 1), z - .5);
         String one = said("minecraft:chest", 1);
-        check("one corner is told", one.contains("Basis ist nicht markiert"), one);
+        check("one corner is told", one.contains("corner 2 of the base is missing"), one);
         mark("ecke2", x + 15.5, ground(x + 15, z + 13), z + 13.5);
         cmd("fill " + (x - 11) + " " + y + " " + (z + 4) + " " + (x - 6) + " " + y + " " + (z + 8) + " farmland[moisture=7]");
         cmd("fill " + (x - 11) + " " + (y + 1) + " " + (z + 4) + " " + (x - 6) + " " + (y + 1) + " " + (z + 8) + " wheat[age=7]");
@@ -3652,7 +3652,7 @@ public final class SelfTest {
         String start = get(() -> String.valueOf(m("heimkehr").settings.stream().filter(v -> v.key.equals("start")).findFirst().orElseThrow().value));
         mark("start", x + 3.5, y + 1, z + 6.5);
         String two = said("minecraft:chest", 1);
-        check("a start point in the base is told", two.contains("Startpunkt liegt in der Basis"), two);
+        check("a start point in the base is told", two.contains("The exit lies inside the base"), two);
         set("heimkehr", "start", start);
         for (String kind : List.of("chests", "terminal")) {
             boolean terminal = kind.equals("terminal");
@@ -3885,7 +3885,7 @@ public final class SelfTest {
             sleep(40);
             var now = get(() -> blocks(new BlockPos(x + 16, y - 3, z), new BlockPos(x + 31, y + 6, z + 15)));
             List<String> changed = now.keySet().stream().filter(b -> now.get(b) != land.get(b)).map(b -> b.toShortString() + " " + now.get(b)).toList();
-            check("foreign land, " + kind, started && over && changed.isEmpty() && (kind.equals("ore") ? count(id) - had == 1 : end.contains("fremdes Gebiet")), started + " " + over + " in " + took + " s, has " + (count(id) - had) + ", changed " + changed + ", around " + around() + ", " + end);
+            check("foreign land, " + kind, started && over && changed.isEmpty() && (kind.equals("ore") ? count(id) - had == 1 : end.contains("claimed land")), started + " " + over + " in " + took + " s, has " + (count(id) - had) + ", changed " + changed + ", around " + around() + ", " + end);
         }
         turn("heimkehr", false);
         for (String m : List.of("ecke1", "ecke2", "start", "lager1", "lager2")) set("heimkehr", m, "");
@@ -3970,7 +3970,7 @@ public final class SelfTest {
             if (!over) press();
             sleep(20);
             int raw = count("redstone"), made = count("mekanism:enriched_redstone");
-            check("no power for a machine, " + fault, started && over && raw + made == 40 && made < 40 && (!fault.equals("cable cut before") || made == 0) && end.contains("kein Strom"), started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, redstone " + raw + " + enriched " + made + ", " + end);
+            check("no power for a machine, " + fault, started && over && raw + made == 40 && made < 40 && (!fault.equals("cable cut before") || made == 0) && end.contains("no power"), started + " " + over + " in " + (System.currentTimeMillis() - since) / 1000 + " s, redstone " + raw + " + enriched " + made + ", " + end);
         }
         put(o, "1 1 11 air");
         cube(o.offset(1, 1, 11));
@@ -4108,7 +4108,7 @@ public final class SelfTest {
             if (!full) {
                 long since = System.currentTimeMillis();
                 ran = ordered("minecraft:iron_pickaxe", 2);
-                check("an order ends and tells it: " + fault, ran && count("iron_pickaxe") == 0 && tidy() && notice().contains("prüfe Strom und Kabel"), ran + " in " + (System.currentTimeMillis() - since) / 1000 + " s, known " + there + ", " + notice());
+                check("an order ends and tells it: " + fault, ran && count("iron_pickaxe") == 0 && tidy() && notice().contains("check power and cables"), ran + " in " + (System.currentTimeMillis() - since) / 1000 + " s, known " + there + ", " + notice());
             }
             stores(house, fault, fault);
         }
@@ -4178,7 +4178,7 @@ public final class SelfTest {
             String text = notice();
             int left = shows("minecraft:raw_iron"), made = shows("minecraft:iron_ingot");
             String state = began + ", asked " + asked + ", " + took + " s, buckets " + count("minecraft:bucket") + ", raw iron " + left + ", ingots " + made + ", " + text;
-            if (kind.equals("without material")) check("ends at once when the network lacks material", began && asked && took < 50 && count("minecraft:bucket") == 0 && left == 2 && text.contains("fehlen Zutaten"), state);
+            if (kind.equals("without material")) check("ends at once when the network lacks material", began && asked && took < 50 && count("minecraft:bucket") == 0 && left == 2 && text.contains("ingredients are missing"), state);
             else if (kind.equals("never")) {
                 check("gives up on a machine that never works", began && asked && count("minecraft:bucket") == 0 && took > 280, state);
                 cmd("tp @p 1.5 -60 6.5");
@@ -4790,15 +4790,15 @@ public final class SelfTest {
             cmd("give @p dirt 4");
             sleep(10);
             on(() -> MachinePower.refused());
-            want = "nimmt das Material nicht an";
+            want = "does not accept the material";
         } else {
             boolean began = order("mekanism:enriched_redstone", 6, 2);
             loaded = began && until(() -> p().containerMenu != p().inventoryMenu && !com.sxwxbxr.kyrox.Machines.inputs(p().containerMenu).isEmpty() && com.sxwxbxr.kyrox.Machines.inputs(p().containerMenu).get(0).getItem().getCount() == 6, 60);
             want = switch (kind) {
-                case "full" -> "Das Inventar ist voll";
-                case "dead" -> "gestorben";
-                case "foreign" -> "liegt etwas anderes";
-                default -> "anderes Fenster";
+                case "full" -> "The inventory is full";
+                case "dead" -> "you died";
+                case "foreign" -> "there is something else";
+                default -> "Another window";
             };
             if (kind.equals("full")) stuff();
             if (kind.equals("dead")) cmd("kill @p");
@@ -4812,8 +4812,8 @@ public final class SelfTest {
         int own = count("redstone") + count("mekanism:enriched_redstone"), dirt = count("dirt");
         boolean kept = switch (kind) {
             case "foreign" -> in == 0 && own == 6 && dirt == 0;
-            case "refuses" -> in == 0 && dirt == 4 && text.contains("Das Material ist im Inventar");
-            default -> (server == null || in + own == 6 && in > 0) && text.contains("In der Maschine bei 9, -60, 4 liegt noch Material") && !text.contains("Das Material ist im Inventar");
+            case "refuses" -> in == 0 && dirt == 4 && text.contains("The material is in your inventory");
+            default -> (server == null || in + own == 6 && in > 0) && text.contains("In the machine at 9, -60, 4 there is still material") && !text.contains("The material is in your inventory");
         };
         check("a machine that goes wrong loses nothing, " + kind, loaded && over && kept && text.contains(want), loaded + " " + over + ", in the machine " + in + ", own " + own + ", dirt " + dirt + ", " + text);
         until(() -> p().isAlive(), 10);
@@ -4944,7 +4944,7 @@ public final class SelfTest {
         BlockPos made = new BlockPos(40, -60, 40);
         on(() -> p().setLastDeathLocation(java.util.Optional.of(net.minecraft.core.GlobalPos.of(MC().level.dimension(), made))));
         sleep(20);
-        check("sets one waypoint", get(() -> marks.apply(made)).size() == 1 && get(() -> marks.apply(made)).get(0).startsWith("Todespunkt "), get(() -> marks.apply(made)).toString());
+        check("sets one waypoint", get(() -> marks.apply(made)).size() == 1 && get(() -> marks.apply(made)).get(0).startsWith("Death Point "), get(() -> marks.apply(made)).toString());
         // Not where another part has died: JourneyMap keeps those marks.
         cmd("tp @p -11.5 -60 9.5");
         sleep(10);
@@ -4974,14 +4974,14 @@ public final class SelfTest {
         check("61 uses left are enough", notice().equals("-"), notice());
         cmd("item replace entity @p hotbar.0 with diamond_pickaxe[damage=1531]");
         sleep(10);
-        check("warns at 30 uses", notice().endsWith(": noch 30 Nutzungen"), notice());
+        check("warns at 30 uses", notice().endsWith(": 30 uses"), notice());
         shot("helpers-tool");
         Hud.notice("-");
         cmd("item replace entity @p armor.head with iron_helmet[damage=134]");
         cmd("item replace entity @p armor.legs with iron_leggings[damage=100]");
         cmd("item replace entity @p armor.chest with elytra[damage=431]");
         sleep(10);
-        check("31 uses left of armour are enough, a spent Elytra has none", notice().endsWith(": noch 0 Nutzungen") && !notice().contains(", "), notice());
+        check("31 uses left of armour are enough, a spent Elytra has none", notice().endsWith(": 0 uses") && !notice().contains(", "), notice());
         shot("helpers-elytra");
         turn("warnungen", false);
         cmd("item replace entity @p armor.legs with iron_leggings[damage=195]");
@@ -4990,7 +4990,7 @@ public final class SelfTest {
         Hud.notice("-");
         turn("warnungen", true);
         sleep(10);
-        check("one notice for all worn", notice().split(": noch ").length == 3 && notice().contains(": noch 1 Nutzung, ") && notice().endsWith(": noch 30 Nutzungen"), notice());
+        check("one notice for all worn", notice().split(": \\d+ use").length == 3 && notice().contains(": 1 use, ") && notice().endsWith(": 30 uses"), notice());
         shot("helpers-armour");
         set("warnungen", "ruestung", false);
         Hud.notice("-");
@@ -5004,7 +5004,7 @@ public final class SelfTest {
         Hud.notice("-");
         for (int i = 0; i < 36; i++) if (i > 1) cmd("item replace entity @p " + (i < 9 ? "hotbar." + i : "inventory." + (i - 9)) + " with dirt");
         sleep(10);
-        check("warns about a full inventory", notice().equals("Inventar voll"), notice());
+        check("warns about a full inventory", notice().equals("Inventory full"), notice());
         Hud.notice("-");
         sleep(20);
         check("only once", notice().equals("-"), notice());
@@ -5057,7 +5057,7 @@ public final class SelfTest {
         sleep(8);
         shot("helpers-profiles");
         click("set.speichern1");
-        check("stored", value("profile", "speichern1").equals("GESPEICHERT"), "" + value("profile", "speichern1"));
+        check("stored", value("profile", "speichern1").equals("SAVED"), "" + value("profile", "speichern1"));
         String kept = java.nio.file.Files.readString(Modules.profile("1"));
         check("without texts, places and AFK mining", !kept.contains("example.org") && !kept.contains("todespunkt.orte") && !kept.contains("afkmining.an") && kept.contains("fullbright.an=true"), "");
         check("without what a phone message tells", !kept.contains("handy.ort") && !kept.contains("handy.server") && kept.contains("handy.tod"), "");
@@ -5071,7 +5071,7 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
         set("warnungen", "nutzungen", 100.0);
         on(() -> m("fullbright").enabled.value = false);
         click("set.speichern1");
-        check("asks before it overwrites", value("profile", "speichern1").equals("ÜBERSCHREIBEN?") && java.nio.file.Files.readString(Modules.profile("1")).equals(kept), "");
+        check("asks before it overwrites", value("profile", "speichern1").equals("OVERWRITE?") && java.nio.file.Files.readString(Modules.profile("1")).equals(kept), "");
         click("set.laden1");
         check("loads", value("warnungen", "nutzungen").equals(50.0) && get(() -> m("fullbright").active()) && value("handy", "adresse").equals("https://example.org/a"), notice());
         click("set.zurueck");
@@ -5082,14 +5082,14 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
             Modules.run("profile", p());
             Modules.AFK_MINING.enabled.value = false;
         });
-        check("loads nothing while AFK mining is on", value("warnungen", "nutzungen").equals(100.0) && notice().startsWith("Profile lassen sich erst laden"), notice());
+        check("loads nothing while AFK mining is on", value("warnungen", "nutzungen").equals(100.0) && notice().startsWith("Profiles can only be loaded"), notice());
         set("handy", "ort", false);
         click("set.speichern2");
         click("set.laden3");
-        check("an empty one changes nothing", value("warnungen", "nutzungen").equals(100.0) && notice().equals("Profil 3 ist noch leer"), notice());
+        check("an empty one changes nothing", value("warnungen", "nutzungen").equals(100.0) && notice().equals("Profile 3 is still empty"), notice());
         on(() -> MC().setScreen(null));
         on(() -> Modules.run("profile", p()));
-        check("the key goes on to the next stored one", value("warnungen", "nutzungen").equals(50.0) && notice().equals("Profil 1 geladen"), notice());
+        check("the key goes on to the next stored one", value("warnungen", "nutzungen").equals(50.0) && notice().equals("Profile 1 loaded"), notice());
         for (String n : new String[] {"1", "2", "3", "vorher"}) java.nio.file.Files.deleteIfExists(Modules.profile(n));
         set("handy", "adresse", "");
         set("warnungen", "nutzungen", 30.0);
@@ -5187,9 +5187,9 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
         set("afkmining", "verlassen", true);
         String[][] full = {new String[36]};
         java.util.Arrays.fill(full[0], "give @p raw_iron 64");
-        String[][] cases = {{"kommt nicht weiter"}, {"Inventar voll"}, {"Werkzeug", "clear @p diamond_pickaxe"}};
+        String[][] cases = {{"is stuck"}, {"Inventory full"}, {"Werkzeug", "clear @p diamond_pickaxe"}};
         for (String[] c : cases) {
-            mineNothing(c[0].startsWith("Inventar") ? full[0] : java.util.Arrays.copyOfRange(c, 1, c.length));
+            mineNothing(c[0].startsWith("nventory") ? full[0] : java.util.Arrays.copyOfRange(c, 1, c.length));
             boolean shut = until(() -> MC().player == null || Modules.SHELTER.closed(), 60) && get(() -> p() != null);
             check("parks: " + c[0], shut && get(SelfTest::parked).contains(c[0]) && !get(BaritoneLink::working), get(SelfTest::parked));
             if (!shut) { if (get(() -> p() == null)) rejoin(); continue; }
@@ -5234,7 +5234,7 @@ Setting<?> spot = m("heimkehr").settings.stream().filter(v -> v instanceof Setti
 
         mineNothing("clear @p cobblestone");
         gone = until(() -> MC().player == null, 60);
-        check("leaves without blocks", gone && leftBecause().contains("kein Notbunker"), leftBecause());
+        check("leaves without blocks", gone && leftBecause().contains("no Emergency Shelter"), leftBecause());
         set("afkmining", "kisten", true);
         // The own world cannot be joined again from here.
         if (gone && SERVER != null) rejoin();

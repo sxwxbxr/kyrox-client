@@ -1,512 +1,526 @@
-// Versionshinweise für das Menü, für alle Minecraft-Versionen dieselbe Datei. Neuste Version zuerst.
-// Ohne Eintrag für die Version aus build.gradle schlägt der Bau fehl.
-// = Version | Datum | Minecraft-Versionen    > Release Notes    + Neu    ~ Geändert    * Behoben    ! Bekannte Probleme
-// # Funktion | Einstellung | alt | neu | Stelle im Code=Wert, bei Bedarf /Teiler, oder Stelle~Ausschnitt.
-// % wie #, für interne Werte ohne Einstellung. NotesTest vergleicht den Wert mit dem Code.
+// Release notes for the menu, the same file for all Minecraft versions. Newest version first.
+// Without an entry for the version from build.gradle the build fails.
+// = Version | Date | Minecraft versions    > Release notes    + New    ~ Changed    * Fixed    ! Known issues
+// # Function | Setting | old | new | place in the code=value, /divisor if needed, or place~excerpt.
+// % like #, for internal values without a setting. NotesTest compares the value with the code.
 
 = 0.6.0-prerelease3 | 01.01.2027 | 1.21.1
-> Korrekturen für Item Beschaffen: Aufträge laufen neben Mitspielern weiter, und daheim trennt Kyrox nicht mehr ohne Grund.
-* Item Beschaffen: Ein Mitspieler in der Nähe unterbricht das Herstellen nicht mehr. Vorher endete der Auftrag nach 2 Minuten mit «unterbrochen».
-* Item Beschaffen: Monster, die nicht herankommen, halten das Herstellen nicht mehr auf, zum Beispiel eine Spinne oben an der Wand.
-* Item Beschaffen: Mit wenig Leben oder ohne letztes Totem verlässt die Figur in der markierten Basis und am Startpunkt die Welt nur noch, wenn ein Monster zu sehen ist, ein Schütze auf sie zielt oder sie gerade Schaden nimmt. Vorher reichte es, das Totem wegzulegen.
-~ Item Beschaffen: Mit zu wenig Leben startet kein Auftrag, der aus der Basis hinausführt. Es gilt der Wert von «Trennen ab so vielen Lebenspunkten» beim AFK-Mining.
-* Item Beschaffen: Nach einem Absturz während eines Auftrags bleiben AutoFight, AutoEat, AutoTotem und NoFall nicht mehr eingeschaltet, wenn du sie ausgeschaltet hattest.
-* Item Beschaffen: Schaltest du eine dieser vier Funktionen während eines Auftrags selbst um, gilt das auch danach.
-* Item Beschaffen: Verlässt die Figur während eines Auftrags die Welt, steht auf dem Bildschirm «Beschaffen beendet» statt «AFK-Mining beendet».
-~ Item Beschaffen: Hat Refined Storage eine Bestellung angenommen, wartet die Figur länger auf das nächste Stück. So reicht die Zeit auch für Muster, die eine Maschine beliefern.
-~ Item Beschaffen: Lehnt Refined Storage eine Bestellung ab, meist weil Zutaten fehlen, endet der Auftrag sofort und sagt es. Vorher wartete er 60 Sekunden.
-~ Item Beschaffen: Kommt von einer angenommenen Bestellung nichts, sagt Kyrox, dass sie in Refined Storage noch offen sein kann. Es bestellt dasselbe länger nicht nochmals, auch nach einem Neustart.
-~ AFK-Mining: Auch der Werkzeug-Nachschub läuft neben Mitspielern und Monstern weiter, die nicht herankommen.
-* Profile: Lädst du während eines Auftrags ein Profil, gelten dessen Schalter auch danach.
-* Item Beschaffen: Auf dem Weg von der Basis zum Startpunkt baute die Figur Blöcke deines Hauses ab. Auf dem Weg gräbt und setzt sie jetzt nichts mehr. Gibt es keinen freien Weg, endet der Auftrag und sagt es.
-~ Item Beschaffen: Liegt alles im Lager, bleibt die Figur in der Basis und stellt es im Crafting Grid her, sonst an einer Werkbank in der Basis.
-* AFK-Mining, Gehe zu, Abbauen, Folgen und Todespunkt: In der Nähe deiner Basis gräbt und baut Kyrox nicht mehr, auch wenn dein Haus grösser ist als die Eckpunkte. AFK-Mining läuft zuerst hinaus und sucht Erze weiter weg. Gibt es keinen freien Weg, sagt es das. Ohne markierte Basis gilt das rund um den Startpunkt.
-* Notbunker: Nahe der Basis läuft die Figur zuerst einige Blöcke weg, bevor sie den letzten Bunker baut. Blöcke der Basis schlägt sie dafür nie ab.
-* Werkzeug-Nachschub: Nach einem Auftrag an der Werkbank der Basis vergass die Figur beim nächsten Mal, ihre eigene Werkbank mitzunehmen.
-# AFK-Mining | Kein Graben rund um die Basis | 1 Block | 16 Blöcke | Home#MARGIN=16
-% Item Beschaffen | Dasselbe wird nicht nochmals bestellt während | 5 Minuten | 30 Minuten | Procure#ORDERED=30
-% Item Beschaffen | Eine angenommene Bestellung gilt als gescheitert nach | 60 Sekunden | 5 Minuten ohne neues Item | Procure#BEGUN=6000/1200
+> Kyrox no longer digs its way out of your base. You only mark two corners, and it finds storage, machines, chests and fields by itself. Everything is in English now.
++ Base: New page with a picture of your base that you can turn. It shows what Kyrox has found, and you can leave out each kind.
++ Base: If something is missing, Kyrox first looks into the chests that were never opened.
++ Craft Item: New page. It shows in plain sentences what Kyrox will do, and which step is running.
++ Craft Item: If something is still on order in Refined Storage, a second click orders it anyway.
+~ Craft Item: If everything is in your storage, Kyrox stays in the base. It crafts in the Crafting Grid, otherwise at a Crafting Table in the base, and smelts in an Energized Smelter or Furnace there. Only without any of these it goes outside.
+~ Base: Two corners are enough. Chest room, field and start point no longer have to be marked. Kyrox looks for the exit by itself, you can change it under «Advanced».
+~ Base: Chests in the whole base count, after Refined Storage. Kyrox only stores into Refined Storage as long as there is a grid.
+~ Menu: New tabs Base, Craft, Mining, Combat, Vision, Movement, Everyday and Anti. All texts are in English. Your settings and marks stay.
+~ Menu: «Base» and «Craft» replace the old settings. Removed: the corners of chest room and field, the start point as something you have to set, the coordinates of the exit, and the choice of a JourneyMap waypoint as exit. What you had saved stays. Coordinates from an earlier version still count and show under «Advanced» until you empty them.
+~ Menu: Now automatic: storage, chests, machines, fields, Crafting Table, Furnace and the exit are found between your two corners.
+~ Menu: Moved to «Advanced»: Change exit, top and bottom of the base, food to take along, storage search, what stays in the storage (20 %) and ordering in Refined Storage.
+~ Craft Item: With too little health, no job starts that leads out of the base. The value of «Disconnect at this much health» from AFK Mining applies.
+~ Craft Item: Once Refined Storage has accepted an order, Kyrox waits longer for the next piece. This gives enough time for patterns that supply a machine too.
+~ Craft Item: If Refined Storage refuses an order, usually because ingredients are missing, the job ends at once and says so. Before, it waited 60 seconds.
+~ Craft Item: If nothing arrives from an accepted order, Kyrox says that it may still be open in Refined Storage. It does not order the same thing again for a longer time, even after a restart.
+~ AFK Mining: The Tool Supply also keeps running next to players and next to monsters that cannot get close.
+* Craft Item: Kyrox broke blocks of your house when it walked from the base to the start point. On the way it now never digs and never places anything. If there is no open way, the job ends and says what is missing.
+* Base: A chest that Refined Storage shows through an External Storage no longer counts twice.
+* AFK Mining, Go To, Mine, Follow and Death Point: Kyrox no longer digs or builds near your base, even if your house is larger than the marked corners. AFK Mining first walks out and then looks for ore farther away. If there is no open way, it says so. Without a marked base this applies around the exit. Commands you type into Baritone yourself only keep 3 blocks away from the corners.
+* Shelter: Near your base Kyrox first walks a few blocks away before it builds the last shelter. It never hits blocks of the base for it.
+* Tool Supply: After a job that used the Crafting Table of your base, Kyrox forgot to pick up its own table the next time.
+* AFK Mining: The base is no longer looked for at the same coordinates in another dimension.
+* Craft Item: A player nearby no longer interrupts crafting. Before, the job ended after 2 minutes with «interrupted».
+* Craft Item: Monsters that cannot get close no longer hold up crafting, for example a spider high up on the wall.
+* Craft Item: With low health or without a last totem, Kyrox now leaves the world in the marked base and at the exit only when a monster is in sight, an archer aims at it or it is taking damage. Before, putting the totem away was enough.
+* Craft Item: After a crash during a job, AutoFight, AutoEat, AutoTotem and NoFall no longer stay on if you had turned them off.
+* Craft Item: If you toggle one of these four functions yourself during a job, that still applies afterwards.
+* Craft Item: If Kyrox leaves the world during a job, the screen says «Craft Item ended» instead of «AFK Mining ended».
+* Profiles: If you load a profile during a job, its toggles still apply afterwards.
+! Base: Kyrox only sees the parts of your base that your game has loaded. Of the rest it remembers what was there last.
+! Base: Iron doors and doors that need redstone count as walls.
+# AFK Mining | No digging around the base | 1 block | 16 blocks | Home#MARGIN=16
+% Craft Item | The same thing is not ordered again for | 5 minutes | 30 minutes | Procure#ORDERED=30
+% Craft Item | An accepted order counts as failed after | 60 seconds | 5 minutes without a new item | Procure#BEGUN=6000/1200
 
 = 0.6.0-prerelease2 | 01.01.2027 | 1.21.1
-> Item Beschaffen jagt jetzt auch: Knochen, Fäden, Schwarzpulver und mehr, an einem Ort, den du markierst.
-+ Heimkehren: Zwei neue Marken für einen Jagdplatz ausserhalb der Basis. An der ersten Ecke wartet die Figur. Ohne Marken wird nicht gejagt.
-+ Item Beschaffen: Fehlen Rotten Flesh, Bone, String, Spider Eye, Gunpowder oder Slimeball, geht die Figur zum Jagdplatz, kämpft mit AutoFight gegen die Monster dort, sammelt das Nötige ein und geht heim. Es gelten dieselben Ausrüstung und Schutzregeln wie beim AFK-Mining.
-~ Item Beschaffen: Ein Feld in einer anderen Dimension zählt im Plan nicht mehr mit. Vorher lehnte Kyrox den ganzen Auftrag ab.
-~ Item Beschaffen: Ist das markierte Feld zu gross, nennt der Hinweis die Grösse.
-* Item Beschaffen: War AutoFight aus, stand die Figur nach dem Abbauen für einen Auftrag schutzlos am Startpunkt und konnte dort sterben. Jetzt bleiben AutoFight, AutoEat, AutoTotem und NoFall bei Aufträgen ausserhalb der Basis bis zum Ende an, auch Notbunker und Verlassen der Welt gelten so lange. Danach stehen die Schalter wieder wie vorher.
-! Item Beschaffen: Ist länger als 2 Minuten ein Gegner in der Nähe zu sehen, endet der Auftrag mit «unterbrochen». Das Material bleibt im Inventar.
-! Item Beschaffen: Am Jagdplatz geht die Figur nur auf Monster zu, die das Gesuchte fallen lassen: Zombies, Skelette, Spinnen, Creeper und Slimes samt ihren Verwandten, nie auf Hexen, Bosse oder Monster aus Mods. Gegen alle anderen wehrt sie sich nur.
-! Item Beschaffen: AutoFight wehrt sich auch ausserhalb des Jagdplatzes. Ist dort «Spieler» eingeschaltet, gilt das auch auf der Jagd.
-! Item Beschaffen: Nachts auf offener Fläche endete die Jagd in zwei Tests früh, weil die Figur die Welt bei Gefahr verliess: einmal nach 18 Sekunden wegen eines Creepers, auf «Schwer» nach 10 Minuten. Sie trug Eisenrüstung, Diamantschwert und Schild. In einem geschlossenen Raum mit Skelett-Spawner gelangen drei von drei Jagden in je einer Minute. Ohne Spawner bleibt ein kleiner Raum leer, denn Monster entstehen erst 24 Blöcke von der Figur entfernt.
-! Item Beschaffen: Tiere jagt die Figur nicht, und im Nether und im End jagt sie nicht. Am Tag kommen im Freien kaum Monster. Kommt 10 Minuten lang nichts Gesuchtes dazu, hört sie auf.
+> Craft Item now hunts too: bones, string, gunpowder and more, at a place that you mark.
++ Base: Two new marks for a hunting area outside the base. Kyrox waits at the first corner. Without marks there is no hunting.
++ Craft Item: If Rotten Flesh, Bone, String, Spider Eye, Gunpowder or Slimeball are missing, Kyrox goes to the hunting area, fights the monsters there with AutoFight, collects what is needed and goes home. The same gear and safety rules apply as for AFK Mining.
+~ Craft Item: A field in another dimension no longer counts in the plan. Before, Kyrox refused the whole job.
+~ Craft Item: If the marked field is too large, the message states the size.
+* Craft Item: With AutoFight off, Kyrox stood unprotected at the exit after mining for a job and could die there. Now AutoFight, AutoEat, AutoTotem and NoFall stay on until the end of jobs outside the base, and the Emergency Shelter and leaving the world apply for just as long. Afterwards the toggles are as they were before.
+! Craft Item: If an enemy is in sight nearby for more than 2 minutes, the job ends with «interrupted». The material stays in your inventory.
+! Craft Item: At the hunting area Kyrox only approaches monsters that drop what is wanted: Zombies, Skeletons, Spiders, Creepers and Slimes along with their relatives, never Witches, bosses or monsters from mods. Against all others it only defends itself.
+! Craft Item: AutoFight defends Kyrox outside the hunting area too. If «Attack players» is on there, that applies while hunting as well.
+! Craft Item: At night in open terrain, the hunt ended early in two tests because Kyrox left the world when in danger: once after 18 seconds because of a Creeper, and on «Hard» after 10 minutes. It wore iron armor and carried a diamond sword and a shield. In a closed room with a Skeleton spawner, three out of three hunts succeeded in one minute each. Without a spawner a small room stays empty, because monsters only appear 24 blocks away from Kyrox or farther.
+! Craft Item: Kyrox does not hunt animals, and it does not hunt in the Nether or the End. By day hardly any monsters appear outdoors. If nothing that is wanted is added for 10 minutes, it stops.
 
 = 0.6.0-prerelease1 | 31.12.2026 | 1.21.1
-> Item Beschaffen erntet jetzt auch dein Feld. Dazu viele Korrekturen aus einem Praxistest in einer echten Basis mit Refined Storage, Maschinen und fremdem Claim.
-+ Heimkehren: Zwei neue Marken für die Ecken eines Feldes. Ohne Marken wird nichts geerntet.
-+ Item Beschaffen: Fehlt etwas, das auf dem markierten Feld wächst, erntet die Figur nur so viel wie nötig, pflanzt nach und sammelt die Samen ein.
-+ Item Beschaffen: Lässt der Server in einem Gebiet nichts abbauen, etwa bei einem fremden Claim, lässt Kyrox es für diesen Auftrag aus und sucht woanders. Vorher versuchte es minutenlang dieselben Blöcke.
-+ Heimkehren: Durch das markierte Feld gräbt die Figur keinen Weg, auch nicht, wenn das Erz darunter liegt.
-~ Item Beschaffen: Hinweise nennen jetzt den Grund, wenn das Refined-Storage-Terminal keinen Strom hat, eine Kiste nicht aufgeht oder der Server keinen Block setzen lässt.
-* Heimkehren: Lagen beide Ecken der Basis auf Fusshöhe, war nur eine Blockschicht geschützt. Jetzt reicht der Schutz dann 24 Blöcke nach oben und 8 nach unten.
-! Heimkehren: Liegt dein Startpunkt auf dem Dach oder im Keller über oder unter den Marken der Basis, gilt er darum neu als «in der Basis». Setze ihn dann ausserhalb neu.
-* Heimkehren: Kisten und Terminals, die höher oder tiefer als die Marken des Kistenraums oder an der Wand liegen, werden gefunden.
-* Heimkehren: Mit einem Block in der Hand ging das Terminal von Refined Storage nicht auf, und es hiess, im Lager fehle etwas.
-* Heimkehren, Item Beschaffen: Stieg die Figur von einer Stufe auf ein Feld hinunter, konnte sie den Ackerboden zertreten.
-! Item Beschaffen: Ohne Strom oder mit gekapptem Kabel arbeitet eine Maschine nicht weiter. Kyrox merkt das nach einer Minute und holt das Material zurück.
-! Item Beschaffen: Steht eine Kiste im Kistenraum und hängt sie zugleich per External Storage an Refined Storage, zählt der Plan ihren Inhalt doppelt. Reicht es dann nicht, endet der Auftrag mit einem Hinweis, verloren geht nichts.
-% Item Beschaffen | Die Ernte gilt als festgefahren nach | – | 60 Sekunden ohne neues Item | Field#IDLE=1200/20
+> Craft Item now harvests your field too. Plus many fixes from a practical test in a real base with Refined Storage, machines and someone else's claim.
++ Base: Two new marks for the corners of a field. Without marks nothing is harvested.
++ Craft Item: If something that grows on the marked field is missing, Kyrox harvests only as much as needed, replants and collects the seeds.
++ Craft Item: If the server lets nothing be mined in an area, for example on someone else's claim, Kyrox leaves it out for this job and looks elsewhere. Before, it tried the same blocks for minutes.
++ Base: Kyrox does not dig a path through the marked field, even if the ore lies below it.
+~ Craft Item: Messages now name the reason when the Refined Storage Grid has no power, a chest does not open or the server does not let a block be placed.
+* Base: With both corners of the base at foot level, only one layer of blocks was protected. Now in that case the protection reaches 24 blocks up and 8 down.
+! Base: If your exit is on the roof or in the cellar above or below the marks of the base, it therefore now counts as «in the base». Then set it again outside.
+* Base: Chests and grids that are higher or lower than the marks of the chest room, or on the wall, are found.
+* Base: With a block in hand, the Refined Storage Grid did not open, and the message said something was missing in the storage.
+* Base, Craft Item: When Kyrox stepped down from a step onto a field, it could trample the farmland.
+! Craft Item: Without power or with a cut cable, a machine does not go on working. Kyrox notices this after a minute and takes the material back.
+! Craft Item: If a chest stands in the chest room and is also connected to Refined Storage through External Storage, the plan counts its content twice. If that is then not enough, the job ends with a message, and nothing is lost.
+% Craft Item | The harvest counts as stuck after | – | 60 seconds without a new item | Field#IDLE=1200/20
 
 = 0.5.0-prerelease3 | 31.12.2026 | 1.21.1
-> Item Beschaffen nutzt Factorys besser aus.
-~ Item Beschaffen: Verteilt das Material auf alle Plätze einer Factory. Vorher füllte es einen nach dem anderen, und oft arbeitete nur einer.
-~ Item Beschaffen: Ist der benutzte Infuser mitten im Auftrag weg, sagt der Hinweis, wo er stand.
+> Craft Item makes better use of factories.
+~ Craft Item: Spreads the material over all slots of a factory. Before, it filled one after the other, and often only one was working.
+~ Craft Item: If the Infuser in use is gone in the middle of a job, the message says where it stood.
 
 = 0.5.0-prerelease2 | 31.12.2026 | 1.21.1
-> Item Beschaffen bedient jetzt auch den Metallurgic Infuser.
-+ Item Beschaffen: Legt im Metallurgic Infuser (auch als Factory) Metall und Zusatz ein, etwa Kupfer und Redstone für Infused Alloy.
-+ Item Beschaffen: Liegt im Infuser noch ein anderer Zusatz, nimmt es einen anderen Infuser.
-~ Item Beschaffen: Der Plan zeigt das Umwandeln des Zusatzes nicht mehr als eigenen Schritt.
-* Item Beschaffen: Nach Tod oder Dimensionswechsel konnte der Werkzeug-Nachschub ausbleiben.
-! Item Beschaffen: Wechselst du beim Craften die Dimension, wirft Minecraft den Inhalt des Craftfelds am alten Ort auf den Boden. Der Hinweis sagt es dir.
-! Item Beschaffen: Ist im Tank des Infusers schon derselbe Zusatz, kann Kyrox etwas davon verbrauchen. Der Tank ist danach vielleicht etwas leerer, Items gehen nicht verloren.
-! Item Beschaffen: Hat ein Rezept mehrere verschiedene Zusätze, braucht es dafür je einen Infuser. Ein Rest im Tank sperrt ihn für den nächsten.
-! Item Beschaffen: Bricht die Arbeit am Infuser ab, bleibt schon umgewandelter Zusatz in der Maschine.
+> Craft Item now operates the Metallurgic Infuser too.
++ Craft Item: Puts metal and additive into the Metallurgic Infuser (as a factory too), for example copper and redstone for Infused Alloy.
++ Craft Item: If the Infuser still holds another additive, it takes another Infuser.
+~ Craft Item: The plan no longer shows converting the additive as a separate step.
+* Craft Item: After death or a dimension change, the Tool Supply could fail to act.
+! Craft Item: If you change the dimension while crafting, Minecraft drops the content of the crafting field on the ground at the old place. The message tells you.
+! Craft Item: If the tank of the Infuser already holds the same additive, Kyrox may use some of it. The tank may then be a bit emptier, no items are lost.
+! Craft Item: If a recipe has several different additives, it needs one Infuser for each. A remainder in the tank blocks it for the next one.
+! Craft Item: If the work at the Infuser is cut off, additive that has already been converted stays in the machine.
 
 = 0.5.0-prerelease1 | 31.12.2026 | 1.21.1
-> Item Beschaffen bedient jetzt Maschinen von Mekanism in deiner Basis.
-+ Item Beschaffen: Legt Material in Enrichment Chamber, Crusher und Energized Smelter (auch als Factory), wartet und nimmt das Ergebnis heraus.
-+ Item Beschaffen: Steht ein Energized Smelter in der Basis, schmilzt es dort und braucht keinen Ofen und keine Kohle.
-+ Item Beschaffen: Maschinen, in denen schon etwas liegt, rührt es nicht an und nimmt eine andere.
-+ Item Beschaffen: Endet die Arbeit vorzeitig, holt es das Material wieder aus der Maschine. Geht das nicht, steht im Hinweis, in welcher es liegt.
-* Item Beschaffen: Steigt die Figur nach dem Tod sofort wieder ein, endet der Auftrag jetzt gleich mit dem richtigen Grund. Vorher konnte sie weitermachen.
-* Item Beschaffen: Gab es eine Bestellung in Refined Storage nach 60 Sekunden auf und du hast das Item neu gewählt, konnte es doppelt bestellen. Jetzt ist das Item dafür bis zur Lieferung gesperrt, höchstens 5 Minuten.
-! Item Beschaffen: Schiebt eine Maschine ihr Ergebnis automatisch weiter, kommt es nicht bei der Figur an und die Arbeit endet nach einer Minute.
-! Item Beschaffen: Maschinen, die dein Lager automatisch befüllt, gehören nicht in die markierte Basis. Gleiches Material kann Kyrox nicht von seinem eigenen unterscheiden.
-! Item Beschaffen: Den Metallurgic Infuser und andere Maschinen bedient es noch nicht.
-% Item Beschaffen | Eine Maschine gilt als stehengeblieben nach | – | 60 Sekunden ohne neues Ergebnis | Home#IDLE=1200/20
+> Craft Item now operates Mekanism machines in your base.
++ Craft Item: Puts material into the Enrichment Chamber, Crusher and Energized Smelter (as a factory too), waits and takes out the result.
++ Craft Item: If there is an Energized Smelter in the base, it smelts there and needs no Furnace and no coal.
++ Craft Item: It does not touch machines that already hold something and takes another one.
++ Craft Item: If the work ends early, it takes the material out of the machine again. If that is not possible, the message says which one it is in.
+* Craft Item: If you respawn right after death, the job now ends at once with the correct reason. Before, Kyrox could carry on.
+* Craft Item: If it gave up on an order in Refined Storage after 60 seconds and you chose the item again, it could order twice. Now the item is blocked for this until delivery, 5 minutes at most.
+! Craft Item: If a machine passes its result on automatically, it does not reach Kyrox and the work ends after a minute.
+! Craft Item: Machines that your storage fills automatically do not belong in the marked base. Kyrox cannot tell identical material apart from its own.
+! Craft Item: It does not operate the Metallurgic Infuser and other machines yet.
+% Craft Item | A machine counts as stopped after | – | 60 seconds without a new result | Home#IDLE=1200/20
 
 = 0.4.0-prerelease3 | 31.12.2026 | 1.21.1
-> Item Beschaffen führt den Plan jetzt aus: Die Figur holt das Material aus dem Lager, schmilzt und craftet.
-+ Item Beschaffen: «Herstellen» fragt einmal nach, der zweite Klick startet. Ein weiterer Klick bricht ab.
-+ Item Beschaffen: Holt Material aus getragenen Lagern (Rucksack, Wireless Grid, Wireless Terminal) und zu Fuss aus dem Kistenraum von Heimkehren, auch aus dem Gitter von Refined Storage.
-+ Item Beschaffen: Craftet und schmilzt am Startpunkt vor der Basis und packt Werkbank und Ofen danach wieder ein.
-+ Item Beschaffen: Fehlende Erze und Stein baut es vom Startpunkt aus selbst ab. Das macht AFK-Mining mit allen seinen Schutzfunktionen, danach geht die Figur heim und arbeitet weiter. Heimkehren muss dafür eingeschaltet und markiert sein.
-+ Item Beschaffen: Hat Refined Storage ein Muster für ein Item, bestellt es dort. Kommt eine Minute lang nichts, bricht es ab und plant beim nächsten Mal ohne dieses Muster.
-+ Warnungen: Melden auch, wenn getragene Rüstung oder die Elytra fast kaputt ist, auch die Elytra in einem Curios-Platz. Es gilt «Warnen ab übrigen Nutzungen», höchstens ein Viertel der Haltbarkeit.
-+ Item Beschaffen: Endet die Arbeit vorzeitig, steht im Hinweis, was schon hergestellt ist, wo Werkbank oder Ofen noch stehen und ob Refined Storage weiter herstellt. Nach einem Verbindungsabbruch macht die Figur nicht von selbst weiter.
-+ Item Beschaffen: Vor dem Herausnehmen prüft es am echten Inhalt der Kiste oder des Lagers, dass der eingestellte Teil liegen bleibt.
-~ Warnungen: Kommen mehrere zugleich, stehen alle in einem Hinweis. Vorher verdeckte die letzte die anderen.
-~ Item Beschaffen: Der Plan zählt Werkbank, Ofen und Kohle mit, wenn die Schritte sie brauchen.
-! Item Beschaffen: Andere Maschinen als den Ofen bedient es noch nicht. Holz, Sand und Material aus Nether und End baut es nicht ab.
-! Item Beschaffen: Ein AE2-Lager nutzt es nur mit einem getragenen Wireless Terminal, bestellen kann es dort nicht.
-# Warnungen | Rüstung und Elytra fast kaputt | – | an | Warnings.ruestung=true
-# Item Beschaffen | In Refined Storage bestellen | – | an | Procure.bestellen=true
-* Werkzeug-Nachschub: War das Inventar beim Einpacken voll, lag der Ofen samt Inhalt danach am Boden. Jetzt bleibt er stehen und die Figur meldet, wo.
-% Item Beschaffen | Freie Plätze für Zwischenprodukte | – | 3 | Procure#ROOM=3
-% Item Beschaffen | Abbauen endet ohne neues Material nach | – | 10 Minuten | AfkMining#NO_GAIN=12000/1200
-% Item Beschaffen | Eine Bestellung gilt als gescheitert nach | – | 60 Sekunden ohne neues Item | Procure#PATIENCE=1200/20
+> Craft Item now carries out the plan: Kyrox gets the material from the storage, smelts and crafts.
++ Craft Item: «Craft» asks once for confirmation, the second click starts. Another click cancels.
++ Craft Item: Takes material from carried storages (backpack, Wireless Grid, Wireless Terminal) and on foot from the chest room of Base, from the Refined Storage Grid too.
++ Craft Item: Crafts and smelts at the exit outside the base and packs up the Crafting Table and Furnace again afterwards.
++ Craft Item: Mines missing ores and stone itself, starting from the exit. AFK Mining does that with all its safety functions, then Kyrox goes home and carries on working. Base must be turned on and marked for this.
++ Craft Item: If Refined Storage has a pattern for an item, it orders it there. If nothing arrives for a minute, it cancels and plans without this pattern the next time.
++ Warnings: Also tell you when worn armor or the elytra is almost broken, the elytra in a Curios slot too. «Warn at uses left» applies, at most a quarter of the durability.
++ Craft Item: If the work ends early, the message says what has already been made, where the Crafting Table or Furnace still stand and whether Refined Storage goes on making. After a lost connection, Kyrox does not carry on by itself.
++ Craft Item: Before taking something out, it checks against the real content of the chest or storage that the set share stays there.
+~ Warnings: If several come at once, all are in one message. Before, the last one hid the others.
+~ Craft Item: The plan counts the Crafting Table, Furnace and coal when the steps need them.
+! Craft Item: It does not operate machines other than the Furnace yet. It does not mine wood, sand or material from the Nether and End.
+! Craft Item: It uses an AE2 storage only with a carried Wireless Terminal, and it cannot order there.
+# Warnings | Armor and elytra almost broken | – | on | Warnings.ruestung=true
+# Craft Item | Order in Refined Storage | – | on | Procure.bestellen=true
+* Tool Supply: If the inventory was full while packing up, the Furnace and its content then lay on the ground. Now it stays standing and Kyrox reports where.
+% Craft Item | Free slots for intermediate products | – | 3 | Procure#ROOM=3
+% Craft Item | Mining ends without new material after | – | 10 minutes | AfkMining#NO_GAIN=12000/1200
+% Craft Item | An order counts as failed after | – | 60 seconds without a new item | Procure#PATIENCE=1200/20
 
 = 0.4.0-prerelease2 | 31.12.2026 | 1.21.1
-> Item Beschaffen wie in Prerelease 1, dazu alles aus 0.3.2: Ladeschutz und Korrekturen an bestehenden Funktionen.
-* Heimkehren: War die Zeit um und nichts einzulagern, blieb die Figur am Startpunkt stehen und AFK-Mining hörte nicht auf.
+> Craft Item as in Prerelease 1, plus everything from 0.3.2: Loading Protection and fixes to existing functions.
+* Base: When the time was up and there was nothing to store, Kyrox stayed at the exit and AFK Mining did not stop.
 
 = 0.4.0-prerelease1 | 31.12.2026 | 1.21.1
-> Zeigt dir für jedes Item, was da ist, was fehlt und welche Schritte nötig sind. Es ist nur der Plan, Kyrox holt und craftet dafür noch nichts.
-+ Item Beschaffen (bei Alltag): Such ein Item, stell die Menge ein und sieh «Fehlt», «Aus dem Bestand» und «Schritte». Der Plan nimmt zuerst Vorhandenes und Maschinen, die schon stehen.
-+ Item Beschaffen: Leg im Menü eine Taste fest und drück sie in JEI über einem Item. Dann öffnet sich der Plan dafür.
-+ Item Beschaffen: Oft gebrauchte Items merkst du dir als Favorit.
-+ Item Beschaffen: Als Bestand zählen Inventar, Rucksack, Kistenraum, Refined Storage und AE2. Kisten und Lager zählen mit dem Stand, den du zuletzt offen gesehen hast.
-+ Item Beschaffen: Verzauberte, benannte, beschädigte und gefüllte Items rührt der Plan nie an.
-! Item Beschaffen: Maschinen erkennt es in der markierten Basis, ohne Basis im Umkreis von 24 Blöcken. Ob sie Strom haben, prüft es nicht.
-! Item Beschaffen: Werkzeuge, die beim Craften nicht verbraucht werden, zählt der Plan als verbraucht. Flüssigkeiten in Rezepten zeigt er nicht.
-# Item Beschaffen | Im Lager übrig lassen | – | 20 % | Procure.rest=20
-# Item Beschaffen | Menge | – | 1 | Procure.menge=1
-% Item Beschaffen | Maschinen ohne markierte Basis im Umkreis von | – | 24 Blöcken | Procure#NEAR=24
+> Shows you for any item what is there, what is missing and which steps are needed. It is only the plan, Kyrox does not fetch or craft anything for it yet.
++ Craft Item (under Everyday): Search for an item, set the amount and see «Missing», «From the stock» and «Steps». The plan first takes what you already have and machines that are already in place.
++ Craft Item: Set a key in the menu and press it over an item in JEI. The plan for it then opens.
++ Craft Item: Save items you often need as a favorite.
++ Craft Item: Inventory, backpack, chest room, Refined Storage and AE2 count as stock. Chests and storages count with the state you last saw when they were open.
++ Craft Item: The plan never touches enchanted, named, damaged or filled items.
+! Craft Item: It detects machines in the marked base, without a base within a radius of 24 blocks. It does not check whether they have power.
+! Craft Item: The plan counts tools that are not used up in crafting as used up. It does not show fluids in recipes.
+# Craft Item | Leave in the storage | – | 20 % | Procure.rest=20
+# Craft Item | Amount | – | 1 | Procure.menge=1
+% Craft Item | Machines without a marked base within a radius of | – | 24 blocks | Procure#NEAR=24
 
 = 0.3.2-prerelease1 | 31.12.2026 | 1.21.1
-> Schutz beim Laden nach dem Beitritt und Verbesserungen an bestehenden Funktionen.
-+ Ladeschutz (bei Anti, ab Werk an): In der eigenen Welt steht die Zeit still, bis das Spiel nach dem Beitreten flüssig läuft.
-+ Ladeschutz: Auf Servern trennt er die Verbindung, wenn du beim Laden Schaden bekommst und das halbe Leben weg ist. Abschaltbar.
-~ ESP und Xray: Rahmen ausserhalb des Blickfelds werden nicht mehr gezeichnet.
-* AutoFarm: Pflanzt auf gemischten Feldern wieder dieselbe Sorte. Fehlt das Saatgut, bleibt der Platz leer. Ist zu einer Mod-Pflanze kein Saatgut bekannt, nimmt er irgendeines.
-* Auto Steal: Nimmt nicht mehr heraus, was Heimkehren gerade einlagert.
-* Sortieren und Müll wegwerfen: Warten, solange die Figur isst.
-* Heimkehren: War die Zeit um und nichts einzulagern, blieb die Figur am Startpunkt stehen und AFK-Mining hörte nicht auf.
-! Ladeschutz: Auf Servern läuft die Welt weiter. Einen einzelnen tödlichen Treffer verhindert er dort nicht.
-% Ladeschutz | Gilt als flüssig nach | – | 1 Sekunde ohne Hänger über 0,5 Sekunden | Anti~HANG = CALM / 2
-% Ladeschutz | Die eigene Welt steht höchstens still | – | 120 Sekunden | Anti~LONGEST = 120 * CALM
-% Ladeschutz | Trennt auf Servern bei | – | 50 % des Lebens vor dem ersten Schaden | Anti~now > first / 2
-% Xray | Sortiert die Blöcke alle | 1 Tick | 10 Ticks | Render~age++ % 10
+> Protection while loading after joining, and improvements to existing functions.
++ Loading Protection (under Anti, on by default): In your own world time stands still until the game runs smoothly after joining.
++ Loading Protection: On servers it disconnects if you take damage while loading and half your health is gone. Can be turned off.
+~ ESP and Xray: Boxes outside the field of view are no longer drawn.
+* AutoFarm: Replants the same crop on mixed fields again. If the seed is missing, the spot stays empty. If no seed is known for a mod plant, it takes any.
+* Auto Steal: No longer takes out what Base is currently storing.
+* Sort Inventory and Drop Trash: Wait while you are eating.
+* Base: When the time was up and there was nothing to store, Kyrox stayed at the exit and AFK Mining did not stop.
+! Loading Protection: On servers the world keeps running. It does not prevent a single deadly hit there.
+% Loading Protection | Counts as smooth after | – | 1 second without a stall of more than 0.5 seconds | Anti~HANG = CALM / 2
+% Loading Protection | Your own world stands still at most | – | 120 seconds | Anti~LONGEST = 120 * CALM
+% Loading Protection | Disconnects on servers at | – | 50 % of the health before the first damage | Anti~now > first / 2
+% Xray | Sorts the blocks every | 1 tick | 10 ticks | Render~age++ % 10
 
 = 0.3.1-prerelease1 | 31.12.2026 | 1.21.1
-> Kleine Helfer für den Alltag: Todespunkt, Warnungen, Profile und eine bessere Suche im Menü.
-+ Todespunkt (bei Alltag, ab Werk aus): Merkt sich je Welt und Server die letzten 5 Tode. Ein Klick lässt die Figur mit Baritone hinlaufen. In JourneyMap setzt er einen Wegpunkt, falls JourneyMap den Tod nicht selbst markiert.
-+ Warnungen (bei Alltag, ab Werk aus): Meldet, wenn das Werkzeug in der Hand fast kaputt ist oder das Inventar voll ist. Dieselbe Warnung kommt frühestens nach 30 Sekunden wieder.
-+ Profile (bei Alltag): Drei Plätze für alle Schalter und Einstellungen, eine Taste wechselt zum nächsten. Überschreiben braucht einen zweiten Klick, das letzte Laden lässt sich zurücknehmen.
-~ Menü: Die Suche findet auch einzelne Einstellungen, mehrere Wörter in beliebiger Reihenfolge und «ue» für «ü».
-! Todespunkt: Hinlaufen geht nur in derselben Dimension und nur, wenn AFK-Mining aus ist.
-! Profile: Tasten, Texte wie die Handy-Adresse, Orte, der Schalter von AFK-Mining sowie «Koordinaten mitschicken» und «Servername mitschicken» gehören nicht dazu.
-! Profile: Laden geht nicht, solange AFK-Mining an ist oder die Figur heimkehrt.
-# Warnungen | Warnen ab übrigen Nutzungen | – | 30 | Warnings.nutzungen=30
-% Todespunkt | Gemerkte Tode | – | 5 | DeathPoint#KEPT=5
-% Profile | Plätze | – | 3 | Profiles#COUNT=3
+> Small everyday helpers: Death Point, Warnings, Profiles and a better search in the menu.
++ Death Point (under Everyday, off by default): Remembers the last 5 deaths for each world and server. One click makes Kyrox walk there with Baritone. It sets a waypoint in JourneyMap, unless JourneyMap marks the death itself.
++ Warnings (under Everyday, off by default): Tell you when the tool in your hand is almost broken or your inventory is full. The same warning comes again after 30 seconds at the earliest.
++ Profiles (under Everyday): Three slots for all toggles and settings, one key switches to the next. Overwriting needs a second click, and the last loading can be undone.
+~ Menu: The search also finds single settings, several words in any order and «ue» for «ü».
+! Death Point: Walking there only works in the same dimension and only when AFK Mining is off.
+! Profiles: Keys, texts such as the phone address, places, the toggle of AFK Mining and «Send coordinates along» and «Send the server name along» are not included.
+! Profiles: Loading does not work while AFK Mining is on or Kyrox is going home.
+# Warnings | Warn at uses left | – | 30 | Warnings.nutzungen=30
+% Death Point | Remembered deaths | – | 5 | DeathPoint#KEPT=5
+% Profiles | Slots | – | 3 | Profiles#COUNT=3
 
 = 0.3.0-prerelease1 | 31.12.2026 | 1.21.1
-> Die Figur geht beim AFK-Mining selbst heim, lagert ein, holt Essen und Werkzeug und baut weiter ab. Immer zu Fuss.
-+ Heimkehren (bei Baritone, ab Werk aus): Markiere Basis, Startpunkt und Kistenraum. Sie geht heim bei vollem Inventar, wenig Essen, ohne Werkzeug, nach der eingestellten Dauer oder wenn nichts mehr abzubauen ist.
-+ Heimkehren: Als Ziel gilt dein Standort, eingetippte Koordinaten oder ein Wegpunkt aus JourneyMap. Ohne markierte Basis geht sie nur dorthin, mauert sich ein und wartet.
-+ Basisschutz: In der markierten Basis bauen Kyrox und Baritone nichts ab und setzen nichts. Findet die Figur ohne Abbauen keinen Weg, bleibt sie stehen und meldet es. Von Hand kannst du dort weiterhin alles tun.
-+ Lager durchsuchen: Zeigt, in welcher Kiste oder welchem Refined-Storage-Gitter im Kistenraum etwas liegt, Stand des letzten Besuchs.
-+ Heimkehren: Die Markierungen und der Inhalt der Kisten gelten je Welt und Server. In einer anderen Welt geht die Figur nicht heim, bis du dort markierst.
-~ AFK-Mining: Auch «Kisten mit Erzen» gilt je Welt und Server. Deine bisherige Liste übernimmt die erste Welt, die du öffnest.
-~ Baritone: In der markierten Basis gräbt es auch bei eigenen Aufträgen nichts ab.
-! Heimkehren: Das Ziel muss in derselben Dimension liegen wie die Mine.
-! Basisschutz: Zertrampelte Felder und Explosionen verhindert er nicht.
-! Heimkehren: Ohne markierte Basis sucht sie zuerst einen Weg ohne Abbauen. Gibt es keinen, gräbt sie, auch durch deine Gebäude.
-# Heimkehren | Essen mitnehmen | – | 32 | Home.essen=32
-% Heimkehren | Kein Schritt weiter, dann neuer Weg nach | – | 10 s | Home#STUCK=200/20
-% Heimkehren | Versuche, bevor es aufgibt | – | 4 | Home#TRIES=4
+> During AFK Mining, Kyrox goes home by itself, stores, fetches food and tools and carries on mining. Always on foot.
++ Base (under Mining, off by default): Mark the base, exit and chest room. Kyrox goes home with a full inventory, little food, without a tool, after the set duration or when there is nothing left to mine.
++ Base: The destination can be where you stand, typed coordinates or a waypoint from JourneyMap. Without a marked base it only goes there, walls itself in and waits.
++ Base protection: In the marked base, Kyrox and Baritone mine nothing and place nothing. If Kyrox finds no way without digging, it stops and reports it. By hand you can still do everything there.
++ Search the storage: Shows which chest or which Refined Storage Grid in the chest room holds something, as of the last visit.
++ Base: The marks and the content of the chests apply per world and server. In another world Kyrox does not go home until you set marks there.
+~ AFK Mining: «Chests with ores» also applies per world and server. The first world you open takes over your existing list.
+~ Baritone: It does not dig anything in the marked base, even on your own tasks.
+! Base: The destination must be in the same dimension as the mine.
+! Base protection: It does not prevent trampled farmland or explosions.
+! Base: Without a marked base, Kyrox first looks for a way without digging. If there is none, it digs, through your buildings too.
+# Base | Food to take along | – | 32 | Home.essen=32
+% Base | No step forward, then a new path after | – | 10 s | Home#STUCK=200/20
+% Base | Attempts before it gives up | – | 4 | Home#TRIES=4
 
 = 0.2.1 | 31.12.2026 | 1.21.1
-> Schützt deine Einstellungen. An den Funktionen hat sich nichts geändert.
-* Einstellungen: Stürzte das Spiel oder der PC genau beim Speichern ab, konnten alle Einstellungen verloren gehen. Jetzt bleibt immer die alte oder die neue Datei ganz erhalten.
-* Einstellungen: Eine beschädigte Datei überschreibt die Mod nicht mehr mit Vorgaben. Sie liegt danach als «kyrox.properties.bak» im Ordner config.
+> Protects your settings. Nothing has changed in the functions.
+* Settings: If the game or the PC crashed exactly while saving, all settings could be lost. Now either the old or the new file always remains intact.
+* Settings: The mod no longer overwrites a damaged file with defaults. It is then kept as «kyrox.properties.bak» in the config folder.
 
 = 0.2.0 | 31.12.2026 | 1.21.1
-> Erste fertige Version für ATM10. Sie fasst Vorab 1 bis 3 und Prerelease 4 bis 7 zusammen, die Einzelheiten stehen dort.
-> AFK-Mining arbeitet nach einer eingestellten Zeit, besorgt sich neues Werkzeug, mauert sich am Ende ein und meldet sich auf deinem Handy.
-> AutoFight geht gegen Hexen vor, flieht vor Schützen in Deckung und rechnet den Strom deiner Rüstung mit.
-+ AFK-Mining: Dauer in Minuten, Notbunker statt Verlassen der Welt, Rucksäcke füllen, Auftauchen zum Luftholen.
-+ Handy-Nachricht über Discord oder ntfy.
-+ Werkzeug-Nachschub: Craftet Werkzeug und Eisenschwert neu, auch mit Material aus Refined Storage und AE2, und sucht im AFK-Mining fehlende Kohle und Erze.
-+ AutoFight: Strom und Schild von MekaSuit und Draconic Evolution, Flucht in Deckung, Hexen zuerst.
-+ AntiFall, eigene Werkzeuge je Blockart, seltene Regler unter «Erweitert» und diese Versionshinweise.
-~ AntiHunger: Verheimlicht dem Server das Sprinten. Vorher sparte es kaum Hunger.
-~ AFK-Mining: Wege führen nicht mehr durch Wasser. Erze, die nur so erreichbar sind, lässt es liegen.
-* AutoFight: Kein Zittern mehr zwischen Gegnern und Blöcken, kein Essen mitten unter Gegnern, kein Ausharren in einem undichten Bunker.
-* Baritone: Der erste Abbau-Auftrag konnte das Spiel einfrieren.
-! AFK-Mining: Auf Schwer und in Eisenausrüstung hat in ATM10 kein Testlauf die geplanten 65 Minuten geschafft, der längste kam auf 59. Die Figur starb dabei nicht bei der Arbeit, sie verliess die Welt oder wartete im Notbunker. Verbesserungen folgen mit 1.0.0.
-! AutoFight: Gegen vier Zombies auf Armlänge starb die Figur in Eisenrüstung auf Schwer in 1 von 90 Runden.
-! Beim Beitreten steht die Figur in ATM10 rund eine Minute ungeschützt da, während dein Spiel noch lädt.
-! Nicht geprüft sind Nether und End mit AFK-Mining, fremde Server und andere Stromrüstungen als MekaSuit und Draconic Evolution.
-! Handy-Nachricht: Stürzt das Spiel oder der PC ab, kommt keine Nachricht.
-# AntiFall | Bremsen ab mehr als | – | 4 Blöcken | AntiFall.tiefe=4
-# Werkzeug-Nachschub | Neu craften ab übrigen Nutzungen | – | 30 | Restock.schwelle=30
-# Werkzeug-Nachschub | Zwischenschritte zurück | – | 2 | Restock.stufen=2
-# Werkzeug-Nachschub | Material übrig lassen | – | 0 | Restock.reserve=0
-# Werkzeug-Nachschub | Rohmaterial schmelzen | – | an | Restock.schmelzen=true
-# Werkzeug-Nachschub | Fehlenden Ofen craften | – | an | Restock.ofen=true
-# AutoFight | Schild vor einem Treffer heben | 0,5 s | 0,3 s | AutoFight.schildvorlauf=0.3
-# AutoFight | Eine Entscheidung gilt mindestens | – | 0,5 s | Steady#HOLD=10/20
-# Werkzeug-Nachschub | Neuer Versuch, wenn nur der Platz fehlt | – | 3 s | Restock#SOON=60/20
-# AFK-Mining | Welt bei Gefahr verlassen | immer | an, ausschaltbar | AfkMining.verlassen=true
-# AFK-Mining | Neustarts vergessen nach Abstand von | – | 24 Blöcken | AfkMining#AWAY=24
-# AFK-Mining | Neustarts vergessen nach guter Arbeit von | – | 2 min | AfkMining#WELL=2400/1200
-# AutoFight | Vor dem Einmauern weglaufen | – | an | AutoFight.weglaufen=true
-# AutoFight | Abstand zur Hexe, bevor es sich einmauert | an Ort | 16 Blöcke | Escape#FAR=16
-# AutoFight | Abstand zu Schützen, dazu ausser Sicht | an Ort | 5 Blöcke | Escape#ASIDE=5
-# AutoFight | Längste Flucht am Stück | – | 8 s | Escape#LIMIT=160/20
-# AutoFight | Pause bis zur nächsten Flucht | – | 10 s | Escape#PAUSE=200/20
-# AutoFight | Einer Hexe nachgehen, höchstens | – | 10 s | Hunt#LIMIT=200/20
-# AutoFight | Danach diese Hexe nicht verfolgen für | – | 20 s | Hunt#IGNORE=400/20
-# AFK-Mining | Verlässt die Welt bei Restluft von | 3 s | 5 s | Afk#LAST_BREATH=100/20
-# AFK-Mining | Taucht auf bei Restluft von | – | 12 s | Surface#LOW=240/20
-# AFK-Mining | Arbeitet weiter ab Luft für | – | 14 s | Surface#ENOUGH=280/20
-# Werkzeug-Nachschub | Fehlende Kohle und Erze suchen | – | an | Restock.suchen=true
-# Werkzeug-Nachschub | Suche beginnen ab übrigen Nutzungen | – | 100 | Restock.suchstart=100
-# Werkzeug-Nachschub | Längste Suche | – | 4 min | Restock#SEARCH=4800/1200
-# Werkzeug-Nachschub | Suche höchstens so weit weg | – | 96 Blöcke | Restock#FAR=96
-# Werkzeug-Nachschub | Pause nach einer Suche ohne Erfolg | – | 5 min | Restock#REST=6000/1200
-# AutoFight | Strom und Schild der Rüstung mitrechnen (nur 1.21.1) | – | an | AutoFight.ladung=true
-# AutoFight | Reserve der Rüstung (nur 1.21.1) | – | 25 % | AutoFight.reserve=25
-# AutoFight | In Deckung unter so viel Ladung (nur 1.21.1) | – | 10 % | AutoFight.deckung=10
-# AFK-Mining | Ohne Aufladung unter der Reserve stoppen nach | – | 30 s | AfkMining#DRAINED=600/20
-% Werkzeug-Nachschub | Neuer Versuch, wenn Material fehlt | – | 60 s | Restock#RETRY=1200/20
-% Werkzeug-Nachschub | Gibt auf, wenn ein Kampf länger dauert als | – | 2 min | Restock#TOO_LONG=2400/1200
-% Werkzeug-Nachschub | Wartet nach einem Kampf | – | 2 s | Restock#CALM=40/20
-% Werkzeug-Nachschub | Wartet auf den Server höchstens | – | 3 s | Restock#ANSWER=60/20
-% Werkzeug-Nachschub | Rückweg höchstens | – | 10 s | Restock#WALK=200/20
-% Werkzeug-Nachschub | Grösste Menge auf einmal | – | 16 | Restock#LARGEST_BATCH=16
-% Werkzeug-Nachschub | Rezeptsuche: höchstens geprüfte Schritte | – | 40000 | Craft#BUDGET=40000
-% Werkzeug-Nachschub | Schmelzzeit je Teil | – | 10 s | Craft#SMELT_TICKS=200/20
-% AutoTool | Gewähltes Werkzeug schonen ab übrigen Nutzungen | – | 10 | Items#RESERVE=10
-% AntiFall | Verkürzt Schritte an der Kante um je | – | 0,05 Blöcke | Edge#STEP=0.05
-% AutoFight | Schild deckt Treffer bis zu diesem Winkel neben der Blickmitte | – | 70° | AutoFight~Math.toRadians(70)
-% AutoFight | In die Enge getrieben gilt weiter für | – | 0,75 s | Steady#CORNERED=15/20
-% AutoEat | Isst schon bei unter 18 Hunger, wenn das Leben tiefer ist als | 70 % | 90 % | Items~p.getMaxHealth() * 0.9
-% AutoFight | Hexe: angreifen, wenn das Leben höher ist als | – | 1,6 × Trankschaden | Fight~(engaged ? 1.3 : 1.6)
-% AutoFight | Hexe: weiterkämpfen, solange das Leben höher ist als | – | 1,3 × Trankschaden | Fight~(engaged ? 1.3 : 1.6)
-% AutoFight | Deckung vor Hexe oder unerreichbarem Schützen, wenn das Leben tiefer ist als | – | 90 % | Fight#HURT=0.9*100-0
-% AutoFight | Deckung vor unbekanntem Angreifer, wenn das Leben tiefer ist als | – | 90 % | AutoFight~p.getMaxHealth() * 0.9
-% AutoFight | Unbekannter Angreifer: der Treffer zählt noch | – | 1 s | AutoFight~now - struck > 20
-% AutoFight | Hexe: Block auf dem Weg abbauen, wenn es höchstens dauert | – | 3 s | Hunt~ticks > 60
-% AutoFight | Hexe: höchstens so weit auf dem Weg nach unten springen | – | 3 Blöcke | Way#DROP=3
-% AutoFight | Hexe: Weg suchen im Umkreis von | – | 14 Blöcken | Way#RADIUS=14
-% AutoFight | Hexe: längster Weg, Abbauen eingerechnet | – | 10 s | Way#LONGEST=200/20
-% AutoFight | Flucht: Weg suchen im Umkreis von | – | 28 Blöcken | Way#FAR=28
-% AutoFight | Wegsuche: höchstens geprüfte Felder | – | 4000 | Way#BUDGET=4000
-% AutoFight | Flucht nur, wenn danach voraussichtlich mindestens so viel Leben bleibt | – | 2 | Escape~- expected < 2
-% AutoFight | Flucht: Anteil der Pfeile, der erwartungsgemäss trifft | – | 40 % | Escape#HITS=0.4*100-0
-% AutoFight | Flucht: angenommene Wurfweite, plus 2 Blöcke Reserve | – | 10 Blöcke | Escape#THROW=10
-% AutoFight | Flucht: angenommene Zeit je Block | – | 0,2 s | Escape#PACE=4/20
-% AutoFight | Flucht abbrechen nach Stillstand von mehr als | – | 0,75 s | Escape~still > 15
-% AutoFight | Flucht abbrechen, wenn das Leben höchstens so hoch ist | – | 6 | Escape~Math.min(hit, 6)
-% AutoFight | Keine Flucht vor Schützen, wenn ein anderer Gegner näher ist als | – | 6 Blöcke | AutoFight~Targets.distance(p, e) < 6)
-% AutoFight | Ausser Sicht gilt, wer nicht gesehen wird bis | – | 48 Blöcke | Escape~seen(p, at, 48)
-% AutoFight | Ausweichen: Gewicht der Fluchtrichtung | 0 | 1,2 | Dodge~1.2 * (dx * gx + dz * gz)
-% AFK-Mining | Deckung, wenn das Leben höchstens so hoch ist | – | stärkster Treffer + Gift + 1 | AutoFight~<= soon + poison(p) + 1
-% AFK-Mining | In der Deckung zählt der Lebensverlust der letzten 3 s, aber nur seit | immer | Baubeginn der Deckung | AutoFight~held.lostLately(Modules.SHELTER.age())
-% AFK-Mining | Diese Deckung erneut versuchen nach | – | 5 s | AutoFight~covered = now + 100
-% AFK-Mining | Nach dem Beitreten auf Gegner achten | – | 5 s | AfkMining~++since > 100
-% AFK-Mining | Nach dem Beitreten Deckung vor Gegnern im Umkreis von | – | 16 Blöcken | AfkMining~Targets.near(p, 16,
-% AFK-Mining | Nach dem Beitreten Deckung auch ohne Gegner, wenn das Leben tiefer ist als | – | 90 % | AfkMining~p.getMaxHealth() * 0.9
-% AFK-Mining | Waffe aus dem Inventar in die Hotbar holen, wenn sie besser ist um | – | 25 % | AfkMining~i < 9 ? 1 : 1.25
-% AFK-Mining | Versuche, bevor es wegen Stillstand stoppt | 3 | 5 | Afk#ATTEMPTS=5
-% AFK-Mining | Umweg nach einem Stillstand, höchstens | – | 10 s | AfkMining#DETOUR=200/20
-% AFK-Mining | Weg zur Luft suchen: seitlich, nach oben, nach unten | – | 10, 24, 3 Blöcke | Ascent~SIDE = 10, UP = 24, DOWN = 3
-% AFK-Mining | Weg zur Luft: höchstens geprüfte Felder | – | 4000 | Ascent#BUDGET=4000
-% Werkzeug-Nachschub | Suche: Nutzungen, die für den Rückweg bleiben | – | 15 | Restock#LAST_USES=15
-% Werkzeug-Nachschub | Suche: zusätzliche Nutzungen für den Hinweg | – | 10 | Restock#WAY=10
-% Werkzeug-Nachschub | Holz, das für Griffe bleibt und nicht verbrannt wird | – | 4 | Restock#WOOD=4
-% Werkzeug-Nachschub | Als Kohle gilt Brennstoff, der mindestens brennt | – | 80 s | Craft#COAL_TICKS=1600/20
-% AFK-Mining | So lange im Wasser, bis es heraus will | – | 2 s | AfkMining#SOAKED=40/20
-% AFK-Mining | Danach eigene Stufen nach | – | 10 s | AfkMining~DRY = 200
-% AFK-Mining | Für die eigenen Stufen höchstens | 5 s | 20 s | Surface#CLIMB=400/20
-% Notbunker | So viel Leben kostet ein undichter Bunker, bevor sie ihn verlässt | – | 4 | Shelter#LEAKED=4
-% Notbunker | Danach kein neuer Bunker für | – | 5 s | Shelter#BARRED=100/20
-% Handy-Nachricht | Höchstens eine Nachricht pro Ereignis alle | – | 30 s | Phone#PAUSE=30000/1000
-@ Deine gespeicherten Einstellungen bleiben erhalten. Neue Standardwerte gelten nur bei einer Neuinstallation.
+> First finished version for ATM10. It combines early versions 1 to 3 and Prerelease 4 to 7, the details are listed there.
+> AFK Mining works for a set time, gets new tools, walls itself in at the end and reports to your phone.
+> AutoFight takes on Witches, flees from archers into cover and counts the power of your armor.
++ AFK Mining: Duration in minutes, Emergency Shelter instead of leaving the world, filling backpacks, surfacing for air.
++ Phone Message through Discord or ntfy.
++ Tool Supply: Crafts tools and iron swords again, with material from Refined Storage and AE2 too, and looks for missing coal and ores in AFK Mining.
++ AutoFight: Power and shield of MekaSuit and Draconic Evolution, fleeing into cover, Witches first.
++ AntiFall, own tools for each kind of block, rarely used controls under «Advanced» and these release notes.
+~ AntiHunger: Hides sprinting from the server. Before, it saved hardly any hunger.
+~ AFK Mining: Paths no longer lead through water. It leaves ores that can only be reached that way.
+* AutoFight: No more jittering between enemies and blocks, no eating in the middle of enemies, no staying in a leaky shelter.
+* Baritone: The first mining task could freeze the game.
+! AFK Mining: On Hard and in iron armor, no test run in ATM10 managed the planned 65 minutes, the longest reached 59. Kyrox did not die while working, it left the world or waited in the Emergency Shelter. Improvements follow with 1.0.0.
+! AutoFight: Against four Zombies at arm's length, Kyrox died in iron armor on Hard in 1 of 90 rounds.
+! When joining in ATM10, you stand unprotected for about a minute while your game is still loading.
+! Not tested are the Nether and End with AFK Mining, other people's servers and powered armor other than MekaSuit and Draconic Evolution.
+! Phone Message: If the game or the PC crashes, no message arrives.
+# AntiFall | Brake before falls of more than | – | 4 blocks | AntiFall.tiefe=4
+# Tool Supply | Craft a new one at this many uses left | – | 30 | Restock.schwelle=30
+# Tool Supply | Steps back in the recipe | – | 2 | Restock.stufen=2
+# Tool Supply | Keep this much of each material | – | 0 | Restock.reserve=0
+# Tool Supply | Smelt raw material | – | on | Restock.schmelzen=true
+# Tool Supply | Craft a missing furnace | – | on | Restock.ofen=true
+# AutoFight | Raise the shield before a hit | 0.5 s | 0.3 s | AutoFight.schildvorlauf=0.3
+# AutoFight | A decision holds for at least | – | 0.5 s | Steady#HOLD=10/20
+# Tool Supply | New attempt when only room is missing | – | 3 s | Restock#SOON=60/20
+# AFK Mining | Leave the world in danger | always | on, can be turned off | AfkMining.verlassen=true
+# AFK Mining | Restarts forgotten after a distance of | – | 24 blocks | AfkMining#AWAY=24
+# AFK Mining | Restarts forgotten after good work of | – | 2 min | AfkMining#WELL=2400/1200
+# AutoFight | Run away before building a shelter | – | on | AutoFight.weglaufen=true
+# AutoFight | Distance to the Witch before it builds a shelter | on the spot | 16 blocks | Escape#FAR=16
+# AutoFight | Distance to archers, plus out of sight | on the spot | 5 blocks | Escape#ASIDE=5
+# AutoFight | Longest flight in one go | – | 8 s | Escape#LIMIT=160/20
+# AutoFight | Pause until the next flight | – | 10 s | Escape#PAUSE=200/20
+# AutoFight | Chase a Witch for at most | – | 10 s | Hunt#LIMIT=200/20
+# AutoFight | Then do not chase this Witch for | – | 20 s | Hunt#IGNORE=400/20
+# AFK Mining | Leaves the world at remaining air of | 3 s | 5 s | Afk#LAST_BREATH=100/20
+# AFK Mining | Surfaces at remaining air of | – | 12 s | Surface#LOW=240/20
+# AFK Mining | Goes on working from air of | – | 14 s | Surface#ENOUGH=280/20
+# Tool Supply | Look for missing coal and ores | – | on | Restock.suchen=true
+# Tool Supply | Start looking at this many uses left | – | 100 | Restock.suchstart=100
+# Tool Supply | Longest search | – | 4 min | Restock#SEARCH=4800/1200
+# Tool Supply | Search at most this far away | – | 96 blocks | Restock#FAR=96
+# Tool Supply | Pause after a search without success | – | 5 min | Restock#REST=6000/1200
+# AutoFight | Count power and shield of the armor (1.21.1 only) | – | on | AutoFight.ladung=true
+# AutoFight | Reserve of the armor (1.21.1 only) | – | 25 % | AutoFight.reserve=25
+# AutoFight | Take cover below this much charge (1.21.1 only) | – | 10 % | AutoFight.deckung=10
+# AFK Mining | Without recharging, stop below the reserve after | – | 30 s | AfkMining#DRAINED=600/20
+% Tool Supply | New attempt when material is missing | – | 60 s | Restock#RETRY=1200/20
+% Tool Supply | Gives up when a fight lasts longer than | – | 2 min | Restock#TOO_LONG=2400/1200
+% Tool Supply | Waits after a fight | – | 2 s | Restock#CALM=40/20
+% Tool Supply | Waits for the server at most | – | 3 s | Restock#ANSWER=60/20
+% Tool Supply | Way back at most | – | 10 s | Restock#WALK=200/20
+% Tool Supply | Largest amount at once | – | 16 | Restock#LARGEST_BATCH=16
+% Tool Supply | Recipe search: at most this many checked steps | – | 40000 | Craft#BUDGET=40000
+% Tool Supply | Smelting time per piece | – | 10 s | Craft#SMELT_TICKS=200/20
+% AutoTool | Spare the chosen tool at this many uses left | – | 10 | Items#RESERVE=10
+% AntiFall | Shortens steps at the edge by | – | 0.05 blocks each | Edge#STEP=0.05
+% AutoFight | Shield covers hits up to this angle beside the center of view | – | 70° | AutoFight~Math.toRadians(70)
+% AutoFight | Counts as cornered for another | – | 0.75 s | Steady#CORNERED=15/20
+% AutoEat | Eats already below 18 hunger when health is lower than | 70 % | 90 % | Items~p.getMaxHealth() * 0.9
+% AutoFight | Witch: attack when health is higher than | – | 1.6 × potion damage | Fight~(engaged ? 1.3 : 1.6)
+% AutoFight | Witch: keep fighting while health is higher than | – | 1.3 × potion damage | Fight~(engaged ? 1.3 : 1.6)
+% AutoFight | Cover from a Witch or an unreachable archer when health is lower than | – | 90 % | Fight#HURT=0.9*100-0
+% AutoFight | Cover from an unknown attacker when health is lower than | – | 90 % | AutoFight~p.getMaxHealth() * 0.9
+% AutoFight | Unknown attacker: the hit still counts for | – | 1 s | AutoFight~now - struck > 20
+% AutoFight | Witch: break a block on the way if it takes at most | – | 3 s | Hunt~ticks > 60
+% AutoFight | Witch: jump down at most this far on the way | – | 3 blocks | Way#DROP=3
+% AutoFight | Witch: look for a path within a radius of | – | 14 blocks | Way#RADIUS=14
+% AutoFight | Witch: longest path, mining included | – | 10 s | Way#LONGEST=200/20
+% AutoFight | Flight: look for a path within a radius of | – | 28 blocks | Way#FAR=28
+% AutoFight | Pathfinding: at most this many checked spots | – | 4000 | Way#BUDGET=4000
+% AutoFight | Flee only if at least this much health is expected to remain afterwards | – | 2 | Escape~- expected < 2
+% AutoFight | Flight: share of arrows expected to hit | – | 40 % | Escape#HITS=0.4*100-0
+% AutoFight | Flight: assumed throwing range, plus 2 blocks of reserve | – | 10 blocks | Escape#THROW=10
+% AutoFight | Flight: assumed time per block | – | 0.2 s | Escape#PACE=4/20
+% AutoFight | Flight cancelled after standing still for more than | – | 0.75 s | Escape~still > 15
+% AutoFight | Flight cancelled when health is at most | – | 6 | Escape~Math.min(hit, 6)
+% AutoFight | No flight from archers if another enemy is closer than | – | 6 blocks | AutoFight~Targets.distance(p, e) < 6)
+% AutoFight | Out of sight means not being seen up to | – | 48 blocks | Escape~seen(p, at, 48)
+% AutoFight | Dodging: weight of the flight direction | 0 | 1.2 | Dodge~1.2 * (dx * gx + dz * gz)
+% AFK Mining | Cover when health is at most | – | strongest hit + poison + 1 | AutoFight~<= soon + poison(p) + 1
+% AFK Mining | In cover, the health lost in the last 3 s counts, but only since | always | the start of building the cover | AutoFight~held.lostLately(Modules.SHELTER.age())
+% AFK Mining | Try this cover again after | – | 5 s | AutoFight~covered = now + 100
+% AFK Mining | Watch for enemies after joining for | – | 5 s | AfkMining~++since > 100
+% AFK Mining | After joining, cover from enemies within a radius of | – | 16 blocks | AfkMining~Targets.near(p, 16,
+% AFK Mining | After joining, cover even without enemies when health is lower than | – | 90 % | AfkMining~p.getMaxHealth() * 0.9
+% AFK Mining | Move a weapon from the inventory to the hotbar if it is better by | – | 25 % | AfkMining~i < 9 ? 1 : 1.25
+% AFK Mining | Attempts before it stops because of standing still | 3 | 5 | Afk#ATTEMPTS=5
+% AFK Mining | Detour after standing still, at most | – | 10 s | AfkMining#DETOUR=200/20
+% AFK Mining | Look for a way to air: sideways, up, down | – | 10, 24, 3 blocks | Ascent~SIDE = 10, UP = 24, DOWN = 3
+% AFK Mining | Way to air: at most this many checked spots | – | 4000 | Ascent#BUDGET=4000
+% Tool Supply | Search: uses that are kept for the way back | – | 15 | Restock#LAST_USES=15
+% Tool Supply | Search: extra uses for the way there | – | 10 | Restock#WAY=10
+% Tool Supply | Wood that is kept for handles and not burned | – | 4 | Restock#WOOD=4
+% Tool Supply | Fuel counts as coal if it burns at least | – | 80 s | Craft#COAL_TICKS=1600/20
+% AFK Mining | Time in water before it wants out | – | 2 s | AfkMining#SOAKED=40/20
+% AFK Mining | Then its own steps after | – | 10 s | AfkMining~DRY = 200
+% AFK Mining | For its own steps at most | 5 s | 20 s | Surface#CLIMB=400/20
+% Emergency Shelter | This much health a leaky shelter costs before Kyrox leaves it | – | 4 | Shelter#LEAKED=4
+% Emergency Shelter | Then no new shelter for | – | 5 s | Shelter#BARRED=100/20
+% Phone Message | At most one message per event every | – | 30 s | Phone#PAUSE=30000/1000
+@ Your saved settings are kept. New default values only apply to a fresh installation.
 
 = 0.2.0-prerelease7 | 31.12.2026 | 1.21.1
-> Die Handy-Nachricht sieht in Discord neu aus: eine Karte mit Farbe, Grund und den wichtigsten Zahlen. AFK-Mining kann nach einer eingestellten Zeit aufhören.
-+ AFK-Mining: «Dauer in Minuten». Danach mauert sich die Figur ein, wartet und schickt «Fertig». Ab Werk 0, also unbegrenzt.
-~ Handy-Nachricht: Name und Bild kommen aus deinem Webhook in Discord. ntfy zeigt weiterhin Text.
-~ Handy-Nachricht: Du siehst Laufzeit und abgebaute Blöcke, je nach Ereignis auch Leben, besiegte Gegner oder belegte Plätze im Inventar.
-~ Handy-Nachricht: Nach einem Tod steht dabei, wer die Figur zuletzt getroffen hat, sofern das Spiel es verrät.
-~ Handy-Nachricht: «Eingemauert» meldet Kyrox erst, wenn der Notbunker zu ist. Klappt kein Bunker, steht das in der Nachricht.
-* AFK-Mining: Steigt die Figur nach dem Tod sofort wieder ein, meldete Kyrox «andere Dimension» statt «gestorben».
-! AFK-Mining: Für unbeaufsichtigtes Spielen ist es noch nicht genug geprüft. Auf Schwer stoppte es in langen Läufen bisher zu früh.
-! Handy-Nachricht: Stürzt das Spiel oder der PC ab, kommt keine Nachricht.
+> The Phone Message has a new look in Discord: a card with color, reason and the most important numbers. AFK Mining can stop after a set time.
++ AFK Mining: «Duration in minutes». After that Kyrox walls itself in, waits and sends «Done». 0 by default, meaning no limit.
+~ Phone Message: Name and picture come from your webhook in Discord. ntfy still shows text.
+~ Phone Message: You see the running time and mined blocks, and depending on the event also health, defeated enemies or used inventory slots.
+~ Phone Message: After a death it says who hit you last, if the game reveals it.
+~ Phone Message: Kyrox only reports «In the shelter» once the Emergency Shelter is closed. If no shelter works, the message says so.
+* AFK Mining: If you respawned right after death, Kyrox reported «another dimension» instead of «died».
+! AFK Mining: It is not yet tested enough for unattended play. On Hard it has so far stopped too early in long runs.
+! Phone Message: If the game or the PC crashes, no message arrives.
 
 = 0.2.0-prerelease6 | 31.12.2026 | 1.21.1
-> Neu meldet sich AFK-Mining auf deinem Handy, über Discord oder die App ntfy.
-> Der Werkzeug-Nachschub ersetzt auch das Schwert, und die Figur bleibt nicht mehr in einem Bunker, durch den ein Gegner trifft.
-+ Handy-Nachricht (bei Baritone, ab Werk aus): Trag einen Discord-Webhook oder ein ntfy-Thema ein. Mit «Testnachricht» prüfst du, ob es klappt.
-+ Handy-Nachricht: Kyrox meldet sich, wenn AFK-Mining stoppt, die Verbindung abbricht, die Figur stirbt, wenig Leben hat, das Inventar voll ist oder nichts mehr abzubauen ist. Unter «Erweitert» schaltest du jede Meldung einzeln aus.
-+ Handy-Nachricht: Koordinaten und Servername stehen nur darin, wenn du sie einschaltest. Behandle die Adresse wie ein Passwort: Wer sie kennt, kann dir schreiben oder bei ntfy mitlesen.
-~ Werkzeug-Nachschub: Ein abgenutztes Eisenschwert wird ab Werk nachgecraftet. Hast du die Liste schon gespeichert, füge es dort selbst hinzu.
-* AutoFight: Traf ein Gegner durch die Wände des Bunkers, blieb die Figur darin stehen, bis sie starb. Neu verlässt sie ihn.
-! AFK-Mining: Für unbeaufsichtigtes Spielen ist es noch nicht genug geprüft. Auf Schwer stoppte es in langen Läufen bisher zu früh.
-! Handy-Nachricht: Stürzt das Spiel oder der PC ab, kommt keine Nachricht.
-% Notbunker | So viel Leben kostet ein undichter Bunker, bevor sie ihn verlässt | – | 4 | Shelter#LEAKED=4
-% Notbunker | Danach kein neuer Bunker für | – | 5 s | Shelter#BARRED=100/20
-% Handy-Nachricht | Höchstens eine Nachricht pro Ereignis alle | – | 30 s | Phone#PAUSE=30000/1000
-// Beim Nachziehen von 1.12.2 eintragen:
-// * RLCraft: Baritone liess das Spiel abstürzen, wenn es einen gerade gesetzten Block ansah. Kyrox schaltet dafür die Platzier-Animation von Fancy Block Particles aus.
-// * RLCraft: Baritone blieb beim Überbrücken an der Kante stehen, statt Blöcke zu setzen. Das Pack senkt den Blick beim Schleichen, Kyrox gleicht das für Baritone aus.
+> AFK Mining now reports to your phone, through Discord or the ntfy app.
+> The Tool Supply replaces the sword too, and Kyrox no longer stays in a shelter through which an enemy hits.
++ Phone Message (under Mining, off by default): Enter a Discord webhook or an ntfy topic. With «Test message» you check whether it works.
++ Phone Message: Kyrox reports when AFK Mining stops, the connection drops, you die, have low health, the inventory is full or there is nothing left to mine. Under «Advanced» you turn off each message individually.
++ Phone Message: Coordinates and server name are only in it if you turn them on. Treat the address like a password: whoever knows it can write to you or, with ntfy, read along.
+~ Tool Supply: A worn iron sword is crafted again by default. If you have already saved the list, add it there yourself.
+* AutoFight: If an enemy hit through the walls of the shelter, Kyrox stayed inside until it died. Now it leaves the shelter.
+! AFK Mining: It is not yet tested enough for unattended play. On Hard it has so far stopped too early in long runs.
+! Phone Message: If the game or the PC crashes, no message arrives.
+% Emergency Shelter | This much health a leaky shelter costs before Kyrox leaves it | – | 4 | Shelter#LEAKED=4
+% Emergency Shelter | Then no new shelter for | – | 5 s | Shelter#BARRED=100/20
+% Phone Message | At most one message per event every | – | 30 s | Phone#PAUSE=30000/1000
+// Add when porting to 1.12.2:
+// * RLCraft: Baritone crashed the game when it looked at a block that had just been placed. Kyrox turns off the placement animation of Fancy Block Particles for this.
+// * RLCraft: When bridging, Baritone stopped at the edge instead of placing blocks. The pack lowers the view while sneaking, Kyrox compensates for that for Baritone.
 
 = 0.2.0-prerelease5 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
-> AutoFight rechnet Strom und Schild der Rüstung mit: MekaSuit und Draconic Evolution (nur 1.21.1).
-> AFK-Mining meidet Wasser und kommt aus gefluteten Höhlen wieder heraus.
-> Die Einstellungen sind übersichtlicher: Selten gebrauchte Regler liegen jetzt unter «Erweitert».
-+ AutoFight: Ladung und Schildpunkte über der Reserve zählen als zusätzliches Leben. Aufladung und laufender Verbrauch zählen mit (nur 1.21.1).
-+ AutoFight: Geht die Ladung im Kampf aus, sucht die Figur Deckung, bevor der Schutz ausfällt. Lädt sie dort wieder auf, wartet sie bis zur Reserve (nur 1.21.1).
-+ AFK-Mining: Startet nicht unter der Reserve. Lädt nichts mehr nach, mauert sich die Figur ein und stoppt (nur 1.21.1).
-~ AutoFight: Gelernter Schaden wird unabhängig von deiner Rüstung und für jeden Schwierigkeitsgrad einzeln gemerkt. Frühere Werte lernt es neu.
-~ AFK-Mining: Wege führen nicht mehr durch Wasser. Erze, die nur so erreichbar sind, lässt es liegen.
-~ Menü: Bei AutoFight, AFK-Mining, Werkzeug-Nachschub, ESP und Xray sind selten gebrauchte Regler unter «Erweitert» zugeklappt.
-* AFK-Mining: In gefluteten Höhlen blieb die Figur im Wasser stecken und stoppte. Neu geht sie zuerst auf trockenen Boden und baut sich notfalls Stufen nach oben. Erst danach folgt der Notbunker.
-* AFK-Mining: Waren nach einem Kampf die Spitzhacken abgenutzt, stoppte es, bevor der Werkzeug-Nachschub neue herstellen konnte.
-* AutoFight: Vor einer Gruppe lief die Figur mit vollem Leben über 100 Blöcke weit weg, weil die Fluchtzeit immer wieder von vorn zählte.
-! Strom und Schild sind nur mit der MekaSuit und dem Bruststück von Draconic Evolution geprüft. Andere Rüstungen mit Strom sind nicht angebunden.
-! AutoFight: Gegen vier Zombies auf Armlänge starb die Figur in Eisenrüstung auf Schwer in 1 von 90 Runden. Die Ursache ist nicht geklärt.
-! AFK-Mining: Für unbeaufsichtigtes Spielen ist es noch nicht genug geprüft. Auf Schwer stoppte es in langen Läufen bisher zu früh.
-! AFK-Mining: Geflutete Höhlen sind nur in 1.21.1 in echten Welten geprüft.
-# AutoFight | Strom und Schild der Rüstung mitrechnen (nur 1.21.1) | – | an | AutoFight.ladung=true
-# AutoFight | Reserve der Rüstung (nur 1.21.1) | – | 25 % | AutoFight.reserve=25
-# AutoFight | In Deckung unter so viel Ladung (nur 1.21.1) | – | 10 % | AutoFight.deckung=10
-# AFK-Mining | Ohne Aufladung unter der Reserve stoppen nach | – | 30 s | AfkMining#DRAINED=600/20
-% AFK-Mining | So lange im Wasser, bis es heraus will | – | 2 s | AfkMining#SOAKED=40/20
-% AFK-Mining | Danach eigene Stufen nach | – | 10 s | AfkMining~DRY = 200
-% AFK-Mining | Für die eigenen Stufen höchstens | 5 s | 20 s | Surface#CLIMB=400/20
-@ Deine gespeicherten Einstellungen bleiben erhalten, auch bei den Reglern unter «Erweitert».
+> AutoFight counts power and shield of the armor: MekaSuit and Draconic Evolution (1.21.1 only).
+> AFK Mining avoids water and gets out of flooded caves again.
+> The settings are clearer: rarely used controls are now under «Advanced».
++ AutoFight: Charge and shield points above the reserve count as extra health. Recharging and current consumption are counted too (1.21.1 only).
++ AutoFight: If the charge runs out in a fight, Kyrox takes cover before the protection fails. If it recharges there, it waits until the reserve is reached (1.21.1 only).
++ AFK Mining: Does not start below the reserve. If nothing recharges any more, Kyrox walls itself in and stops (1.21.1 only).
+~ AutoFight: Learned damage is remembered independently of your armor and separately for each difficulty. It learns earlier values anew.
+~ AFK Mining: Paths no longer lead through water. It leaves ores that can only be reached that way.
+~ Menu: In AutoFight, AFK Mining, Tool Supply, ESP and Xray, rarely used controls are folded under «Advanced».
+* AFK Mining: In flooded caves Kyrox got stuck in the water and stopped. Now it first goes onto dry ground and, if necessary, builds itself steps upwards. Only then comes the Emergency Shelter.
+* AFK Mining: If the pickaxes were worn out after a fight, it stopped before the Tool Supply could make new ones.
+* AutoFight: Facing a group, Kyrox ran more than 100 blocks away at full health because the flight time kept starting over.
+! Power and shield are only tested with the MekaSuit and the chestplate of Draconic Evolution. Other powered armor is not supported.
+! AutoFight: Against four Zombies at arm's length, Kyrox died in iron armor on Hard in 1 of 90 rounds. The cause is not known.
+! AFK Mining: It is not yet tested enough for unattended play. On Hard it has so far stopped too early in long runs.
+! AFK Mining: Flooded caves are only tested in real worlds in 1.21.1.
+# AutoFight | Count power and shield of the armor (1.21.1 only) | – | on | AutoFight.ladung=true
+# AutoFight | Reserve of the armor (1.21.1 only) | – | 25 % | AutoFight.reserve=25
+# AutoFight | Take cover below this much charge (1.21.1 only) | – | 10 % | AutoFight.deckung=10
+# AFK Mining | Without recharging, stop below the reserve after | – | 30 s | AfkMining#DRAINED=600/20
+% AFK Mining | Time in water before it wants out | – | 2 s | AfkMining#SOAKED=40/20
+% AFK Mining | Then its own steps after | – | 10 s | AfkMining~DRY = 200
+% AFK Mining | For its own steps at most | 5 s | 20 s | Surface#CLIMB=400/20
+@ Your saved settings are kept, for the controls under «Advanced» too.
 
 = 0.2.0-prerelease4 | 31.12.2026 | 1.21.1, 26.1.2, 1.20.1, 1.12.2
-> AFK-Mining überlebt mehr: Hexen werden sofort angegriffen, vor Schützen rennt die Figur weg und mauert sich erst in sicherer Entfernung ein.
-> Bevor sie die Welt verlässt, sucht sie neu zuerst Deckung.
-> Geht Kohle oder Erz für neues Werkzeug aus, sucht sie im AFK-Mining selbst danach.
-> Kommst du von 0.1.3 (26.1.2, 1.20.1, 1.12.2), ist auch alles aus 0.2.0 Vorab 1 bis 3 für dich neu.
-+ AutoFight: Hexen haben Vorrang. Die Figur sprintet zu ihnen, auch um Ecken, im AFK-Mining auch durch ein paar Blöcke.
-+ AutoFight: Vor Hexen und Schützen wegrennen, nur über sichere Blöcke, und sich ausser Sicht einmauern. Gibt es keinen sicheren Weg, mauert sie sich an Ort ein.
-+ AutoFight: Vor einem einzelnen Skelett rennt sie quer zur Schusslinie, vor mehreren direkt in Deckung.
-+ AutoFight: Deckung auch vor Angreifern, die sie nicht sieht oder nicht erreicht.
-+ AFK-Mining: Taucht zum Luftholen auf und gräbt sich dafür notfalls nach oben. Luft hat Vorrang vor dem Kampf.
-+ Werkzeug-Nachschub: Sucht im AFK-Mining fehlende Kohle und Erze.
-+ Menü: Diese Seite mit den Versionshinweisen.
-+ AutoFight: Schlägt Feuer direkt an der Figur aus, zum Beispiel nach brennenden Creeper-Explosionen in RLCraft.
-~ AFK-Mining: Vor einem womöglich tödlichen Treffer zuerst Deckung. Die Welt verlässt es erst, wenn das nicht geht.
-~ AFK-Mining: Hat es die Welt wegen Gefahr verlassen, geht es nach dem Beitreten zuerst in Deckung.
-~ AutoFight: Schwäche und Gift zählen mit, wenn es Angriff und Rückzug abwägt.
-~ Benennung: Vorabversionen heissen neu «Prerelease».
-* AutoFight: Standen Gegner genau dort, wo die Bunkerwände hinsollen, blieb der Bunker offen und die Figur stand ungeschützt darin. Neu kämpft sie weiter und baut erst, wenn Platz ist.
-* AutoFight: Ass mitten unter Gegnern, statt zuzuschlagen. Steht einer direkt an der Figur, schlägt sie zuerst zu.
-* AFK-Mining: Verliess die Welt, wenn ein Pfeil die Figur gerade hochgestossen hatte. Neu wartet sie die Landung ab und mauert sich dann ein, vor Creepern auch früher.
-* AFK-Mining: Kam Baritone nicht weiter, plante es immer wieder denselben Weg. Neu geht die Figur zuerst ein paar Blöcke weg. Im Wasser steigt sie auf eigenen Blöcken heraus.
-* AFK-Mining: Führte der Weg zur Luft seitlich weg, schwamm die Figur auf und ab statt hinein.
-* Notbunker: Stand ein Gegner auf demselben Feld, wurde er mit eingemauert, und die Figur ass, statt ihn zu erschlagen.
-* Notbunker: Stand ein Creeper auf dem Feld der letzten Wand, blieb sie offen. Er wird jetzt sofort weggestossen. Weicht er nicht, hält die Figur den Schild gegen ihn.
-* AutoFight: Vor zwei Schützen lief die Figur hin und her, statt die Deckung zu erreichen. Kommt sie nicht voran oder verliert sie die Hälfte ihres Lebens, mauert sie sich gleich ein.
-* AFK-Mining: Das Schwert blieb nicht in der Hotbar, wenn Baritone eine Spitzhacke holte.
-* AFK-Mining: Verliess die Welt, obwohl die Deckung schon im Bau war.
-* AutoFight: Auf dem Weg nach unten zu einer Hexe blieb die Figur an der Kante stehen und steckte Tränke ein.
-* Menü: In Minecraft 1.12.2 war bei manchen Texten der letzte Buchstabe abgeschnitten.
-! Beim Beitreten eines grossen Packs wie ATM10 steht die Figur rund eine Minute ungeschützt auf dem Server, während dein Spiel noch lädt.
-! Der Nether ist mit AFK-Mining nicht geprüft.
-# AutoFight | Vor dem Einmauern weglaufen | – | an | AutoFight.weglaufen=true
-# AutoFight | Abstand zur Hexe, bevor es sich einmauert | an Ort | 16 Blöcke | Escape#FAR=16
-# AutoFight | Abstand zu Schützen, dazu ausser Sicht | an Ort | 5 Blöcke | Escape#ASIDE=5
-# AutoFight | Längste Flucht am Stück | – | 8 s | Escape#LIMIT=160/20
-# AutoFight | Pause bis zur nächsten Flucht | – | 10 s | Escape#PAUSE=200/20
-# AutoFight | Einer Hexe nachgehen, höchstens | – | 10 s | Hunt#LIMIT=200/20
-# AutoFight | Danach diese Hexe nicht verfolgen für | – | 20 s | Hunt#IGNORE=400/20
-# AutoFight | Schild vor einem Treffer heben (nur 26.1.2, 1.20.1, 1.12.2) | 0,5 s | 0,3 s | AutoFight.schildvorlauf=0.3
-# AFK-Mining | Verlässt die Welt bei Restluft von | 3 s | 5 s | Afk#LAST_BREATH=100/20
-# AFK-Mining | Taucht auf bei Restluft von | – | 12 s | Surface#LOW=240/20
-# AFK-Mining | Arbeitet weiter ab Luft für | – | 14 s | Surface#ENOUGH=280/20
-# Werkzeug-Nachschub | Fehlende Kohle und Erze suchen | – | an | Restock.suchen=true
-# Werkzeug-Nachschub | Suche beginnen ab übrigen Nutzungen | – | 100 | Restock.suchstart=100
-# Werkzeug-Nachschub | Längste Suche | – | 4 min | Restock#SEARCH=4800/1200
-# Werkzeug-Nachschub | Suche höchstens so weit weg | – | 96 Blöcke | Restock#FAR=96
-# Werkzeug-Nachschub | Pause nach einer Suche ohne Erfolg | – | 5 min | Restock#REST=6000/1200
-% AutoEat | Isst schon bei unter 18 Hunger, wenn das Leben tiefer ist als | 70 % | 90 % | Items~p.getMaxHealth() * 0.9
-% AutoFight | Hexe: angreifen, wenn das Leben höher ist als | – | 1,6 × Trankschaden | Fight~(engaged ? 1.3 : 1.6)
-% AutoFight | Hexe: weiterkämpfen, solange das Leben höher ist als | – | 1,3 × Trankschaden | Fight~(engaged ? 1.3 : 1.6)
-% AutoFight | Deckung vor Hexe oder unerreichbarem Schützen, wenn das Leben tiefer ist als | – | 90 % | Fight#HURT=0.9*100-0
-% AutoFight | Deckung vor unbekanntem Angreifer, wenn das Leben tiefer ist als | – | 90 % | AutoFight~p.getMaxHealth() * 0.9
-% AutoFight | Unbekannter Angreifer: der Treffer zählt noch | – | 1 s | AutoFight~now - struck > 20
-% AutoFight | Hexe: Block auf dem Weg abbauen, wenn es höchstens dauert | – | 3 s | Hunt~ticks > 60
-% AutoFight | Hexe: höchstens so weit auf dem Weg nach unten springen | – | 3 Blöcke | Way#DROP=3
-% AutoFight | Hexe: Weg suchen im Umkreis von | – | 14 Blöcken | Way#RADIUS=14
-% AutoFight | Hexe: längster Weg, Abbauen eingerechnet | – | 10 s | Way#LONGEST=200/20
-% AutoFight | Flucht: Weg suchen im Umkreis von | – | 28 Blöcken | Way#FAR=28
-% AutoFight | Wegsuche: höchstens geprüfte Felder | – | 4000 | Way#BUDGET=4000
-% AutoFight | Flucht nur, wenn danach voraussichtlich mindestens so viel Leben bleibt | – | 2 | Escape~- expected < 2
-% AutoFight | Flucht: Anteil der Pfeile, der erwartungsgemäss trifft | – | 40 % | Escape#HITS=0.4*100-0
-% AutoFight | Flucht: angenommene Wurfweite, plus 2 Blöcke Reserve | – | 10 Blöcke | Escape#THROW=10
-% AutoFight | Flucht: angenommene Zeit je Block | – | 0,2 s | Escape#PACE=4/20
-% AutoFight | Flucht abbrechen nach Stillstand von mehr als | – | 0,75 s | Escape~still > 15
-% AutoFight | Flucht abbrechen, wenn das Leben höchstens so hoch ist | – | 6 | Escape~Math.min(hit, 6)
-% AutoFight | Keine Flucht vor Schützen, wenn ein anderer Gegner näher ist als | – | 6 Blöcke | AutoFight~Targets.distance(p, e) < 6)
-% AutoFight | Ausser Sicht gilt, wer nicht gesehen wird bis | – | 48 Blöcke | Escape~seen(p, at, 48)
-% AutoFight | Ausweichen: Gewicht der Fluchtrichtung | 0 | 1,2 | Dodge~1.2 * (dx * gx + dz * gz)
-% AFK-Mining | Deckung, wenn das Leben höchstens so hoch ist | – | stärkster Treffer + Gift + 1 | AutoFight~<= soon + poison(p) + 1
-% AFK-Mining | In der Deckung zählt der Lebensverlust der letzten 3 s, aber nur seit | immer | Baubeginn der Deckung | AutoFight~held.lostLately(Modules.SHELTER.age())
-% AFK-Mining | Diese Deckung erneut versuchen nach | – | 5 s | AutoFight~covered = now + 100
-% AFK-Mining | Nach dem Beitreten auf Gegner achten | – | 5 s | AfkMining~++since > 100
-% AFK-Mining | Nach dem Beitreten Deckung vor Gegnern im Umkreis von | – | 16 Blöcken | AfkMining~Targets.near(p, 16,
-% AFK-Mining | Nach dem Beitreten Deckung auch ohne Gegner, wenn das Leben tiefer ist als | – | 90 % | AfkMining~p.getMaxHealth() * 0.9
-% AFK-Mining | Waffe aus dem Inventar in die Hotbar holen, wenn sie besser ist um | – | 25 % | AfkMining~i < 9 ? 1 : 1.25
-% AFK-Mining | Versuche, bevor es wegen Stillstand stoppt | 3 | 5 | Afk#ATTEMPTS=5
-% AFK-Mining | Umweg nach einem Stillstand, höchstens | – | 10 s | AfkMining#DETOUR=200/20
-% AFK-Mining | Weg zur Luft suchen: seitlich, nach oben, nach unten | – | 10, 24, 3 Blöcke | Ascent~SIDE = 10, UP = 24, DOWN = 3
-% AFK-Mining | Weg zur Luft: höchstens geprüfte Felder | – | 4000 | Ascent#BUDGET=4000
-% Werkzeug-Nachschub | Suche: Nutzungen, die für den Rückweg bleiben | – | 15 | Restock#LAST_USES=15
-% Werkzeug-Nachschub | Suche: zusätzliche Nutzungen für den Hinweg | – | 10 | Restock#WAY=10
-% Werkzeug-Nachschub | Holz, das für Griffe bleibt und nicht verbrannt wird | – | 4 | Restock#WOOD=4
-% Werkzeug-Nachschub | Als Kohle gilt Brennstoff, der mindestens brennt | – | 80 s | Craft#COAL_TICKS=1600/20
-@ Neue Standardwerte gelten nur, wenn du die Mod neu installierst. Deine gespeicherten Einstellungen bleiben, wie sie sind, auch der Schildwert.
+> AFK Mining survives more: Witches are attacked at once, and Kyrox runs away from archers and only walls itself in at a safe distance.
+> Before it leaves the world, it now first looks for cover.
+> If coal or ore for a new tool runs out, it looks for it itself in AFK Mining.
+> If you come from 0.1.3 (26.1.2, 1.20.1, 1.12.2), everything from 0.2.0 early versions 1 to 3 is new for you too.
++ AutoFight: Witches have priority. Kyrox sprints to them, around corners too, and in AFK Mining through a few blocks too.
++ AutoFight: Run away from Witches and archers, only over safe blocks, and build a shelter out of sight. If there is no safe way, Kyrox builds a shelter on the spot.
++ AutoFight: From a single Skeleton it runs across the line of fire, from several straight into cover.
++ AutoFight: Cover also from attackers that it cannot see or reach.
++ AFK Mining: Surfaces for air and digs upwards for it if necessary. Air has priority over fighting.
++ Tool Supply: Looks for missing coal and ores in AFK Mining.
++ Menu: This page with the release notes.
++ AutoFight: Puts out fire right next to you, for example after burning Creeper explosions in RLCraft.
+~ AFK Mining: Before a possibly deadly hit, cover first. It only leaves the world when that does not work.
+~ AFK Mining: If it left the world because of danger, it takes cover first after joining.
+~ AutoFight: Weakness and poison count when it weighs attack against retreat.
+~ Naming: Early versions are now called «Prerelease».
+* AutoFight: If enemies stood exactly where the shelter walls were meant to go, the shelter stayed open and Kyrox stood unprotected inside. Now it keeps fighting and only builds once there is room.
+* AutoFight: Ate in the middle of enemies instead of hitting. If one is right next to you, it hits first.
+* AFK Mining: Left the world when an arrow had just knocked Kyrox upwards. Now it waits for the landing and then walls itself in, earlier with Creepers.
+* AFK Mining: If Baritone could not get further, it planned the same path again and again. Now Kyrox first walks a few blocks away. In water it climbs out on its own blocks.
+* AFK Mining: If the way to air led off to the side, Kyrox swam up and down instead of into it.
+* Emergency Shelter: If an enemy stood on the same spot, it was walled in too, and Kyrox ate instead of killing it.
+* Emergency Shelter: If a Creeper stood on the spot of the last wall, the wall stayed open. It is now pushed away at once. If it does not give way, Kyrox holds the shield against it.
+* AutoFight: Facing two archers, Kyrox ran back and forth instead of reaching cover. If it makes no progress or loses half of its health, it walls itself in right away.
+* AFK Mining: The sword did not stay in the hotbar when Baritone fetched a pickaxe.
+* AFK Mining: Left the world although the cover was already being built.
+* AutoFight: On the way down to a Witch, Kyrox stopped at the edge and took potion hits.
+* Menu: In Minecraft 1.12.2 the last letter of some texts was cut off.
+! When joining a large pack like ATM10, you stand unprotected on the server for about a minute while your game is still loading.
+! The Nether is not tested with AFK Mining.
+# AutoFight | Run away before building a shelter | – | on | AutoFight.weglaufen=true
+# AutoFight | Distance to the Witch before it builds a shelter | on the spot | 16 blocks | Escape#FAR=16
+# AutoFight | Distance to archers, plus out of sight | on the spot | 5 blocks | Escape#ASIDE=5
+# AutoFight | Longest flight in one go | – | 8 s | Escape#LIMIT=160/20
+# AutoFight | Pause until the next flight | – | 10 s | Escape#PAUSE=200/20
+# AutoFight | Chase a Witch for at most | – | 10 s | Hunt#LIMIT=200/20
+# AutoFight | Then do not chase this Witch for | – | 20 s | Hunt#IGNORE=400/20
+# AutoFight | Raise the shield before a hit (26.1.2, 1.20.1, 1.12.2 only) | 0.5 s | 0.3 s | AutoFight.schildvorlauf=0.3
+# AFK Mining | Leaves the world at remaining air of | 3 s | 5 s | Afk#LAST_BREATH=100/20
+# AFK Mining | Surfaces at remaining air of | – | 12 s | Surface#LOW=240/20
+# AFK Mining | Goes on working from air of | – | 14 s | Surface#ENOUGH=280/20
+# Tool Supply | Look for missing coal and ores | – | on | Restock.suchen=true
+# Tool Supply | Start looking at this many uses left | – | 100 | Restock.suchstart=100
+# Tool Supply | Longest search | – | 4 min | Restock#SEARCH=4800/1200
+# Tool Supply | Search at most this far away | – | 96 blocks | Restock#FAR=96
+# Tool Supply | Pause after a search without success | – | 5 min | Restock#REST=6000/1200
+% AutoEat | Eats already below 18 hunger when health is lower than | 70 % | 90 % | Items~p.getMaxHealth() * 0.9
+% AutoFight | Witch: attack when health is higher than | – | 1.6 × potion damage | Fight~(engaged ? 1.3 : 1.6)
+% AutoFight | Witch: keep fighting while health is higher than | – | 1.3 × potion damage | Fight~(engaged ? 1.3 : 1.6)
+% AutoFight | Cover from a Witch or an unreachable archer when health is lower than | – | 90 % | Fight#HURT=0.9*100-0
+% AutoFight | Cover from an unknown attacker when health is lower than | – | 90 % | AutoFight~p.getMaxHealth() * 0.9
+% AutoFight | Unknown attacker: the hit still counts for | – | 1 s | AutoFight~now - struck > 20
+% AutoFight | Witch: break a block on the way if it takes at most | – | 3 s | Hunt~ticks > 60
+% AutoFight | Witch: jump down at most this far on the way | – | 3 blocks | Way#DROP=3
+% AutoFight | Witch: look for a path within a radius of | – | 14 blocks | Way#RADIUS=14
+% AutoFight | Witch: longest path, mining included | – | 10 s | Way#LONGEST=200/20
+% AutoFight | Flight: look for a path within a radius of | – | 28 blocks | Way#FAR=28
+% AutoFight | Pathfinding: at most this many checked spots | – | 4000 | Way#BUDGET=4000
+% AutoFight | Flee only if at least this much health is expected to remain afterwards | – | 2 | Escape~- expected < 2
+% AutoFight | Flight: share of arrows expected to hit | – | 40 % | Escape#HITS=0.4*100-0
+% AutoFight | Flight: assumed throwing range, plus 2 blocks of reserve | – | 10 blocks | Escape#THROW=10
+% AutoFight | Flight: assumed time per block | – | 0.2 s | Escape#PACE=4/20
+% AutoFight | Flight cancelled after standing still for more than | – | 0.75 s | Escape~still > 15
+% AutoFight | Flight cancelled when health is at most | – | 6 | Escape~Math.min(hit, 6)
+% AutoFight | No flight from archers if another enemy is closer than | – | 6 blocks | AutoFight~Targets.distance(p, e) < 6)
+% AutoFight | Out of sight means not being seen up to | – | 48 blocks | Escape~seen(p, at, 48)
+% AutoFight | Dodging: weight of the flight direction | 0 | 1.2 | Dodge~1.2 * (dx * gx + dz * gz)
+% AFK Mining | Cover when health is at most | – | strongest hit + poison + 1 | AutoFight~<= soon + poison(p) + 1
+% AFK Mining | In cover, the health lost in the last 3 s counts, but only since | always | the start of building the cover | AutoFight~held.lostLately(Modules.SHELTER.age())
+% AFK Mining | Try this cover again after | – | 5 s | AutoFight~covered = now + 100
+% AFK Mining | Watch for enemies after joining for | – | 5 s | AfkMining~++since > 100
+% AFK Mining | After joining, cover from enemies within a radius of | – | 16 blocks | AfkMining~Targets.near(p, 16,
+% AFK Mining | After joining, cover even without enemies when health is lower than | – | 90 % | AfkMining~p.getMaxHealth() * 0.9
+% AFK Mining | Move a weapon from the inventory to the hotbar if it is better by | – | 25 % | AfkMining~i < 9 ? 1 : 1.25
+% AFK Mining | Attempts before it stops because of standing still | 3 | 5 | Afk#ATTEMPTS=5
+% AFK Mining | Detour after standing still, at most | – | 10 s | AfkMining#DETOUR=200/20
+% AFK Mining | Look for a way to air: sideways, up, down | – | 10, 24, 3 blocks | Ascent~SIDE = 10, UP = 24, DOWN = 3
+% AFK Mining | Way to air: at most this many checked spots | – | 4000 | Ascent#BUDGET=4000
+% Tool Supply | Search: uses that are kept for the way back | – | 15 | Restock#LAST_USES=15
+% Tool Supply | Search: extra uses for the way there | – | 10 | Restock#WAY=10
+% Tool Supply | Wood that is kept for handles and not burned | – | 4 | Restock#WOOD=4
+% Tool Supply | Fuel counts as coal if it burns at least | – | 80 s | Craft#COAL_TICKS=1600/20
+@ New default values only apply if you reinstall the mod. Your saved settings stay as they are, the shield value too.
 
 = 0.2.0-vorab3 | 30.12.2026 | 1.21.1
-> AFK-Mining trennt nicht mehr, wenn es nicht weiterkommt. Es mauert sich ein und wartet in der Welt auf dich.
-+ AFK-Mining: Wartet im Notbunker, wenn kein Weg mehr da ist, das Inventar voll, das Werkzeug fast kaputt oder das Essen aus ist.
-+ AFK-Mining: Das Verlassen der Welt bei Gefahr lässt sich ausschalten. Dann kann die Figur sterben.
-~ AutoFight: Schaut den Gegner wieder sofort an statt gleitend.
-* AFK-Mining: Hin- und Herlaufen ohne Weg zählte als Fortschritt.
-# AFK-Mining | Welt bei Gefahr verlassen | immer | an, ausschaltbar | AfkMining.verlassen=true
-# AFK-Mining | Neustarts vergessen nach Abstand von | – | 24 Blöcken | AfkMining#AWAY=24
-# AFK-Mining | Neustarts vergessen nach guter Arbeit von | – | 2 min | AfkMining#WELL=2400/1200
-% AutoFight | Blick dreht sich zum Gegner höchstens um | 36° je Tick | sofort |
+> AFK Mining no longer disconnects when it cannot get further. It walls itself in and waits for you in the world.
++ AFK Mining: Waits in the Emergency Shelter when there is no way left, the inventory is full, the tool is almost broken or the food has run out.
++ AFK Mining: Leaving the world in danger can be turned off. Then you can die.
+~ AutoFight: Looks at the enemy instantly again instead of smoothly.
+* AFK Mining: Walking back and forth without a path counted as progress.
+# AFK Mining | Leave the world in danger | always | on, can be turned off | AfkMining.verlassen=true
+# AFK Mining | Restarts forgotten after a distance of | – | 24 blocks | AfkMining#AWAY=24
+# AFK Mining | Restarts forgotten after good work of | – | 2 min | AfkMining#WELL=2400/1200
+% AutoFight | View turns towards the enemy by at most | 36° per tick | instantly |
 
 = 0.2.0-vorab2 | 30.12.2026 | 1.21.1
-> AutoFight zittert nicht mehr zwischen Gegnern und Blöcken hin und her.
-~ AutoFight: Bleibt bei einem Gegner und bei einer Entscheidung, statt ständig zu wechseln.
-~ AutoFight: Hebt den Schild kürzer, die Figur bewegt sich mehr.
-~ Killaura: Hält sich zurück, solange AutoFight verteidigt.
-~ Baritone: Gräbt in flachem Wasser, ohne auf und ab zu schwimmen.
-* AutoFight: Rannte vor Gegnern weg, die gar nicht herankamen.
-* Werkzeug-Nachschub: Neben der Mod FastWorkbench blieb das Ergebnis im eigenen Inventar unsichtbar, das Craften kam nicht voran.
-# AutoFight | Schild vor einem Treffer heben | 0,5 s | 0,3 s | AutoFight.schildvorlauf=0.3
-# AutoFight | Eine Entscheidung gilt mindestens | – | 0,5 s | Steady#HOLD=10/20
-# Werkzeug-Nachschub | Neuer Versuch, wenn nur der Platz fehlt | – | 3 s | Restock#SOON=60/20
-% AutoFight | Blick dreht sich zum Gegner höchstens um | sofort | 36° je Tick |
-% AutoFight | Schild deckt Treffer bis zu diesem Winkel neben der Blickmitte | – | 70° | AutoFight~Math.toRadians(70)
-% AutoFight | In die Enge getrieben gilt weiter für | – | 0,75 s | Steady#CORNERED=15/20
-@ Der neue Schildwert gilt nur bei einer Neuinstallation. Hast du schon eine ältere Version benutzt, steht bei dir noch 0,5 s.
+> AutoFight no longer jitters back and forth between enemies and blocks.
+~ AutoFight: Sticks to one enemy and one decision instead of switching all the time.
+~ AutoFight: Raises the shield for a shorter time, you move more.
+~ Killaura: Holds back while AutoFight is defending.
+~ Baritone: Digs in shallow water without swimming up and down.
+* AutoFight: Ran away from enemies that could not get close at all.
+* Tool Supply: Next to the FastWorkbench mod, the result stayed invisible in your own inventory, and crafting made no progress.
+# AutoFight | Raise the shield before a hit | 0.5 s | 0.3 s | AutoFight.schildvorlauf=0.3
+# AutoFight | A decision holds for at least | – | 0.5 s | Steady#HOLD=10/20
+# Tool Supply | New attempt when only room is missing | – | 3 s | Restock#SOON=60/20
+% AutoFight | View turns towards the enemy by at most | instantly | 36° per tick |
+% AutoFight | Shield covers hits up to this angle beside the center of view | – | 70° | AutoFight~Math.toRadians(70)
+% AutoFight | Counts as cornered for another | – | 0.75 s | Steady#CORNERED=15/20
+@ The new shield value only applies to a fresh installation. If you have used an older version before, yours still says 0.5 s.
 
 = 0.2.0-vorab1 | 30.12.2026 | 1.21.1
-> Erste Version für ATM10 (Minecraft 1.21.1).
-> Neu sind Werkzeug-Nachschub, AntiFall und eigene Werkzeuge je Blockart. AFK-Mining füllt jetzt auch Rucksäcke.
-+ Werkzeug-Nachschub: Craftet gewählte Werkzeuge neu, bevor sie kaputtgehen, mit Material aus Inventar, Rucksack, Refined Storage und AE2.
-+ AntiFall: Bremst vor tiefen Kanten, Lava und Leere und setzt im Fall einen Block unter dich.
-+ AutoTool: Werkzeug je Blockart wählen (Stein, Erze, Holz, Erde), auch für Baritone.
-+ AFK-Mining: Füllt getragene Rucksäcke von Sophisticated Backpacks, bevor es Kisten setzt.
-~ AntiHunger: Verheimlicht dem Server das Sprinten. Vorher sparte es kaum Hunger.
-~ AFK-Mining: Zeigt seine Kisten als Liste statt als Textfeld.
-* Baritone: Der erste Abbau-Auftrag konnte das Spiel einfrieren.
-# AntiFall | Bremsen ab mehr als | – | 4 Blöcken | AntiFall.tiefe=4
-# Werkzeug-Nachschub | Neu craften ab übrigen Nutzungen | – | 30 | Restock.schwelle=30
-# Werkzeug-Nachschub | Zwischenschritte zurück | – | 2 | Restock.stufen=2
-# Werkzeug-Nachschub | Material übrig lassen | – | 0 | Restock.reserve=0
-# Werkzeug-Nachschub | Rohmaterial schmelzen | – | an | Restock.schmelzen=true
-# Werkzeug-Nachschub | Fehlenden Ofen craften | – | an | Restock.ofen=true
-% Werkzeug-Nachschub | Neuer Versuch, wenn Material fehlt | – | 60 s | Restock#RETRY=1200/20
-% Werkzeug-Nachschub | Gibt auf, wenn ein Kampf länger dauert als | – | 2 min | Restock#TOO_LONG=2400/1200
-% Werkzeug-Nachschub | Wartet nach einem Kampf | – | 2 s | Restock#CALM=40/20
-% Werkzeug-Nachschub | Wartet auf den Server höchstens | – | 3 s | Restock#ANSWER=60/20
-% Werkzeug-Nachschub | Rückweg höchstens | – | 10 s | Restock#WALK=200/20
-% Werkzeug-Nachschub | Grösste Menge auf einmal | – | 16 | Restock#LARGEST_BATCH=16
-% Werkzeug-Nachschub | Rezeptsuche: höchstens geprüfte Schritte | – | 40000 | Craft#BUDGET=40000
-% Werkzeug-Nachschub | Schmelzzeit je Teil | – | 10 s | Craft#SMELT_TICKS=200/20
-% AutoTool | Gewähltes Werkzeug schonen ab übrigen Nutzungen | – | 10 | Items#RESERVE=10
-% AntiFall | Verkürzt Schritte an der Kante um je | – | 0,05 Blöcke | Edge#STEP=0.05
+> First version for ATM10 (Minecraft 1.21.1).
+> New are Tool Supply, AntiFall and own tools for each kind of block. AFK Mining now fills backpacks too.
++ Tool Supply: Crafts chosen tools again before they break, with material from the inventory, backpack, Refined Storage and AE2.
++ AntiFall: Brakes before deep edges, lava and the void, and places a block below you while falling.
++ AutoTool: Choose a tool for each kind of block (stone, ores, wood, dirt), for Baritone too.
++ AFK Mining: Fills carried backpacks from Sophisticated Backpacks before it places chests.
+~ AntiHunger: Hides sprinting from the server. Before, it saved hardly any hunger.
+~ AFK Mining: Shows its chests as a list instead of a text field.
+* Baritone: The first mining task could freeze the game.
+# AntiFall | Brake before falls of more than | – | 4 blocks | AntiFall.tiefe=4
+# Tool Supply | Craft a new one at this many uses left | – | 30 | Restock.schwelle=30
+# Tool Supply | Steps back in the recipe | – | 2 | Restock.stufen=2
+# Tool Supply | Keep this much of each material | – | 0 | Restock.reserve=0
+# Tool Supply | Smelt raw material | – | on | Restock.schmelzen=true
+# Tool Supply | Craft a missing furnace | – | on | Restock.ofen=true
+% Tool Supply | New attempt when material is missing | – | 60 s | Restock#RETRY=1200/20
+% Tool Supply | Gives up when a fight lasts longer than | – | 2 min | Restock#TOO_LONG=2400/1200
+% Tool Supply | Waits after a fight | – | 2 s | Restock#CALM=40/20
+% Tool Supply | Waits for the server at most | – | 3 s | Restock#ANSWER=60/20
+% Tool Supply | Way back at most | – | 10 s | Restock#WALK=200/20
+% Tool Supply | Largest amount at once | – | 16 | Restock#LARGEST_BATCH=16
+% Tool Supply | Recipe search: at most this many checked steps | – | 40000 | Craft#BUDGET=40000
+% Tool Supply | Smelting time per piece | – | 10 s | Craft#SMELT_TICKS=200/20
+% AutoTool | Spare the chosen tool at this many uses left | – | 10 | Items#RESERVE=10
+% AntiFall | Shortens steps at the edge by | – | 0.05 blocks each | Edge#STEP=0.05
 
 = 0.1.3 | 30.12.2026 | 26.1.2, 1.20.1, 1.12.2
-> AutoFight blockt gezielter, und Baritone wartet, bis der Kampf vorbei ist.
-~ AutoFight: Hebt den Schild nur noch vor einem erwarteten Treffer.
-~ AutoFight: Springt nicht mehr für kritische Treffer, wenn Criticals eingeschaltet ist.
-~ Baritone: Wartet während eines Kampfes und macht danach von selbst weiter.
-* AutoFight: Schaute beim Blocken vom Creeper weg und nahm so den vollen Schaden.
-# AutoFight | Schild vor einem Treffer heben | – | 0,5 s |
-# AutoFight | Baritone wartet nach dem Kampf | – | 3 s | AutoFight.pause=3
-% AutoFight | Schild: angenommener Abstand zwischen zwei Schlägen eines Gegners | – | 1 s | Parry#INTERVAL=20/20
-% AutoFight | Schild: kürzester angenommener Abstand | – | 0,5 s | Parry#FASTEST=10/20
-% AutoFight | Schild: wartet auf einen Gegner, der nicht zuschlägt, höchstens | – | 0,4 s | Parry#PATIENCE=8/20
-% AutoFight | Schild: angenommenes Tempo eines Gegners | – | 0,12 Blöcke je Tick | Parry#WALK=0.12
+> AutoFight blocks more precisely, and Baritone waits until the fight is over.
+~ AutoFight: Now raises the shield only before an expected hit.
+~ AutoFight: No longer jumps for critical hits when Criticals is on.
+~ Baritone: Waits during a fight and then carries on by itself.
+* AutoFight: Looked away from the Creeper while blocking and so took the full damage.
+# AutoFight | Raise the shield before a hit | – | 0.5 s |
+# AutoFight | Baritone waits after the fight | – | 3 s | AutoFight.pause=3
+% AutoFight | Shield: assumed gap between two hits of an enemy | – | 1 s | Parry#INTERVAL=20/20
+% AutoFight | Shield: shortest assumed gap | – | 0.5 s | Parry#FASTEST=10/20
+% AutoFight | Shield: waits for an enemy that does not strike at most | – | 0.4 s | Parry#PATIENCE=8/20
+% AutoFight | Shield: assumed speed of an enemy | – | 0.12 blocks per tick | Parry#WALK=0.12
 
 = 0.1.2 | 30.12.2026 | 26.1.2, 1.20.1, 1.12.2
-> Killaura bleibt bei der geladenen Waffe.
-* Killaura: Wechselte nach dem ersten Schlag von der Axt zur Spitzhacke und schlug nicht mehr zu.
-* Kampf: Graben während eines Kampfes nahm dem Schlag die Ladung weg.
-# Killaura, AutoFight | Waffe wechseln erst, wenn die andere besser ist um | – | 25 % | Fight#CLEARLY_BETTER=1.25*100-100
+> Killaura sticks with the charged weapon.
+* Killaura: After the first hit it switched from the axe to the pickaxe and stopped hitting.
+* Combat: Digging during a fight took the charge away from the hit.
+# Killaura, AutoFight | Switch weapons only if the other is better by | – | 25 % | Fight#CLEARLY_BETTER=1.25*100-100
 
 = 0.1.1 | 30.12.2026 | 26.1.2, 1.20.1, 1.12.2
-> Die Figur bleibt nicht mehr wehrlos stecken.
-+ AutoFight: Kommt sie beim Wegrennen nicht vom Fleck, schlägt sie zurück oder baut sich ein.
-~ AFK-Mining: Verlässt die Welt früher, wenn sie festsitzt und schnell Leben verliert.
-* AFK-Mining: Vergass Baritone den Auftrag, stand die Figur still. Jetzt bekommt es ihn neu.
-# AFK-Mining | Lebensverlust zählt über | – | 3 s | Held#LATELY=60/20
-% AutoFight | Wegrennen gilt als erfolglos bei weniger Bewegung als | – | 0,6 Blöcke | Held#MOVED=0.6
-% AutoFight | Diese Bewegung wird gemessen über | – | 0,5 s | Held#TRY=10/20
-% AutoFight | Danach nicht mehr wegrennen für | – | 2 s | Held#REMEMBER=40/20
-% AutoFight | Ein Gegner ist den Wänden im Weg, wenn er näher steht als | – | 1,5 Blöcke | Fight#IN_THE_WAY=1.5
-% AFK-Mining | Baritone den Auftrag neu geben, wenn er nach einer Pause fehlt für | – | 1 s | Resume#LOST=20/20
-% AFK-Mining | Baritone den Auftrag neu geben, wenn es nach einer Pause stillsteht für | – | 10 s | Resume#STUCK=200/20
+> Kyrox no longer gets stuck defenseless.
++ AutoFight: If it does not get anywhere while running away, it hits back or walls itself in.
+~ AFK Mining: Leaves the world earlier when it is stuck and losing health quickly.
+* AFK Mining: If Baritone forgot the task, Kyrox stood still. Now Baritone gets it again.
+# AFK Mining | Health loss is counted over | – | 3 s | Held#LATELY=60/20
+% AutoFight | Running away counts as failed with less movement than | – | 0.6 blocks | Held#MOVED=0.6
+% AutoFight | This movement is measured over | – | 0.5 s | Held#TRY=10/20
+% AutoFight | Then no more running away for | – | 2 s | Held#REMEMBER=40/20
+% AutoFight | An enemy is in the way of the walls if it stands closer than | – | 1.5 blocks | Fight#IN_THE_WAY=1.5
+% AFK Mining | Give Baritone the task again if it is missing after a pause for | – | 1 s | Resume#LOST=20/20
+% AFK Mining | Give Baritone the task again if it stands still after a pause for | – | 10 s | Resume#STUCK=200/20
 
 = 0.1.0 | 29.12.2026 | 26.1.2, 1.20.1, 1.12.2
-> Erste Version von Kyrox Client.
-+ Kampf: AutoFight, Notbunker, Killaura, Multiaura, TP-Aura, Criticals, Perfektes Timing, AutoTotem.
-+ Sehen: Xray, ESP, Fullbright.
-+ Schutz: AntiAFK, AntiBlind, AntiCactus, AntiEntityPush, AntiHunger, AntiKnockback, AntiSpam, AntiWaterPush, AntiWobble, NoFall.
-+ Bewegen: Jesus, Flight, Speed, Step.
-+ Items: AutoEat, AutoTool, AutoSteal, AutoFarm, Sortieren, Müll wegwerfen, Hotbar nachfüllen, schneller abbauen und setzen.
-+ Baritone: AFK-Mining mit eigenen Kisten, Abbauen, Ziel, Folgen, Stopp.
+> First version of Kyrox Client.
++ Combat: AutoFight, Emergency Shelter, Killaura, Multiaura, TP Aura, Criticals, Perfect Timing, AutoTotem.
++ Vision: Xray, ESP, Fullbright.
++ Anti: AntiAFK, AntiBlind, AntiCactus, AntiEntityPush, AntiHunger, AntiKnockback, AntiSpam, AntiWaterPush, AntiWobble, NoFall.
++ Movement: Jesus, Flight, Speed, Step.
++ Items: AutoEat, AutoTool, AutoSteal, AutoFarm, Sort Inventory, Drop Trash, Refill Hotbar, faster mining and placing.
++ Baritone: AFK Mining with its own chests, Mine, Go To, Follow, Stop.

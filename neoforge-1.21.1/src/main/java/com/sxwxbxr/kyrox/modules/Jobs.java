@@ -20,15 +20,15 @@ public final class Jobs {
         abstract String start();
 
         @Override protected void run(LocalPlayer p) {
-            Modules.message(BaritoneLink.loaded() ? start() : "Baritone ist nicht installiert");
+            Modules.message(BaritoneLink.loaded() ? start() : "Baritone is not installed");
         }
     }
 
     public static final class Go extends Job {
-        private final Setting.Text goal = text("ziel", "x y z oder x z", "");
+        private final Setting.Text goal = text("ziel", "x y z or x z", "");
 
         public Go() {
-            super("ziel", "Ziel");
+            super("ziel", "Go To");
         }
 
         @Override String start() {
@@ -37,18 +37,18 @@ public final class Jobs {
                 int x = Integer.parseInt(n[0]), last = Integer.parseInt(n[n.length - 1]);
                 if (n.length != 2 && n.length != 3) throw new NumberFormatException();
                 BaritoneLink.go(x, n.length == 3 ? Integer.valueOf(n[1]) : null, last);
-                return "Unterwegs nach " + String.join(" ", n);
+                return "On the way to " + String.join(" ", n);
             } catch (NumberFormatException e) {
-                return "Kein Ziel eingestellt (x y z oder x z)";
+                return "No target set (x y z or x z)";
             }
         }
     }
 
     public static final class Mine extends Job {
-        private final Setting.Ids blocks = ids("bloecke", "Blöcke", true);
+        private final Setting.Ids blocks = ids("bloecke", "Blocks", true);
 
         public Mine() {
-            super("abbauen", "Abbauen");
+            super("abbauen", "Mine");
         }
 
         public boolean wants(String block) {
@@ -62,34 +62,34 @@ public final class Jobs {
 
         @Override String start() {
             var plain = plain();
-            if (plain.isEmpty()) return "Keine Blöcke gewählt (Tags kennt Baritone nicht)";
+            if (plain.isEmpty()) return "No blocks chosen (Baritone does not know tags)";
             BaritoneLink.mine(plain);
-            return "Baue ab: " + String.join(", ", plain);
+            return "Mining: " + String.join(", ", plain);
         }
     }
 
     public static final class Follow extends Job {
-        private final Setting.Text player = text("spieler", "Spielername", "");
+        private final Setting.Text player = text("spieler", "Player name", "");
 
         public Follow() {
-            super("folgen", "Folgen");
+            super("folgen", "Follow");
         }
 
         @Override String start() {
-            if (player.value.isBlank()) return "Kein Spieler eingestellt";
+            if (player.value.isBlank()) return "No player set";
             BaritoneLink.follow(player.value.trim());
-            return "Folge " + player.value.trim();
+            return "Following " + player.value.trim();
         }
     }
 
     public static final class Stop extends Job {
         public Stop() {
-            super("stopp", "Stopp");
+            super("stopp", "Stop");
         }
 
         @Override String start() {
             BaritoneLink.stop();
-            return "Baritone gestoppt";
+            return "Baritone stopped";
         }
     }
 }

@@ -27,7 +27,7 @@ public final class Anti {
     public static final class Loading extends Module {
         private static final long CALM = 1_000_000_000L, HANG = CALM / 2, LONGEST = 120 * CALM;
 
-        private final Setting.Bool leave = bool("verlassen", "Server verlassen, wenn beim Laden das halbe Leben weg ist", true);
+        private final Setting.Bool leave = bool("verlassen", "Leave the server when half the health is gone while loading", true);
         private volatile boolean loading;
         private volatile long joined;
         /** Only touched by the network thread. */
@@ -39,7 +39,7 @@ public final class Anti {
         private long last, calmSince;
 
         public Loading() {
-            super(Category.ANTI, "ladeschutz", "Ladeschutz");
+            super(Category.ANTI, "ladeschutz", "Loading Protection");
             enabled.value = true;
         }
 
@@ -69,7 +69,7 @@ public final class Anti {
             if (!hurt || first == 0) first = now;
             if (now <= 0 || now > first / 2) return null;
             loading = false;
-            return "Kyrox-Ladeschutz: Beim Laden angegriffen, noch " + Math.round(now) + " von " + Math.round(first) + " Leben";
+            return "Kyrox Loading Protection: attacked while loading, " + Math.round(now) + " of " + Math.round(first) + " health";
         }
 
         private static void own(java.util.function.Consumer<net.minecraft.server.MinecraftServer> what) {
@@ -109,7 +109,7 @@ public final class Anti {
     }
 
     public static final class Afk extends Module {
-        private final Setting.Num seconds = num("sekunden", "Bewegen nach Sekunden ohne Eingabe", 60, 10, 600, 10);
+        private final Setting.Num seconds = num("sekunden", "Move after seconds without input", 60, 10, 600, 10);
         private int idle;
         private float yaw;
 

@@ -30,7 +30,7 @@ public final class Movement {
     }
 
     public static final class Flight extends Module {
-        private final Setting.Num speed = num("tempo", "Tempo", 0.05, 0.02, 0.3, 0.01);
+        private final Setting.Num speed = num("tempo", "Speed", 0.05, 0.02, 0.3, 0.01);
         private float oldSpeed;
         private boolean oldFlying;
 
@@ -71,11 +71,11 @@ public final class Movement {
         }
 
         public static Boost speed() {
-            return new Boost("speed", "Speed", Attributes.MOVEMENT_SPEED, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL, "Zusätzliches Tempo (1 = doppelt)", 0.5, 3);
+            return new Boost("speed", "Speed", Attributes.MOVEMENT_SPEED, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL, "Extra speed (1 = double)", 0.5, 3);
         }
 
         public static Boost step() {
-            return new Boost("step", "Step", Attributes.STEP_HEIGHT, AttributeModifier.Operation.ADD_VALUE, "Zusätzliche Stufenhöhe", 0.5, 1.5);
+            return new Boost("step", "Step", Attributes.STEP_HEIGHT, AttributeModifier.Operation.ADD_VALUE, "Extra step height", 0.5, 1.5);
         }
 
         @Override protected void tick(LocalPlayer p) {
