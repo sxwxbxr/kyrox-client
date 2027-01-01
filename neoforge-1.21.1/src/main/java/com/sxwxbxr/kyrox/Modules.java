@@ -165,10 +165,16 @@ public final class Modules {
         if (m.action) {
             m.run(p);
         } else {
-            m.enabled.value = !m.enabled.value && m.broken == null;
+            toggle(m);
             message(m.broken != null ? m.name + ": " + m.broken : m.name + (m.enabled.value ? " an" : " aus"));
             save();
         }
+    }
+
+    /** By the player, with the key or in the menu. */
+    static void toggle(Module m) {
+        m.enabled.value = !m.enabled.value && m.broken == null;
+        AFK_MINING.chosen(m);
     }
 
     public static void message(String text) {
@@ -215,7 +221,7 @@ public final class Modules {
         out.setProperty("menue.ruhig", String.valueOf(Ui.calm));
         out.setProperty("menue.version", seen);
         for (Module m : ALL) {
-            out.setProperty(m.id + ".an", m.enabled.save());
+            out.setProperty(m.id + ".an", String.valueOf(AFK_MINING.own(m)));
             for (Setting<?> s : m.settings) if (!s.perWorld) out.setProperty(m.id + "." + s.key, s.save());
         }
         older.forEach(out::setProperty);
@@ -301,7 +307,7 @@ public final class Modules {
     public static Properties store() {
         Properties out = new Properties();
         for (Module m : ALL) {
-            if (!m.action && m != AFK_MINING) out.setProperty(m.id + ".an", m.enabled.save());
+            if (!m.action && m != AFK_MINING) out.setProperty(m.id + ".an", String.valueOf(AFK_MINING.own(m)));
             for (Setting<?> s : m.settings) if (!apart(s)) out.setProperty(m.id + "." + s.key, s.save());
         }
         return out;

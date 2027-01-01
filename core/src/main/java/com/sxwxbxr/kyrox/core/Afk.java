@@ -28,7 +28,7 @@ public final class Afk {
     }
 
     public static final int MEALS = 8, BUNKER_BLOCKS = 16, FREE_SLOTS = 3;
-    public static final String FULL_UP = "Inventar voll", NO_WAY = "Baritone kommt nicht weiter";
+    public static final String FULL_UP = "Inventar voll", NO_WAY = "Baritone kommt nicht weiter", WEAK = "Leben zu niedrig";
     private static final int STUCK = 600, ATTEMPTS = 5, FULL = 200, LAST_BREATH = 100, STARVING = 6;
 
     private Afk() {}
@@ -62,7 +62,7 @@ public final class Afk {
         if (s.hadTotem && !s.totem) return "Letztes Totem verbraucht";
         if (s.inLava) return "In Lava geraten";
         if (s.air <= LAST_BREATH) return "Kaum noch Luft";
-        if (!s.sheltered && s.health <= s.threshold) return "Leben zu niedrig";
+        if (!s.sheltered && s.health <= s.threshold) return WEAK;
         if (!s.sheltered && s.losing > 0 && s.health - s.losing <= s.threshold) return "Komme nicht weg und verliere zu schnell Leben";
         double coming = s.overTime + (s.sheltered ? 0 : s.worstHit);
         if (!s.totem && coming > 0 && s.health <= coming) return "Nächster Treffer wäre tödlich";

@@ -219,7 +219,7 @@ public final class MenuScreen extends Screen {
         int baseline = y + head + pad + ui.px(17);
         name(ui, Type.NAME, m, x + pad, baseline);
         if (m.action) button(ui, "run." + m.id, "START", x + w - pad - ui.px(74), y + head + ui.px(12), ui.px(74), ui.px(28), true, () -> run(m));
-        else toggle(ui, "on." + m.id, x + w - pad - ui.px(36), y + head + pad - ui.px(1), m.enabled.value, m.broken == null, area, () -> m.enabled.value = !m.enabled.value);
+        else toggle(ui, "on." + m.id, x + w - pad - ui.px(36), y + head + pad - ui.px(1), m.enabled.value, m.broken == null, area, () -> Modules.toggle(m));
         String info = m == Modules.AUTO_FIGHT && m.active() ? Modules.AUTO_FIGHT.status() : info(m);
         Setting<?> hit = hit(m);
         if (hit != null) info = "Einstellung: " + hit.label;

@@ -57,6 +57,9 @@ public final class AfkMining extends Module {
     private final Map<Module, Boolean> before = new HashMap<>();
     /** The same for an order that goes outside, from its start to its end; empty without one. */
     private final Map<Module, Boolean> lent = new HashMap<>();
+    /** Ticks since the last blow during an order, and how many of them make it calm. */
+    private int calm;
+    private static final int CALM = 100;
     private boolean hadTotem, running;
     /** Restarts count together until the player is this far away or this many ticks went well; walking to and fro is no progress. */
     private static final int AWAY = 24, WELL = 2400;
@@ -202,7 +205,24 @@ public final class AfkMining extends Module {
     /** What watches over mining does so for a whole order: whoever follows the player home would find it defenceless. */
     void protect(LocalPlayer p) {
         hadTotem = totem(p);
+        calm = CALM;
+        Modules.MESSAGE.begin();
         help(lent);
+    }
+
+    /** What the player has chosen for it, whatever an order has made of it. */
+    public boolean own(Module m) {
+        return lent.getOrDefault(m, m.enabled.value);
+    }
+
+    /** Switched by the player during an order: that is what stays afterwards. */
+    public void chosen(Module m) {
+        if (lent.replace(m, m.enabled.value) != null) before.replace(m, m.enabled.value);
+    }
+
+    /** @return why nobody is sent outside now, or null */
+    String weak(LocalPlayer p) {
+        return leave.value && Weapons.health(p) <= threshold.value ? "Zu wenig Leben, um hinauszugehen: Es müssen mehr als " + threshold.asInt() + " sein" : null;
     }
 
     /** Nobody is at the keyboard, in mining or in an order that goes outside. */
@@ -212,15 +232,19 @@ public final class AfkMining extends Module {
 
     /** Each tick after all functions. Mining itself gives back what it found, so this comes after it. */
     public void watch(LocalPlayer p) {
+        if (p != null) calm = p.getLastDamageSource() != null ? 0 : calm + 1;
         if (lent.isEmpty() || active()) return;
         if (!Modules.PROCURE.running()) {
             restore(lent);
             return;
         }
         if (p == null || !leave.value) return;
+        boolean safe = calm > CALM && overTime(p) == 0 && Targets.near(p, 16, false, false, true).isEmpty();
+        // Put away, not used up.
+        if (safe) hadTotem = totem(p);
         if (Modules.SHELTER.failed || lent.keySet().stream().anyMatch(m -> m.failed)) leaving = "Eine Schutzfunktion ist ausgefallen";
         var d = Afk.decide(state(p, true, Afk.FREE_SLOTS, 0, 0, 0), true);
-        if (d.action() == Afk.Action.LEAVE) leaving = d.reason();
+        if (d.action() == Afk.Action.LEAVE && !(safe && d.reason().equals(Afk.WEAK))) leaving = d.reason();
     }
 
     @Override protected void onEnable(LocalPlayer p) {
@@ -662,6 +686,7 @@ public final class AfkMining extends Module {
         String why = leaving + " (" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")) + ", Leben " + Math.round(p.getHealth()) + ")";
         leaving = null;
         Kyrox.LOG.info("AFK mining left the world: {}, at {}, {}", why, p.blockPosition().toShortString(), Modules.SHELTER.state(p));
+        String what = Modules.PROCURE.running() ? "Beschaffen" : "AFK-Mining";
         onDisable(p);
         Modules.MESSAGE.tell(Phone.Event.DISCONNECTED, "Welt verlassen nach #", "Welt verlassen", why + ".");
         Component reason = Component.literal(why);
@@ -670,6 +695,6 @@ public final class AfkMining extends Module {
         // The same way the pause menu leaves: the own server saves the world first.
         if (local) MC.disconnect(new net.minecraft.client.gui.screens.GenericMessageScreen(Component.translatable("menu.savingLevel")));
         else MC.disconnect();
-        MC.setScreen(new DisconnectedScreen(new TitleScreen(), Component.literal("AFK-Mining beendet"), reason));
+        MC.setScreen(new DisconnectedScreen(new TitleScreen(), Component.literal(what + " beendet"), reason));
     }
 }

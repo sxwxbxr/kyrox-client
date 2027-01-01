@@ -379,7 +379,7 @@ public final class Restock extends Module {
     }
 
     static boolean quiet(LocalPlayer p) {
-        return !Modules.AUTO_FIGHT.defending() && !Modules.SHELTER.running() && !Hands.using() && p.hurtTime == 0 && !Depot.enemies(p);
+        return !Modules.AUTO_FIGHT.defending() && !Modules.SHELTER.running() && !Hands.using() && p.hurtTime == 0 && !Modules.AUTO_FIGHT.threatened(p);
     }
 
     @Override protected void tick(LocalPlayer p) {

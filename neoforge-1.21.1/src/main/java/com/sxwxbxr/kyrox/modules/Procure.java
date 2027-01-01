@@ -273,6 +273,7 @@ public final class Procure extends Module {
         for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).isEmpty()) free++;
         if (free < stacks) return "Zu wenig Platz: " + stacks + " Plätze müssen frei sein, es sind " + free;
         if (!machines && chests.isEmpty() && mined.isEmpty() && (ordered.isEmpty() || Stores.REFINED.carried(p))) return null;
+        if (!mined.isEmpty() && Modules.AFK_MINING.weak(p) != null) return Modules.AFK_MINING.weak(p);
         if (!BaritoneLink.loaded()) return "Für den Weg fehlt Baritone";
         String home = Modules.HOME.only() ? "Basis und Kistenraum sind nicht markiert" : Modules.HOME.incomplete();
         if (home != null) return "Heimkehren: " + home;
@@ -687,6 +688,10 @@ public final class Procure extends Module {
     private void gather(LocalPlayer p) {
         if (!prey.isEmpty() && noHunting() != null) {
             abort(p, noHunting());
+            return;
+        }
+        if (Modules.AFK_MINING.weak(p) != null) {
+            abort(p, Modules.AFK_MINING.weak(p));
             return;
         }
         phase = Phase.GATHER;

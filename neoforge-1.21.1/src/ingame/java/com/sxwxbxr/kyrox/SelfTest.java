@@ -159,6 +159,7 @@ public final class SelfTest {
             part(parts, "hunt", () -> hunt(List.of("unmarked", "in the base", "bones", "string and iron", "walled off", "stopped", "moved into the base", "only the right ones", "dead", "left", "followed 1", "night")));
             part(parts, "followed", () -> hunt(List.of("followed 1", "stopped", "dead", "left", "followed 2")));
             part(parts, "strings", () -> hunt(List.of("string and iron", "string and iron", "string and iron", "string and iron")));
+            part(parts, "orders", () -> orders(List.of("player", "wall", "own choice", "weak start", "weak", "totem", "danger")));
             part(parts, "dusk", () -> hunt(List.of("night")));
             part(parts, "den", () -> hunt(List.of("den 1", "den 2", "den 3")));
             part(parts, "disks", this::disks);
@@ -2897,6 +2898,103 @@ public final class SelfTest {
     }
 
     /** Drops of monsters from a marked place: alone, together with ore, and the reasons not to go. */
+    /** What goes on around an order, and what an order that went outside leaves behind. */
+    private void orders(List<String> kinds) throws Exception {
+        String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld", "jagd1", "-20 -60 0 overworld", "jagd2", "-32 -60 12 overworld"};
+        if (SERVER == null) world = MC().getSingleplayerServer().getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).toAbsolutePath().normalize().getFileName().toString();
+        for (String kind : kinds) {
+            plain(marks);
+            base(marks, Map.of("minecraft:oak_log", 20, "minecraft:coal", 8, "minecraft:cobblestone", 32));
+            equip(true);
+            cmd("time set midnight");
+            if (kind.equals("totem")) cmd("give @p totem_of_undying");
+            turn("heimkehr", true);
+            cmd("tp @p 1.5 -60 6.5");
+            sleep(40);
+            long since = System.currentTimeMillis();
+            boolean started;
+            if (kind.equals("player") || kind.equals("wall")) {
+                boolean wall = kind.equals("wall");
+                net.minecraft.client.player.RemotePlayer other = null;
+                if (wall) {
+                    turn("autofight", true);
+                    cmd("summon spider 3 -54 3 {NoAI:1b,NoGravity:1b}");
+                } else other = get(() -> {
+                    var o = new net.minecraft.client.player.RemotePlayer(MC().level, new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "Mitspieler"));
+                    o.setPos(1.5, -60, -2.5);
+                    MC().level.addEntity(o);
+                    return o;
+                });
+                sleep(10);
+                started = order("minecraft:chest", 1, 2);
+                until(() -> !Modules.PROCURE.running(), 300);
+                sleep(10);
+                check("an order is done beside " + (wall ? "a spider up on the wall" : "another player"), started && count("minecraft:chest") == 1 && (!wall || alive("spider") == 1), (System.currentTimeMillis() - since) / 1000 + " s, " + notice());
+                var gone = other;
+                if (gone != null) on(() -> gone.discard());
+                continue;
+            }
+            // Health that falls without a blow.
+            String frail = "attribute @p minecraft:generic.max_health base set ";
+            if (kind.equals("weak start")) {
+                cmd(frail + 3);
+                sleep(10);
+                started = order("minecraft:bone_block", 1, 2);
+                sleep(60);
+                check("takes no order with too little health", !started && get(() -> p() != null) && notice().contains("Leben"), started + ", " + notice());
+                if (get(() -> p() == null)) rejoin();
+                cmd(frail + 20);
+                continue;
+            }
+            if (kind.equals("own choice")) turn("nofall", true);
+            started = order("minecraft:bone_block", 1, 2);
+            boolean out = until(() -> p().getX() < -14, 60);
+            if (kind.equals("own choice")) {
+                boolean helped = get(() -> m("autofight").enabled.value);
+                click("nofall", "on.nofall");
+                on(() -> MC().setScreen(null));
+                sleep(10);
+                var stored = Modules.read(Modules.profile("x").resolveSibling("kyrox.properties"));
+                var profile = get(Modules::store);
+                check("stores what was chosen and not what is lent", out && helped && stored.getProperty("autofight.an").equals("false") && profile.getProperty("autofight.an").equals("false"), helped + ", " + stored.getProperty("autofight.an") + ", " + profile.getProperty("autofight.an"));
+                check("a switch turned during the order counts at once", !get(() -> m("nofall").enabled.value) && get(() -> Modules.PROCURE.running()), "");
+                press();
+                until(() -> !Modules.PROCURE.running(), 10);
+                sleep(10);
+                check("and after it", !get(() -> m("nofall").enabled.value) && !get(() -> m("autofight").enabled.value), "nofall " + get(() -> m("nofall").enabled.value));
+                continue;
+            }
+            cmd("give @p bone 3");
+            boolean home = until(() -> Modules.PROCURE.running() && !Modules.AFK_MINING.enabled.value && p().getX() > -5, 60);
+            sleep(20);
+            if (get(() -> p() == null)) {
+                check("is still there before " + kind, false, leftBecause());
+                rejoin();
+                continue;
+            }
+            if (kind.equals("totem")) cmd("clear @p totem_of_undying");
+            else cmd(frail + 3);
+            if (kind.equals("danger")) {
+                sleep(10);
+                home &= get(() -> p() != null);
+                if (home) cmd("summon zombie 1 -60 -6 {NoAI:1b}");
+                boolean left = until(() -> MC().player == null, 60);
+                sleep(20);
+                String screen = leftBecause();
+                check("leaves with little health when somebody comes", started && home && left && screen.contains("Beschaffen beendet"), left + ", " + screen);
+            } else {
+                until(() -> MC().player == null || !Modules.PROCURE.running(), 120);
+                sleep(20);
+                boolean here = get(() -> p() != null);
+                check("stays at home without an enemy, " + kind, started && home && here && count("minecraft:bone_block") == 1, home + ", " + (here ? notice() : leftBecause()));
+            }
+            if (get(() -> p() == null)) rejoin();
+            cmd(frail + 20);
+            cmd("effect give @p instant_health 1 5 true");
+        }
+        plain(marks);
+    }
+
     private void hunt(List<String> kinds) throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 -1 overworld"};
         // A value of its own shows whether the list comes back too.
@@ -3151,7 +3249,8 @@ public final class SelfTest {
         var screen = new MenuScreen[1];
         on(() -> {
             MC().setScreen(screen[0] = new MenuScreen());
-            screen[0].show(m(id).category, m(id));
+            // The switch is on the card, which an open panel covers.
+            screen[0].show(m(id).category, button.startsWith("on.") ? null : m(id));
         });
         sleep(6);
         on(() -> {
@@ -3163,7 +3262,7 @@ public final class SelfTest {
                     var run = z.getClass().getDeclaredMethod("click");
                     name.setAccessible(true);
                     run.setAccessible(true);
-                    if (!name.invoke(z).equals("set." + button)) continue;
+                    if (!name.invoke(z).equals(button.startsWith("on.") ? button : "set." + button)) continue;
                     ((Runnable) run.invoke(z)).run();
                     return;
                 }

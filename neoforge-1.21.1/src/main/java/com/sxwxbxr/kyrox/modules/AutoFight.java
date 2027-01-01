@@ -403,6 +403,18 @@ public final class AutoFight extends Module {
         return e.ranged() || e.distance() < 4 && p.hasLineOfSight(by) ? e.hit() * (e.known() ? 1 : 1.5) : 0;
     }
 
+    /** Whether a monster is about that it would fight or that can come. Work goes on beside all others, such as a spider up on the wall. */
+    boolean threatened(LocalPlayer p) {
+        Set<Reach.Cell> here = null;
+        for (LivingEntity e : Targets.near(p, active() ? Math.min(8, radius.value) : 8, false, false, false)) {
+            if (active() && guard.ignored(e.getId(), now, canHit(p, e))) continue;
+            if (p.hasLineOfSight(e) && Math.abs(e.getY() - p.getY()) <= 2.5) return true;
+            if (here == null) here = Targets.ways(p, 8);
+            if (Targets.hasWay(here, e)) return true;
+        }
+        return false;
+    }
+
     /** Behind walls and in other caves nobody counts, unless a short way leads here. Searched only when somebody unseen is near. */
     private boolean hasWay(LocalPlayer p, LivingEntity e) {
         if (now >= waysUntil) {
