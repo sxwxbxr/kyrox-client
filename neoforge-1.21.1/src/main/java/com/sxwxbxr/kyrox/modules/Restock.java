@@ -100,6 +100,10 @@ public final class Restock extends Module {
     /** The oven holds material of ours. */
     private boolean loaded;
     private BlockPos table, oven;
+    /** They belong to the base: nothing is packed up. */
+    private boolean lent;
+    /** Results already taken out of a Crafting Grid. */
+    private int taken;
     private String ovenItem;
 
     /** What stays in the inventory of each item, fixed at the start: later the same items are own products. */
@@ -120,7 +124,7 @@ public final class Restock extends Module {
     private int enough;
     /** Why the order came to nothing, null when it is done. */
     private String trouble;
-    private static final String REFUSED = "the block was refused", NO_PLACE = "no place for a block";
+    private static final String USED = "the furnace or Crafting Grid is in use", REFUSED = "the block was refused", NO_PLACE = "no place for a block";
     /** What of ours still stands in the world, and whether material is in it. */
     private String left = "";
     private boolean elsewhere;
@@ -139,6 +143,15 @@ public final class Restock extends Module {
 
     /** @param from what to take out of carried storages first @param planned what the steps may use up */
     void order(LocalPlayer p, Map<Stores, Map<String, Integer>> from, List<Order.Step> steps, Map<String, Long> planned) {
+        order(p, from, steps, planned, null, null);
+    }
+
+    /** @param what what stands at that place of the base to work at; it stays there */
+    void order(LocalPlayer p, Map<Stores, Map<String, Integer>> from, List<Order.Step> steps, Map<String, Long> planned, Home.Station what, BlockPos at) {
+        lent = what != null;
+        table = what == Home.Station.BENCH ? at : null;
+        oven = what == Home.Station.OVEN ? at : null;
+        ovenItem = Craft.FURNACE;
         order = new ArrayDeque<>(steps);
         now = null;
         target = null;
@@ -334,7 +347,7 @@ public final class Restock extends Module {
     }
 
     private void report() {
-        String text = (table == null ? "" : " Die Werkbank steht noch bei " + table.toShortString() + ".")
+        String text = lent ? oven != null && loaded ? " There is still material in the furnace at " + oven.toShortString() + "." : "" : (table == null ? "" : " Die Werkbank steht noch bei " + table.toShortString() + ".")
                 + (oven == null ? "" : (loaded ? " Der Ofen mit Material steht noch bei " : " Der Ofen steht noch bei ") + oven.toShortString() + ".");
         if (order == null) {
             if (!text.isEmpty()) Modules.message(text.trim());
@@ -511,7 +524,7 @@ public final class Restock extends Module {
     private void fail(LocalPlayer p, String why) {
         Kyrox.LOG.info("Making {} failed: {}", target, why);
         if (order != null) {
-            trouble = free(p) == 0 ? "Das Inventar ist voll" : why.equals(REFUSED) ? "der Server lässt hier keinen Block setzen (fremdes Gebiet?)" : why.equals(NO_PLACE) ? "hier ist kein Platz für Werkbank oder Ofen" : target == null ? "Material war nicht zu bekommen" : label(target) + " konnte nicht hergestellt werden";
+            trouble = free(p) == 0 ? "Das Inventar ist voll" : why.equals(USED) ? "the furnace or Crafting Grid in the base is in use" : why.equals(REFUSED) ? "der Server lässt hier keinen Block setzen (fremdes Gebiet?)" : why.equals(NO_PLACE) ? "hier ist kein Platz für Werkbank oder Ofen" : target == null ? "Material war nicht zu bekommen" : label(target) + " konnte nicht hergestellt werden";
             order.clear();
         } else {
             Modules.message(label(target) + " konnte nicht gecraftet werden");
@@ -523,6 +536,11 @@ public final class Restock extends Module {
 
     private void finish() {
         walked = 0;
+        if (lent) {
+            if (loaded) report();
+            table = oven = null;
+            loaded = false;
+        }
         go(table != null || oven != null ? Phase.PACK : Phase.IDLE);
     }
 
@@ -647,7 +665,7 @@ public final class Restock extends Module {
         batch = Math.min(step.times(), LARGEST_BATCH);
         for (String s : step.items()) if (s != null) batch = Math.min(batch, item(s).getDefaultMaxStackSize());
         Kyrox.LOG.info("Step: {} times {} from {}", batch, step.recipe().result(), step.items());
-        place = 0;
+        place = taken = 0;
         before = p.getInventory().countItem(item(step.recipe().result()));
         if (step.recipe().kind() != Craft.Kind.GRID) go(oven == null ? Phase.PLACE : Phase.OPEN);
         else if (step.recipe().small()) {
@@ -828,7 +846,8 @@ public final class Restock extends Module {
     }
 
     private static boolean there(LocalPlayer p, BlockPos at, String what) {
-        return p.level().getBlockState(at).is(((BlockItem) item(what)).getBlock());
+        BlockState s = p.level().getBlockState(at);
+        return s.is(((BlockItem) item(what)).getBlock()) || what.equals(Craft.TABLE) && (s.getBlock() instanceof net.minecraft.world.level.block.CraftingTableBlock || Home.grid(s));
     }
 
     /** In reach, or walks there. */
@@ -843,9 +862,13 @@ public final class Restock extends Module {
     private void open(LocalPlayer p) {
         BlockPos at = smelting() ? oven : plan.bench().equals(Craft.TABLE) ? table : null;
         AbstractContainerMenu m = p.containerMenu;
-        if (smelting() ? m instanceof AbstractFurnaceMenu : m instanceof CraftingMenu && m != p.inventoryMenu) {
+        if (smelting() ? m instanceof AbstractFurnaceMenu : (m instanceof CraftingMenu || !Stores.crafting(m).isEmpty()) && m != p.inventoryMenu) {
             if (++opened > CONTENT / 2) {
                 opened = 0;
+                if (lent && smelting() && !loaded && (m.getSlot(0).hasItem() || m.getSlot(1).hasItem() || m.getSlot(2).hasItem())) {
+                    fail(p, USED);
+                    return;
+                }
                 go(loaded ? Phase.EMPTY : Phase.FILL);
             }
             return;
@@ -870,6 +893,8 @@ public final class Restock extends Module {
         }
         if (age % 20 != 1 || !Hands.claim(this)) return;
         if (at != null) {
+            // With a dye in the hand the click would colour a grid.
+            if (lent && Home.calm(p)) return;
             Control.look(p, Vec3.atCenterOf(at));
             MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(at).add(0, 0.4, 0), Direction.UP, at, false));
         } else {
@@ -914,8 +939,15 @@ public final class Restock extends Module {
             go(Phase.BURN);
             return;
         }
-        if (!(p.containerMenu instanceof RecipeBookMenu<?, ?> m && (m instanceof CraftingMenu || m instanceof InventoryMenu))) {
+        List<Slot> grid = Stores.crafting(p.containerMenu);
+        if (grid.isEmpty() && !(p.containerMenu instanceof CraftingMenu || p.containerMenu instanceof InventoryMenu)) {
             fail(p, "the window was closed");
+            return;
+        }
+        // What somebody has left in the Crafting Grid goes into the network, as with its own button.
+        if (place == 0 && grid.stream().limit(9).anyMatch(Slot::hasItem)) {
+            if (age > ANSWER) fail(p, USED);
+            else if (age % 20 == 1) Stores.sweep(false);
             return;
         }
         List<String> items = step.items();
@@ -924,8 +956,9 @@ public final class Restock extends Module {
             go(Phase.RESULT);
             return;
         }
-        int width = step.recipe().width() == 0 ? m.getGridWidth() : step.recipe().width();
-        int to = 1 + place / width * m.getGridWidth() + place % width;
+        int wide = p.containerMenu instanceof RecipeBookMenu<?, ?> m ? m.getGridWidth() : 3, width = step.recipe().width() == 0 ? wide : step.recipe().width();
+        int to = place / width * wide + place % width;
+        to = grid.isEmpty() ? 1 + to : grid.get(to).index;
         if (put(p, items.get(place), to, batch)) place++;
         else fail(p, "cannot put " + items.get(place));
     }
@@ -933,6 +966,11 @@ public final class Restock extends Module {
     private void result(LocalPlayer p) {
         if (!Hands.claim(this)) return;
         Item wanted = item(step.recipe().result());
+        List<Slot> grid = Stores.crafting(p.containerMenu);
+        if (!grid.isEmpty()) {
+            pick(p, grid.get(9), wanted);
+            return;
+        }
         ItemStack out = p.containerMenu.getSlot(0).getItem();
         boolean done = p.getInventory().countItem(wanted) >= before + batch * step.recipe().count();
         if (done) {
@@ -948,6 +986,40 @@ public final class Restock extends Module {
             close(p);
             go(Phase.PLAN);
         }
+    }
+
+    /** One craft per click: all at once would go on with what lies in the network. */
+    private void pick(LocalPlayer p, Slot result, Item wanted) {
+        ItemStack hand = p.containerMenu.getCarried();
+        int each = step.recipe().count();
+        if (!hand.isEmpty() && (taken == batch || hand.getCount() + each > hand.getMaxStackSize())) {
+            Slot to = room(p, wanted);
+            if (to != null) click(p, to.index, 0, ClickType.PICKUP);
+            else if (age > ANSWER) fail(p, "no room for the result");
+        } else if (taken == batch) {
+            if (p.getInventory().countItem(wanted) >= before + batch * each) {
+                close(p);
+                go(Phase.PLAN);
+            } else if (age > ANSWER) fail(p, "did not get the result");
+        } else if (result.getItem().is(wanted)) {
+            if (room(p, wanted) == null) {
+                fail(p, "no room for the result");
+                return;
+            }
+            click(p, result.index, 0, ClickType.PICKUP);
+            taken++;
+            age = 0;
+        } else if (age > ANSWER) {
+            Kyrox.LOG.info("The Crafting Grid refused {}", step.recipe().id());
+            refused.add(step.recipe().id());
+            close(p);
+            go(Phase.PLAN);
+        }
+    }
+
+    private static Slot room(LocalPlayer p, Item what) {
+        List<Slot> own = p.containerMenu.slots.stream().filter(s -> s.container == p.getInventory() && s.getContainerSlot() < 36).toList();
+        return own.stream().filter(s -> plain(s.getItem()) && s.getItem().is(what) && s.getItem().getCount() < s.getItem().getMaxStackSize()).findFirst().orElse(own.stream().filter(s -> !s.hasItem()).findFirst().orElse(null));
     }
 
     private void empty(LocalPlayer p) {
@@ -975,6 +1047,8 @@ public final class Restock extends Module {
     private void close(LocalPlayer p) {
         opened = 0;
         if (p.containerMenu != p.inventoryMenu) {
+            // After the last craft only refills from the network lie there, before it the own material. What was there when it opened is none of it.
+            if ((phase == Phase.FILL && place > 0 || phase == Phase.RESULT) && !Stores.crafting(p.containerMenu).isEmpty()) Stores.sweep(taken < batch);
             p.closeContainer();
             return;
         }

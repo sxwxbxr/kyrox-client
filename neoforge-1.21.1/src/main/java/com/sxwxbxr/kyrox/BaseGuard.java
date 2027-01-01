@@ -23,18 +23,22 @@ public final class BaseGuard {
     private static volatile Zone zone;
     /** The marked field, usually outside the base: no way is dug through it. */
     private static volatile Zone field;
+    /** Around the base: no way leads through what stands here, but the shelter and the own table are free. */
+    private static volatile Zone margin;
     private static long told;
     /** A plant of the marked field, only while it is clicked. */
     private static BlockPos except;
     /** Chunks where the server puts broken blocks back, only for the running order. */
     private static final Returned<BlockState> foreign = new Returned<>();
     private static BlockState breaking;
+    /** The last block that fell while the mod or Baritone was at work. */
+    private static BlockPos dug;
     private static boolean ordered;
 
     private BaseGuard() {}
 
-    /** Every tick. @param base the marked base, null without one @param plants the marked field, null without one @param working the mod or Baritone moves the player @param order an item is being procured */
-    static void set(Zone base, Zone plants, boolean working, boolean order) {
+    /** Every tick. @param base the marked base, null without one @param around where ways do not dig, null for everywhere else @param plants the marked field, null without one @param working the mod or Baritone moves the player @param order an item is being procured */
+    static void set(Zone base, Zone around, Zone plants, boolean working, boolean order) {
         ordered = order;
         var level = Minecraft.getInstance().level;
         if (!order || level == null) foreign.clear();
@@ -42,7 +46,9 @@ public final class BaseGuard {
             Kyrox.LOG.info("The server keeps its blocks around {}, that chunk is left out", Minecraft.getInstance().player.blockPosition().toShortString());
             Modules.message("Der Server lässt hier nichts abbauen (fremdes Gebiet?), Kyrox sucht woanders");
         }
+        if (!working) dug = null;
         zone = working ? here(base) : null;
+        margin = working ? here(around) : null;
         field = working && plants != null ? here(plants.grow(0, 1, 1)) : null;
     }
 
@@ -53,8 +59,14 @@ public final class BaseGuard {
 
     /** For the costs of a path. Foreign land is only a guess and a field is no house, so both steer the way but never stop the shelter or the player's hand. */
     public static boolean avoided(int x, int y, int z) {
-        Zone plants = field;
-        return plants != null && plants.contains(x, y, z) || foreign.has(ChunkPos.asLong(x >> 4, z >> 4)) || closed(x, y, z);
+        Zone around = margin;
+        return around != null && around.contains(x, y, z) || spared(x, y, z);
+    }
+
+    /** Where no own table or chest is put down: closer to the base than a few blocks, between the plants, on foreign land. */
+    public static boolean spared(int x, int y, int z) {
+        Zone plants = field, house = zone;
+        return house != null && house.grow(2, 2, 2).contains(x, y, z) || plants != null && plants.contains(x, y, z) || foreign.has(ChunkPos.asLong(x >> 4, z >> 4));
     }
 
     /** No block here is broken or placed. */
@@ -75,7 +87,13 @@ public final class BaseGuard {
     }
 
     public static void broke(BlockPos at) {
+        dug = at.immutable();
         if (ordered && breaking != null && !(breaking.getBlock() instanceof FallingBlock)) foreign.broke(at.asLong(), ChunkPos.asLong(at), breaking, System.currentTimeMillis());
+    }
+
+    /** In the own mine, however shallow. */
+    public static boolean dugAt(BlockPos at) {
+        return dug != null && dug.closerThan(at, 8);
     }
 
     public static boolean leftOut() {

@@ -8,6 +8,7 @@ import baritone.api.pathing.goals.GoalBlock;
 import baritone.api.pathing.goals.GoalGetToBlock;
 import baritone.api.pathing.goals.GoalRunAway;
 import baritone.api.pathing.goals.GoalXZ;
+import baritone.api.pathing.goals.GoalYLevel;
 import baritone.api.process.IBaritoneProcess;
 import baritone.api.process.PathingCommand;
 import baritone.api.process.PathingCommandType;
@@ -103,6 +104,12 @@ public final class BaritoneLink {
     public static void go(int x, Integer y, int z) {
         job = () -> go(x, y, z);
         Api.go(x, y, z);
+    }
+
+    /** To this height, no matter where. */
+    public static void level(int y) {
+        job = () -> level(y);
+        Api.level(y);
     }
 
     /** Next to this block. */
@@ -230,6 +237,10 @@ public final class BaritoneLink {
 
         static void leave(int x, int y, int z) {
             main().getCustomGoalProcess().setGoalAndPath(new GoalRunAway(6, new net.minecraft.core.BlockPos(x, y, z)));
+        }
+
+        static void level(int y) {
+            main().getCustomGoalProcess().setGoalAndPath(new GoalYLevel(y));
         }
 
         static void beside(int x, int y, int z) {

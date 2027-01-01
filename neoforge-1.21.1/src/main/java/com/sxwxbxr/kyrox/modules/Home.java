@@ -1,5 +1,6 @@
 package com.sxwxbxr.kyrox.modules;
 
+import com.sxwxbxr.kyrox.BaseGuard;
 import com.sxwxbxr.kyrox.BaritoneLink;
 import com.sxwxbxr.kyrox.Control;
 import com.sxwxbxr.kyrox.Hands;
@@ -43,7 +44,10 @@ import net.minecraft.world.phys.Vec3;
 public final class Home extends Module {
     enum Result { GOING, DONE, FAILED }
 
-    private enum Leg { OFF, OUT, IN, OPEN, WORK, BACK }
+    private enum Leg { OFF, LOOK, OUT, IN, OPEN, WORK, BACK }
+
+    /** This near to the marked base nothing is dug on the way home or for an order: a house is often larger than its marks. */
+    private static final int MARGIN = 16;
 
     /** Ticks: without a step before the way is asked for again, for a window to open, for its content to arrive, for the storage network to have handed everything out. */
     private static final int STUCK = 200, ANSWER = 60, CONTENT = 5, SETTLED = 45;
@@ -73,8 +77,8 @@ public final class Home extends Module {
     /** Where the ways lead; a typed height or that of a waypoint can be some blocks off. */
     private BlockPos gate;
     private boolean settled;
-    /** The way to the start point digs only where there is no other one, and again tries without once under the open sky: buildings nobody has marked stay whole. */
-    private boolean digs, outside;
+    /** The way to the start point digs only out of the own mine, and no longer once under the open sky: buildings nobody has marked stay whole. */
+    private boolean digs;
     private static final int NEAR = 24, OFF = 6;
 
     private Leg leg = Leg.OFF;
@@ -91,6 +95,10 @@ public final class Home extends Module {
     /** Work at machines of the base for Procure; null when the way is another one. */
     private java.util.ArrayDeque<Order.Step> work;
     private java.util.function.BiPredicate<String, String> operates;
+    /** Only goes to something of the base to craft at, or to smelt in. */
+    private Station station;
+
+    enum Station { BENCH, OVEN }
     /** Of the current step: how many the inventory holds in the end. */
     private int enough;
     /** How much of each input is still to be put in, that for the chemical of an infuser first: another chemical in the machine shows there. */
@@ -161,6 +169,17 @@ public final class Home extends Module {
     public Zone walls() {
         Zone z = base();
         return z == null ? null : z.grow(1, 0, 0);
+    }
+
+    /** Where neither a way nor an order digs. */
+    public Zone margin() {
+        Zone z = walls();
+        return z == null ? null : z.grow(MARGIN, MARGIN, MARGIN);
+    }
+
+    /** Near enough to go straight to the storage instead of over the start point. */
+    boolean near(LocalPlayer p) {
+        return !only() && incomplete() == null && (home(p) || margin().contains(new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath())));
     }
 
     /** Looked through as a whole, so not without end. */
@@ -236,23 +255,46 @@ public final class Home extends Module {
     void go(LocalPlayer p, Predicate<LocalPlayer> tooled, Predicate<ItemStack> fits) {
         errand = null;
         work = null;
+        station = null;
         begin(p, tooled, fits);
+        enter(p, Leg.OUT);
     }
 
-    /** Only fetches these plain items, stores nothing. */
+    /** Only to the start point. */
+    void out(LocalPlayer p) {
+        order(p, Map.of(), null, null);
+        enter(p, Leg.OUT);
+    }
+
+    /** Only fetches these plain items, stores nothing, and stays there. */
     void fetch(LocalPlayer p, Map<String, Integer> items) {
+        order(p, items, null, null);
+    }
+
+    /** To the nearest one of these in the base. */
+    void visit(LocalPlayer p, Station what) {
+        order(p, Map.of(), null, what);
+    }
+
+    /** Where the last visit has led. */
+    BlockPos station() {
+        return chest;
+    }
+
+    private void order(LocalPlayer p, Map<String, Integer> items, java.util.ArrayDeque<Order.Step> steps, Station what) {
         errand = new HashMap<>(items);
-        work = null;
+        work = steps;
+        station = what;
         begin(p, x -> true, s -> false);
+        if (near(p)) leg = Leg.LOOK;
+        else enter(p, Leg.OUT);
     }
 
     /** Lets machines in the base do these steps, each with one kind of input, or two for an infuser. @param operates whether a kind of recipe is done by a block */
     void operate(LocalPlayer p, List<Order.Step> steps, java.util.function.BiPredicate<String, String> operates) {
-        errand = Map.of();
-        work = new java.util.ArrayDeque<>(steps);
         this.operates = operates;
         loaded = false;
-        begin(p, x -> true, s -> false);
+        order(p, Map.of(), new java.util.ArrayDeque<>(steps), null);
     }
 
     /** Before new work, so that nothing of the last one is told again. */
@@ -278,11 +320,11 @@ public final class Home extends Module {
         Zone.Spot s = target();
         gate = new BlockPos(s.x(), s.y(), s.z());
         settled = typed.value.isBlank();
-        digs = false;
-        outside = sky(p);
+        Zone keep = margin();
+        // An order has nothing to dig itself out of: mining brings the player to the start point by itself.
+        digs = errand == null && (underground(p) || BaseGuard.dugAt(p.blockPosition()) && below(p)) && (keep == null || !keep.contains(new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath())));
         chests.clear();
-        Kyrox.LOG.info("Way home from {}", p.blockPosition().toShortString());
-        enter(p, Leg.OUT);
+        Kyrox.LOG.info("Way home from {}, may dig {}", p.blockPosition().toShortString(), digs);
     }
 
     void stop(LocalPlayer p) {
@@ -308,7 +350,9 @@ public final class Home extends Module {
         BaritoneLink.stop();
         BaritoneLink.gentle(leg != Leg.OUT || !digs);
         if (leg == Leg.OUT || leg == Leg.BACK) {
-            BaritoneLink.go(gate.getX(), gate.getY(), gate.getZ());
+            // Its own tunnel can end at the margin of the base, where nothing is dug: then first up into the open, no matter where.
+            if (digs && leg == Leg.OUT && tries % 2 == 1) BaritoneLink.level(top(p, net.minecraft.core.Direction.Plane.HORIZONTAL.stream().min(Comparator.comparingInt(d -> top(p, d))).orElseThrow()));
+            else BaritoneLink.go(gate.getX(), gate.getY(), gate.getZ());
         } else if (leg == Leg.IN) {
             BaritoneLink.beside(chest.getX(), chest.getY(), chest.getZ());
         }
@@ -337,15 +381,15 @@ public final class Home extends Module {
         age++;
         return switch (leg) {
             case OFF -> Result.DONE;
+            case LOOK -> begin(p);
             case OUT, BACK -> {
                 if (!settled) settle(p);
-                if (digs && !outside && leg == Leg.OUT && p.onGround() && sky(p)) {
-                    outside = true;
+                if (digs && leg == Leg.OUT && p.onGround() && !underground(p) && !below(p)) {
                     digs = false;
                     walk(p);
                 }
                 if (p.blockPosition().distManhattan(gate) > 1 || !p.onGround()) yield walking(p);
-                if (leg == Leg.BACK || only()) {
+                if (leg == Leg.BACK || only() || errand != null && errand.isEmpty() && work == null && station == null) {
                     BaritoneLink.stop();
                     BaritoneLink.gentle(false);
                     leg = Leg.OFF;
@@ -356,6 +400,10 @@ public final class Home extends Module {
             }
             case IN -> {
                 if (!reaches(p, chest) || BaritoneLink.pathing() || !p.onGround()) yield walking(p);
+                if (station != null) {
+                    over();
+                    yield Result.DONE;
+                }
                 leg = Leg.OPEN;
                 age = 0;
                 yield Result.GOING;
@@ -394,8 +442,42 @@ public final class Home extends Module {
         }
     }
 
-    private static boolean sky(LocalPlayer p) {
-        return p.level().canSeeSky(p.blockPosition());
+    /** An order ends where it is done. */
+    private void over() {
+        BaritoneLink.stop();
+        BaritoneLink.gentle(false);
+        leg = Leg.OFF;
+    }
+
+    /** Under rock that nobody has built, also at the bottom of an open shaft; a roof is thinner and of other blocks. */
+    private static boolean underground(LocalPlayer p) {
+        int deep = 0;
+        for (int[] side : new int[][] {{0, 0}, {3, 0}, {-3, 0}, {0, 3}, {0, -3}}) {
+            BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos(p.getBlockX() + side[0], p.getBlockY() + 2, p.getBlockZ() + side[1]);
+            int rock = 0;
+            for (int top = p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, at.getX(), at.getZ()); at.getY() < top && rock < ROCK; at.move(0, 1, 0)) {
+                var s = p.level().getBlockState(at);
+                if (!s.getCollisionShape(p.level(), at).isEmpty() && (s.is(net.minecraft.tags.BlockTags.OVERWORLD_CARVER_REPLACEABLES) || s.is(net.minecraft.tags.BlockTags.NETHER_CARVER_REPLACEABLES))) rock++;
+            }
+            if (rock >= ROCK) deep++;
+        }
+        return deep >= 3;
+    }
+
+    private static final int ROCK = 4;
+
+    /** Covered, or in a pit that no jump leads out of: the ground is higher on at least three sides. */
+    private static boolean below(LocalPlayer p) {
+        if (!p.level().canSeeSky(p.blockPosition())) return true;
+        int higher = 0;
+        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.Plane.HORIZONTAL)
+            if (top(p, d) > p.getBlockY() + 1) higher++;
+        return higher >= 3;
+    }
+
+    /** Where one could stand three blocks that way. The height map without leaves is never sent to a client. */
+    private static int top(LocalPlayer p, net.minecraft.core.Direction d) {
+        return p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, p.getBlockX() + 3 * d.getStepX(), p.getBlockZ() + 3 * d.getStepZ());
     }
 
     private static boolean free(LocalPlayer p, BlockPos at) {
@@ -404,9 +486,16 @@ public final class Home extends Module {
 
     /** In sight too: the server would open it through a wall as well, but no player could. */
     private static boolean reaches(LocalPlayer p, BlockPos at) {
-        if (!p.canInteractWithBlock(at, 0)) return false;
-        BlockHitResult hit = p.level().clip(new ClipContext(p.getEyePosition(), Vec3.atCenterOf(at), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
-        return hit.getBlockPos().equals(at);
+        return p.canInteractWithBlock(at, 0) && seen(p, at) != null;
+    }
+
+    /** A point of the block the player sees, or null. Under a shelf only the front shows, the line to the middle grazes the shelf. */
+    private static Vec3 seen(LocalPlayer p, BlockPos at) {
+        Vec3 eye = p.getEyePosition(), middle = Vec3.atCenterOf(at);
+        List<Vec3> points = new ArrayList<>(List.of(middle));
+        for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) points.add(middle.add(Vec3.atLowerCornerOf(d.getNormal()).scale(0.4)));
+        for (Vec3 to : points) if (p.level().clip(new ClipContext(eye, to, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p)).getBlockPos().equals(at)) return to;
+        return null;
     }
 
     private Result walking(LocalPlayer p) {
@@ -417,27 +506,27 @@ public final class Home extends Module {
             still += BaritoneLink.working() ? 1 : 5;
         }
         if (still < STUCK) return Result.GOING;
-        if (leg == Leg.OUT && !digs) {
-            Kyrox.LOG.info("No way home without digging at {}", p.blockPosition().toShortString());
-            digs = true;
-            walk(p);
-            return Result.GOING;
-        }
         if (++tries < TRIES) {
             Kyrox.LOG.info("No step on the way home at {}: {}", p.blockPosition().toShortString(), BaritoneLink.describe());
             walk(p);
             return Result.GOING;
         }
-        if (leg != Leg.IN) return fail(p, leg == Leg.OUT ? "Kein Weg zum Startpunkt" : "Kein Rückweg zum Startpunkt ohne Abbauen");
+        if (leg != Leg.IN) return fail(p, digs && leg == Leg.OUT ? "No way to the start point" : "No way to the start point without digging. Kyrox leaves walls alone: open the way or move the start point");
         // One chest behind a machine does not spoil the others.
         unreachable++;
         Kyrox.LOG.info("Chest out of reach: {}", chest.toShortString());
-        return another(p) ? Result.GOING : fail(p, work != null ? "Kein Weg zur Maschine ohne Abbauen" : "Kein Weg zu den Kisten ohne Abbauen");
+        return another(p) ? Result.GOING : fail(p, "No way to the " + (work != null ? "machine" : station == Station.BENCH ? "crafting table or Crafting Grid" : station == Station.OVEN ? "furnace" : "storage") + " without digging. Kyrox leaves walls alone: open the way");
     }
 
     /** At the start point: which chests are there. */
     private Result begin(LocalPlayer p) {
         if (work != null) return machine(p);
+        if (station != null) {
+            chests.clear();
+            for (BlockPos at : stations(p, station)) chests.add(at);
+            chests.sort(Comparator.comparingDouble(at -> at.distSqr(p.blockPosition())));
+            return another(p) ? Result.GOING : fail(p, station == Station.BENCH ? "There is no crafting table and no working Crafting Grid in the base" : "There is no furnace in the base");
+        }
         Zone room = room();
         dark = false;
         shut = null;
@@ -460,13 +549,41 @@ public final class Home extends Module {
         return Result.GOING;
     }
 
+    private static boolean serves(net.minecraft.world.level.block.state.BlockState s, Station what) {
+        if (what == Station.OVEN) return s.is(net.minecraft.world.level.block.Blocks.FURNACE);
+        return s.getBlock() instanceof net.minecraft.world.level.block.CraftingTableBlock || grid(s) && s.getValues().entrySet().stream().noneMatch(e -> e.getKey().getName().equals("active") && e.getValue().equals(false));
+    }
+
+    /** A Crafting Grid of Refined Storage. */
+    static boolean grid(net.minecraft.world.level.block.state.BlockState s) {
+        return BuiltInRegistries.BLOCK.getKey(s.getBlock()).toString().matches("refinedstorage:(\\w+_)?crafting_grid");
+    }
+
+    /** What stands in the base to craft at or to smelt in, as far as it is loaded. */
+    List<BlockPos> stations(LocalPlayer p, Station what) {
+        Zone z = walls();
+        List<BlockPos> out = new ArrayList<>();
+        if (z == null || !z.dimension().equals(p.level().dimension().location().getPath())) return out;
+        for (int cx = z.x1() >> 4; cx <= z.x2() >> 4; cx++) for (int cz = z.z1() >> 4; cz <= z.z2() >> 4; cz++) {
+            if (!p.level().hasChunk(cx, cz)) continue;
+            var chunk = p.level().getChunk(cx, cz);
+            for (int cy = z.y1() >> 4; cy <= z.y2() >> 4; cy++) {
+                int i = chunk.getSectionIndexFromSectionY(cy);
+                if (i < 0 || i >= chunk.getSectionsCount() || !chunk.getSection(i).maybeHas(s -> serves(s, what))) continue;
+                for (BlockPos at : BlockPos.betweenClosed(Math.max(z.x1(), cx << 4), Math.max(z.y1(), cy << 4), Math.max(z.z1(), cz << 4), Math.min(z.x2(), (cx << 4) + 15), Math.min(z.y2(), (cy << 4) + 15), Math.min(z.z2(), (cz << 4) + 15)))
+                    if (serves(chunk.getBlockState(at), what)) out.add(at.immutable());
+            }
+        }
+        return out;
+    }
+
     /** The machines for the next step, nearest first. */
     private Result machine(LocalPlayer p) {
         Order.Step s = work.peek();
         loaded = false;
         if (s == null) {
-            enter(p, Leg.BACK);
-            return Result.GOING;
+            over();
+            return Result.DONE;
         }
         Zone base = walls();
         chests.clear();
@@ -611,7 +728,7 @@ public final class Home extends Module {
     }
 
     private boolean wants(LocalPlayer p) {
-        return work != null ? !work.isEmpty() : errand != null ? !errand.isEmpty() : !tooled.test(p) || Use.meals(p) < meals.value || spares(p);
+        return station != null || (work != null ? !work.isEmpty() : errand != null ? !errand.isEmpty() : !tooled.test(p) || Use.meals(p) < meals.value || spares(p));
     }
 
     private static boolean spares(LocalPlayer p) {
@@ -632,15 +749,21 @@ public final class Home extends Module {
         } else if (age % 20 == 1 && Hands.claim(this)) {
             // An upgrade, installer or configurator would work on the machine, a dye on a terminal, and the base guard refuses a block.
             boolean plain = work == null && p.level().getBlockState(chest).getMenuProvider(p.level(), chest) != null;
-            if (!plain && !harmless(p.getMainHandItem())) {
-                int to = -1;
-                for (int i = 35; i >= 0; i--) if (harmless(p.getInventory().getItem(i)) && (to < 0 || p.getInventory().getItem(i).isEmpty() || !p.getInventory().getItem(to).isEmpty())) to = i;
-                if (to >= 0) Hands.select(p, to);
-                if (to >= 0 || work != null) return;
-            }
-            Control.look(p, Vec3.atCenterOf(chest));
-            MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(Vec3.atCenterOf(chest), net.minecraft.core.Direction.UP, chest, false));
+            if (!plain && !harmless(p.getMainHandItem()) && (calm(p) || work != null)) return;
+            Vec3 to = seen(p, chest);
+            if (to == null) to = Vec3.atCenterOf(chest);
+            Control.look(p, to);
+            MC.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(to, net.minecraft.core.Direction.UP, chest, false));
         }
+    }
+
+    /** Takes something harmless into the hand. @return false when there is nothing, or nothing to change */
+    static boolean calm(LocalPlayer p) {
+        if (harmless(p.getMainHandItem())) return false;
+        int to = -1;
+        for (int i = 35; i >= 0; i--) if (harmless(p.getInventory().getItem(i)) && (to < 0 || p.getInventory().getItem(i).isEmpty() || !p.getInventory().getItem(to).isEmpty())) to = i;
+        if (to >= 0) Hands.select(p, to);
+        return to >= 0;
     }
 
     /** Nothing in the hand, or an item without a use of its own like an ingot. */
@@ -796,7 +919,9 @@ public final class Home extends Module {
     }
 
     private void advance(LocalPlayer p) {
-        if (!another(p)) enter(p, Leg.BACK);
+        if (another(p)) return;
+        if (errand != null) over();
+        else enter(p, Leg.BACK);
     }
 
     @Override protected void onEnable(LocalPlayer p) {

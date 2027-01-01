@@ -7,6 +7,7 @@ import appeng.menu.me.common.GridInventoryEntry;
 import appeng.menu.me.common.MEStorageMenu;
 import com.refinedmods.refinedstorage.api.network.node.grid.GridExtractMode;
 import com.refinedmods.refinedstorage.common.api.RefinedStorageApi;
+import com.refinedmods.refinedstorage.common.grid.AbstractCraftingGridContainerMenu;
 import com.refinedmods.refinedstorage.common.grid.AbstractGridContainerMenu;
 import com.refinedmods.refinedstorage.common.support.packet.c2s.C2SPackets;
 import com.refinedmods.refinedstorage.common.support.packet.s2c.AutocraftingResponsePacket;
@@ -153,6 +154,18 @@ public enum Stores {
         return out;
     }
 
+    /** The nine places and the result of an open Crafting Grid, empty for every other window. */
+    public static List<Slot> crafting(AbstractContainerMenu m) {
+        List<Slot> out = new ArrayList<>();
+        REFINED.guard(() -> out.addAll(Refined.crafting(m)));
+        return out;
+    }
+
+    /** Empties its nine places. @param bag into the inventory instead of the network */
+    public static void sweep(boolean bag) {
+        REFINED.guard(() -> C2SPackets.sendCraftingGridClear(bag));
+    }
+
     private static final Map<UUID, String> ASKED = new ConcurrentHashMap<>();
     private static final Map<String, Boolean> BEGUN = new ConcurrentHashMap<>();
 
@@ -283,6 +296,13 @@ public enum Stores {
             if (!(payload instanceof AutocraftingResponsePacket answer)) return;
             String item = ASKED.remove(answer.id());
             if (item != null) BEGUN.put(item, answer.success());
+        }
+
+        static List<Slot> crafting(AbstractContainerMenu m) {
+            if (!(m instanceof AbstractCraftingGridContainerMenu g)) return List.of();
+            List<Slot> out = new ArrayList<>(g.getCraftingMatrixSlots());
+            out.add(m.slots.get(out.getLast().index + 1));
+            return out;
         }
 
         static void patterns(AbstractContainerMenu m, Map<String, Integer> out) {

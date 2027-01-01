@@ -96,8 +96,13 @@ public final class Procure extends Module {
     private String wanted, asked, planned;
     private int run;
     private Order.Plan plan;
+    /** What the plan counts on in the base, and the same of the job. */
+    private Set<Home.Station> stands = Set.of(), used = Set.of();
+    /** The steps to do once the way is done, and where. */
+    private List<Order.Step> batch = List.of();
+    private Home.Station station;
 
-    private enum Phase { IDLE, WALK, HARVEST, GATHER, ORDER, TAKE, FETCH, MAKE, MACHINE }
+    private enum Phase { IDLE, WALK, HARVEST, GATHER, ORDER, TAKE, FETCH, STATION, MAKE, MACHINE }
 
     private Phase phase = Phase.IDLE;
     /** The plan at work; the one in the menu may be another one by then. */
@@ -284,7 +289,7 @@ public final class Procure extends Module {
         stacks += stacks(mined) + stacks(ordered);
         for (int i = 0; i < 36; i++) if (p.getInventory().getItem(i).isEmpty()) free++;
         if (free < stacks) return "Zu wenig Platz: " + stacks + " Plätze müssen frei sein, es sind " + free;
-        if (!machines && chests.isEmpty() && mined.isEmpty() && (ordered.isEmpty() || Stores.REFINED.carried(p))) return null;
+        if (!machines && plan.steps().stream().noneMatch(s -> station(p, s, stands) != null) && chests.isEmpty() && mined.isEmpty() && (ordered.isEmpty() || Stores.REFINED.carried(p))) return null;
         if (!mined.isEmpty() && Modules.AFK_MINING.weak(p) != null) return Modules.AFK_MINING.weak(p);
         if (!BaritoneLink.loaded()) return "Für den Weg fehlt Baritone";
         String home = Modules.HOME.only() ? "Basis und Kistenraum sind nicht markiert" : Modules.HOME.incomplete();
@@ -392,6 +397,7 @@ public final class Procure extends Module {
     private void begin(LocalPlayer p) {
         self = p;
         job = plan;
+        used = stands;
         jobName = amount.asInt() + " " + name(wanted);
         make.value = STOP;
         MC.setScreen(null);
@@ -436,7 +442,7 @@ public final class Procure extends Module {
         Kyrox.LOG.info("Making {}: mining {}, harvesting {}, hunting {}", jobName, gather, reap, prey);
         phase = Phase.WALK;
         Modules.AFK_MINING.protect(p);
-        Modules.HOME.fetch(p, Map.of());
+        Modules.HOME.out(p);
     }
 
     /** An order comes first when the network is at hand, else on the way through the chest room. */
@@ -564,7 +570,7 @@ public final class Procure extends Module {
 
     /** On the way with Baritone in or around the base. */
     private boolean walking() {
-        return phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.HARVEST || phase == Phase.MACHINE;
+        return phase == Phase.FETCH || phase == Phase.WALK || phase == Phase.HARVEST || phase == Phase.MACHINE || phase == Phase.STATION;
     }
 
     /** What the finished steps have left behind when the work ends early. */
@@ -669,6 +675,7 @@ public final class Procure extends Module {
                 case DONE -> {
                     if (phase == Phase.FETCH) make(p);
                     else if (phase == Phase.MACHINE) proceed(p);
+                    else if (phase == Phase.STATION) craft(p);
                     else if (phase == Phase.WALK && !reap.isEmpty()) {
                         if (!reachable(p.level().dimension().location().getPath())) {
                             abort(p, NO_FIELD);
@@ -706,13 +713,7 @@ public final class Procure extends Module {
         job.taken().forEach((id, n) -> {
             if (n > own.getOrDefault(id, 0)) rest.put(id, (int) (n - own.getOrDefault(id, 0)));
         });
-        Zone base = Modules.HOME.base();
-        // Table and oven are never put down in the base, so the work is done at the start point.
-        Zone.Spot here = new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath());
-        // Between the plants there is no place for them either.
-        Zone plants = Modules.HOME.field();
-        boolean inside = !job.steps().isEmpty() && base != null && Modules.HOME.incomplete() == null && (base.contains(here) || plants != null && plants.grow(3, 3, 3).contains(here));
-        if (rest.isEmpty() && !inside) {
+        if (rest.isEmpty()) {
             make(p);
             return;
         }
@@ -753,24 +754,52 @@ public final class Procure extends Module {
         proceed(p);
     }
 
-    /** The next steps that are done at the same place: by hand at the start point or at the machines. */
+    /** What of the base a step is done at; null for the inventory, and for a table or oven of the own. */
+    private static Home.Station station(LocalPlayer p, Order.Step s, Set<Home.Station> there) {
+        Home.Station out = s.machine().equals(Cookbook.HAND) && !own(p).containsKey(STICK) ? Home.Station.BENCH : s.machine().equals(SMELT) ? Home.Station.OVEN : null;
+        return out != null && there.contains(out) ? out : null;
+    }
+
+    /** The next steps that are done at the same place: at the machines, at a table or oven of the base, or by hand. */
     private void proceed(LocalPlayer p) {
         if (todo.isEmpty()) {
             end(null);
             return;
         }
         boolean machine = operated(todo.peek());
-        List<Order.Step> now = new ArrayList<>();
-        while (!todo.isEmpty() && operated(todo.peek()) == machine) now.add(todo.poll());
-        phase = machine ? Phase.MACHINE : Phase.MAKE;
-        if (machine) Modules.HOME.operate(p, now, Procure::operates);
-        else {
-            // What earlier steps have used up of it no longer counts as planned.
-            Map<String, Integer> own = own(p);
-            Map<String, Long> planned = new HashMap<>(job.taken());
-            planned.replaceAll((id, n) -> n - Math.max(0, ready.getOrDefault(id, 0) - own.getOrDefault(id, 0)));
-            Modules.RESTOCK.order(p, Map.of(), now, planned);
+        batch = new ArrayList<>();
+        station = null;
+        while (!todo.isEmpty() && operated(todo.peek()) == machine) {
+            Order.Step next = todo.peek();
+            Home.Station at = machine ? null : station(p, next, used);
+            boolean pocket = next.machine().equals(Cookbook.POCKET);
+            if (!batch.isEmpty() && !pocket && at != station && !(station == null && batch.stream().allMatch(s -> s.machine().equals(Cookbook.POCKET)))) break;
+            if (at != null) station = at;
+            batch.add(todo.poll());
         }
+        if (machine) {
+            phase = Phase.MACHINE;
+            Modules.HOME.operate(p, batch, Procure::operates);
+            return;
+        }
+        Zone.Spot here = new Zone.Spot(p.getBlockX(), p.getBlockY(), p.getBlockZ(), p.level().dimension().location().getPath());
+        Zone base = Modules.HOME.base(), plants = Modules.HOME.field();
+        // An own table or oven is never put down in the base or between the plants, so that is done at the start point.
+        boolean puts = batch.stream().anyMatch(s -> s.machine().equals(SMELT) || s.machine().equals(Cookbook.HAND) && !own(p).containsKey(STICK));
+        boolean inside = base != null && Modules.HOME.incomplete() == null && (base.contains(here) || plants != null && plants.grow(3, 3, 3).contains(here));
+        phase = Phase.STATION;
+        if (station != null) Modules.HOME.visit(p, station);
+        else if (puts && inside) Modules.HOME.out(p);
+        else craft(p);
+    }
+
+    private void craft(LocalPlayer p) {
+        phase = Phase.MAKE;
+        // What earlier steps have used up of it no longer counts as planned.
+        Map<String, Integer> own = own(p);
+        Map<String, Long> planned = new HashMap<>(job.taken());
+        planned.replaceAll((id, n) -> n - Math.max(0, ready.getOrDefault(id, 0) - own.getOrDefault(id, 0)));
+        Modules.RESTOCK.order(p, Map.of(), batch, planned, station, station == null ? null : Modules.HOME.station());
     }
 
     /** Plain items in the inventory. */
@@ -831,7 +860,7 @@ public final class Procure extends Module {
         if (wanted == null) return;
         if (p.tickCount % 40 == 0 || planned == null) machines(p);
         Map<String, Integer> have = have(p);
-        String now = wanted + " " + amount.asInt() + " " + have.hashCode() + " " + seen.at(MACHINES).keySet() + " " + grown() + " " + hunted() + " " + (network.value ? seen.at(PATTERNS).size() : 0) + " " + refused + " " + idle;
+        String now = wanted + " " + amount.asInt() + " " + have.hashCode() + " " + seen.at(MACHINES).keySet() + " " + grown() + " " + hunted() + " " + (network.value ? seen.at(PATTERNS).size() : 0) + " " + refused + " " + idle + " " + there(p);
         if (now.equals(planned)) return;
         planned = now;
         plan(p, have);
@@ -912,6 +941,7 @@ public final class Procure extends Module {
                 out.merge(BuiltInRegistries.BLOCK.getKey(e.getBlockState().getBlock()).toString(), 1, Integer::sum);
             }
         }
+        for (Home.Station what : Home.Station.values()) if (!Modules.HOME.stations(p, what).isEmpty()) out.put(what.name(), 1);
         if (out.equals(seen.at(MACHINES))) return;
         seen.put(MACHINES, out);
         Modules.keep("bestand", seen.save());
@@ -930,7 +960,14 @@ public final class Procure extends Module {
         return NAMES.getOrDefault(kind, words(kind));
     }
 
+    /** What of the base can be worked at from here. */
+    private Set<Home.Station> there(LocalPlayer p) {
+        if (!BaritoneLink.loaded() || !Modules.HOME.near(p)) return Set.of();
+        return java.util.Arrays.stream(Home.Station.values()).filter(w -> seen.at(MACHINES).containsKey(w.name())).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    }
+
     private void plan(LocalPlayer p, Map<String, Integer> have) {
+        Set<Home.Station> there = there(p);
         int number = ++run, n = amount.asInt();
         String target = wanted;
         var manager = p.level().getRecipeManager();
@@ -955,7 +992,7 @@ public final class Procure extends Module {
             Order.Plan out = planner.plan(target, n, have);
             // A table, an oven and its coal belong to it too; making them can need more of them.
             for (int i = 0; i < 3; i++) {
-                List<Order.Input> extra = tools(out, have, smelter);
+                List<Order.Input> extra = tools(out, have, smelter, there);
                 if (extra.isEmpty()) break;
                 extra.add(new Order.Input(List.of(target), n));
                 whole.clear();
@@ -975,18 +1012,21 @@ public final class Procure extends Module {
             if (e != null) {
                 Kyrox.LOG.error("No plan for {}", target, e);
                 missing.value = new ArrayList<>(List.of("Der Plan ist gescheitert · siehe Log"));
-            } else show(out);
+            } else {
+                stands = there;
+                show(out);
+            }
         }, MC);
     }
 
     /** What the steps need besides their material. */
-    private static List<Order.Input> tools(Order.Plan p, Map<String, Integer> have, boolean smelter) {
+    private static List<Order.Input> tools(Order.Plan p, Map<String, Integer> have, boolean smelter, Set<Home.Station> there) {
         List<Order.Input> out = new ArrayList<>();
-        if (p.steps().stream().anyMatch(s -> s.machine().equals(Cookbook.HAND))) out.add(new Order.Input(List.of(have.containsKey(STICK) ? STICK : Craft.TABLE), 1));
+        if (p.steps().stream().anyMatch(s -> s.machine().equals(Cookbook.HAND)) && !there.contains(Home.Station.BENCH)) out.add(new Order.Input(List.of(have.containsKey(STICK) ? STICK : Craft.TABLE), 1));
         // One piece of coal smelts eight items.
         int coal = smelter ? 0 : p.steps().stream().filter(s -> s.machine().equals(SMELT)).mapToInt(s -> (int) ((s.made() + 7) / 8)).sum();
         if (coal > 0) {
-            out.add(new Order.Input(List.of(Craft.FURNACE), 1));
+            if (!there.contains(Home.Station.OVEN)) out.add(new Order.Input(List.of(Craft.FURNACE), 1));
             out.add(new Order.Input(have.getOrDefault(CHARCOAL, 0) >= coal ? List.of(COAL, CHARCOAL) : List.of(COAL), coal));
         }
         return out;

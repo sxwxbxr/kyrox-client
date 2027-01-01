@@ -192,7 +192,7 @@ final class Depot {
         BlockPos best = null;
         for (BlockPos at : BlockPos.betweenClosed(p.blockPosition().offset(-2, -1, -2), p.blockPosition().offset(2, 1, 2))) {
             var s = p.level().getBlockState(at);
-            if (!s.canBeReplaced() || BaseGuard.avoided(at.getX(), at.getY(), at.getZ()) || !s.getFluidState().isEmpty() || p.level().getBlockState(at.above()).isRedstoneConductor(p.level(), at.above())) continue;
+            if (!s.canBeReplaced() || BaseGuard.spared(at.getX(), at.getY(), at.getZ()) || !s.getFluidState().isEmpty() || p.level().getBlockState(at.above()).isRedstoneConductor(p.level(), at.above())) continue;
             if (Direction.Plane.HORIZONTAL.stream().anyMatch(d -> p.level().getBlockState(at.relative(d)).is(Blocks.CHEST))) continue;
             if (!p.level().getEntitiesOfClass(LivingEntity.class, new AABB(at)).isEmpty()) continue;
             if (p.level().clip(new ClipContext(p.getEyePosition(), Vec3.atCenterOf(at), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() != HitResult.Type.MISS) continue;

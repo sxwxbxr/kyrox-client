@@ -165,8 +165,9 @@ public final class SelfTest {
             part(parts, "disks", this::disks);
             part(parts, "patterns", this::patterns);
             part(parts, "making", this::making);
+            part(parts, "indoors", this::indoors);
             part(parts, "machines", this::machines);
-            part(parts, "home", () -> home(parts.contains("long") ? 27 : 9));
+            part(parts, "home", () -> home(parts.contains("long") ? 30 : 10));
             part(parts, "park", this::park);
             part(parts, "phone", this::phone);
             part(parts, "dive", this::dive);
@@ -2300,7 +2301,7 @@ public final class SelfTest {
     /** The base stands between the mine and the start point: the straight way home would go through its walls. */
     private void home(int rounds) throws Exception {
         String[] marks = {"ecke1", "6 -61 -5 overworld", "ecke2", "16 -56 5 overworld", "start", "3 -60 0 overworld", "lager1", "12 -60 -4 overworld", "lager2", "14 -58 4 overworld"};
-        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid", "time", "typed", "buried", "nothing");
+        List<String> cases = List.of("full", "hungry", "toolless", "shut", "grid", "time", "typed", "buried", "nothing", "deep");
         int good = 0;
         for (int round = 0; round < rounds; round++) {
             String kind = cases.get(round % cases.size());
@@ -2322,7 +2323,11 @@ public final class SelfTest {
             }
             cmd("fill 19 -60 -4 24 -56 4 stone");
             cmd("fill 20 -60 -3 23 -57 3 diamond_ore");
-            cmd("tp @p 17.5 -60 0.5");
+            // Far enough from the base to dig out of it.
+            cmd("fill 36 -60 -6 48 -52 6 " + (kind.equals("deep") ? "stone" : "air"));
+            if (kind.equals("deep")) cmd("fill 40 -60 -1 43 -58 1 diamond_ore");
+            cmd(kind.equals("deep") ? "fill 39 -60 0 39 -59 0 air" : "say near");
+            cmd(kind.equals("deep") ? "tp @p 39.5 -60 0.5" : "tp @p 17.5 -60 0.5");
             sleep(20);
             Map<BlockPos, net.minecraft.world.level.block.Block> house = get(SelfTest::house);
             for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], kind.equals("typed") ? "" : marks[i + 1]);
@@ -2337,7 +2342,7 @@ public final class SelfTest {
             if (kind.equals("buried")) cmd("fill 18 -60 -4 18 -56 4 stone");
             if (kind.equals("time")) cmd("give @p raw_iron 320");
             if (kind.equals("nothing")) cmd("give @p cooked_beef 64");
-            if (kind.equals("full") || kind.equals("shut") || kind.equals("typed") || kind.equals("buried")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
+            if (kind.equals("full") || kind.equals("shut") || kind.equals("typed") || kind.equals("buried") || kind.equals("deep")) for (int i = 0; i < 34; i++) cmd("give @p raw_iron 64");
             if (kind.equals("hungry")) { cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("grid")) { cmd("give @p raw_iron 320"); cmd("clear @p cooked_beef"); cmd("effect give @p hunger 20 255 true"); }
             if (kind.equals("toolless")) cmd("clear @p diamond_pickaxe");
@@ -2347,17 +2352,18 @@ public final class SelfTest {
             sleep(20);
             String end = parked();
             boolean fine = switch (kind) {
-                case "full", "buried" -> count("raw_iron") == 0 && end.equals("null");
+                // The wall of "buried" is open at its sides.
+                case "full", "deep", "buried" -> count("raw_iron") == 0 && end.equals("null");
                 case "grid" -> count("bread") >= 32 && count("raw_iron") == 0 && end.equals("null");
                 case "hungry" -> count("bread") >= 32 && end.equals("null");
                 case "toolless" -> count("diamond_pickaxe") == 1 && end.equals("null");
                 case "time" -> count("raw_iron") == 0 && end.contains("Zeit ist um, alles eingelagert");
                 case "nothing" -> end.contains("Zeit ist um");
                 case "typed" -> end.contains("Inventar voll, die Figur ist am Heimziel") && get(() -> p().blockPosition().distManhattan(new BlockPos(3, -60, 0))) <= 1;
-                default -> end.contains("ohne Abbauen");
+                default -> end.contains("without digging");
             };
             Map<BlockPos, net.minecraft.world.level.block.Block> before = house, now = get(SelfTest::house);
-            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at)).toList();
+            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at) && before.get(at) != net.minecraft.world.level.block.Blocks.DIAMOND_ORE).toList();
             String at = get(() -> p() == null ? "gone" : p().blockPosition().toShortString());
             check("way home, " + kind + ", run " + round, started && left && back && fine && changed.isEmpty(), "started " + started + ", left " + left + ", back " + back + ", changed " + changed + ", at " + at + ", end " + end);
             if (started && left && back && fine && changed.isEmpty()) good++;
@@ -2809,6 +2815,62 @@ public final class SelfTest {
         on(() -> MC().setScreen(null));
     }
 
+    /** Everything in and around the house, sixteen blocks further than its walls. */
+    private static Map<BlockPos, net.minecraft.world.level.block.Block> land() {
+        Map<BlockPos, net.minecraft.world.level.block.Block> out = new java.util.HashMap<>();
+        for (BlockPos at : BlockPos.betweenClosed(-10, -63, -21, 32, -40, 21)) out.put(at.immutable(), MC().level.getBlockState(at).getBlock());
+        return out;
+    }
+
+    /** A house larger than its marks, and shut: whatever is ordered in it, no block changes. */
+    private void indoors() throws Exception {
+        if (!net.neoforged.fml.ModList.get().isLoaded("refinedstorage")) return;
+        String[] marks = {"ecke1", "8 -60 -3 overworld", "ecke2", "14 -57 3 overworld", "start", "-14 -60 0 overworld", "lager1", "10 -60 -3 overworld", "lager2", "14 -60 1 overworld"};
+        for (String kind : List.of("crafting grid", "from the rim", "table", "furnace", "nothing to craft at", "grid walled in")) {
+            plain(marks);
+            network("4k_storage_disk");
+            cmd("clear @p");
+            cmd("give @p " + (kind.equals("furnace") ? "raw_iron 20" : "iron_ingot 20"));
+            cmd("give @p stick 20");
+            if (kind.equals("furnace")) cmd("give @p coal 20");
+            if (kind.equals("nothing to craft at")) cmd("give @p oak_log 20");
+            // Other parts bury grass here, which turns into dirt by itself.
+            cmd("fill -10 -63 -21 32 -62 21 dirt");
+            into(GRID, -60);
+            boolean bench = !kind.equals("nothing to craft at") && !kind.equals("table") && !kind.equals("furnace");
+            if (!bench) cmd("setblock 15 -59 -3 refinedstorage:cable");
+            if (kind.equals("table") || kind.equals("furnace")) cmd("setblock 8 -60 -3 crafting_table");
+            if (kind.equals("furnace")) cmd("setblock 8 -60 1 furnace[facing=north]");
+            cmd("fill 6 -60 0 6 -59 0 stone_bricks");
+            for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], marks[i + 1]);
+            sleep(40);
+            shows("minecraft:stick");
+            if (kind.equals("grid walled in")) cmd("fill 12 -60 -4 12 -57 1 glass");
+            cmd("clear @p");
+            cmd("give @p stone_pickaxe");
+            cmd("tp @p " + (kind.equals("from the rim") ? "7.5" : "9.5") + " -60 -0.5");
+            sleep(20);
+            var before = get(SelfTest::land);
+            long since = System.currentTimeMillis();
+            boolean began = order("minecraft:iron_sword", 1, 2), out = false, over = false;
+            for (int i = 0; i < 240 && !over; i++) {
+                sleep(10);
+                over = !get(() -> Modules.PROCURE.running());
+                out |= get(() -> p().getX() < 6);
+            }
+            long took = (System.currentTimeMillis() - since) / 1000;
+            sleep(20);
+            var now = get(SelfTest::land);
+            var changed = now.keySet().stream().filter(at -> now.get(at) != before.get(at)).toList();
+            boolean made = count("iron_sword") == 1, should = bench && !kind.equals("grid walled in") || kind.equals("table") || kind.equals("furnace");
+            check("a sword without leaving the shut house, " + kind, (began || !should) && over && !out && changed.isEmpty() && made == should && took < (kind.equals("furnace") ? 90 : 45),
+                    "began " + began + ", over " + over + ", left the house " + out + ", changed " + changed.size() + " " + changed.stream().limit(4).map(at -> at.toShortString() + " " + before.get(at) + " to " + now.get(at)).toList() + ", sword " + made + ", " + took + " s, in the bag " + count("iron_ingot") + " " + count("stick") + ", " + notice());
+            if (!over) { press(); until(() -> !Modules.PROCURE.running(), 20); }
+        }
+        for (int i = 0; i < marks.length; i += 2) set("heimkehr", marks[i], "");
+        on(() -> MC().setScreen(null));
+    }
+
     /** What the other parts leave out: material from a backpack and AE2, more ores, more machines of a kind and more than a stack. */
     private void sources() throws Exception {
         var server = MC().getSingleplayerServer();
@@ -3037,7 +3099,7 @@ public final class SelfTest {
                 set("heimkehr", "jagd1", (base ? "9 -60 0" : "-20 -60 0") + " overworld");
                 set("heimkehr", "jagd2", (base ? "12 -60 3" : "-32 -60 12") + " overworld");
             }
-            if (both) cmd("fill -4 -60 -14 2 -60 -14 iron_ore");
+            if (both) cmd("fill -4 -60 -30 2 -60 -30 iron_ore");
             // A closed room with a spawner and one way in, the player waits inside.
             boolean den = kind.startsWith("den");
             if (den) {
@@ -3236,14 +3298,14 @@ public final class SelfTest {
             cmd("kill @e[type=item]");
             if (far) cmd("forceload remove all");
         }
-        // What lies under the field is dug out from the side.
+        // What lies under the field is dug out from the side, far enough from the base.
         plain(marks);
         base(marks, Map.of("minecraft:oak_log", 20));
-        cmd("fill -8 -61 -6 -3 -61 -2 farmland[moisture=7]");
-        cmd("fill -8 -60 -6 -3 -60 -2 wheat[age=7]");
-        cmd("fill -7 -63 -5 -4 -63 -3 emerald_ore");
-        set("heimkehr", "feld1", "-8 -60 -6 overworld");
-        set("heimkehr", "feld2", "-3 -60 -2 overworld");
+        cmd("fill -20 -61 -6 -15 -61 -2 farmland[moisture=7]");
+        cmd("fill -20 -60 -6 -15 -60 -2 wheat[age=7]");
+        cmd("fill -19 -63 -5 -16 -63 -3 emerald_ore");
+        set("heimkehr", "feld1", "-20 -60 -6 overworld");
+        set("heimkehr", "feld2", "-15 -60 -2 overworld");
         turn("heimkehr", true);
         equip(true);
         cmd("tp @p 1.5 -60 -3.5");
@@ -3255,8 +3317,8 @@ public final class SelfTest {
         if (!ended) press();
         cmd("tp @p 1.5 -60 -3.5");
         sleep(60);
-        long soil = get(() -> BlockPos.betweenClosedStream(-8, -61, -6, -3, -61, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.FARMLAND)).count());
-        long plants = get(() -> BlockPos.betweenClosedStream(-8, -60, -6, -3, -60, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count());
+        long soil = get(() -> BlockPos.betweenClosedStream(-20, -61, -6, -15, -61, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.FARMLAND)).count());
+        long plants = get(() -> BlockPos.betweenClosedStream(-20, -60, -6, -15, -60, -2).filter(at -> MC().level.getBlockState(at).is(net.minecraft.world.level.block.Blocks.WHEAT)).count());
         check("digs under the field, not through it", began && ended && count("emerald_block") == 1 && soil == 30 && plants == 30, began + " " + ended + ", has " + count("emerald_block") + ", farmland " + soil + ", plants " + plants + " of 30, " + dug);
         turn("heimkehr", false);
         for (String s : List.of("feld1", "feld2")) set("heimkehr", s, "");
@@ -4145,7 +4207,7 @@ public final class SelfTest {
             String state = started + " " + finished + ", made " + count(one[0]) + ", redstone " + count("redstone") + ", furnace " + count("furnace") + ", " + hand + " " + count(hand) + ", base whole " + whole + ", at " + get(() -> p().blockPosition().toShortString());
             whole &= count(hand) == 1;
             if (tank) check("what a full infuser does not take comes back", count("mekanism:enriched_redstone") == 2, "" + count("mekanism:enriched_redstone"));
-            if (power) check("makes six by machine: " + one[0], started && finished && whole && count(one[0]) == 6 && count("furnace") == 0 && get(() -> p().getX() < 6), state);
+            if (power) check("makes six by machine: " + one[0], started && finished && whole && count(one[0]) == 6 && count("furnace") == 0, state);
             else check("takes the material back from a machine without power", started && finished && whole && System.currentTimeMillis() - since > 60000 && count(one[0]) + count("redstone") == 6, state);
             // What is left of the power is gone with a new block.
             if (one[0].equals("minecraft:iron_ingot")) cmd("setblock 9 -60 4 air");
