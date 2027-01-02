@@ -20,11 +20,11 @@ Kyrox Client is a client mod for modded Minecraft. It mines while you are away, 
 
 ## What it does
 
-The newest version is 0.6.0 Prerelease 4. Its code is on the branch [`stufe-0.6-felder`](https://github.com/sxwxbxr/kyrox-client/tree/stufe-0.6-felder). Functions marked **prerelease** are only there, the branch `main` still holds 0.2.1.
+The newest version is 0.6.0 Prerelease 4. Its code is on the branch [`stufe-0.6-felder`](https://github.com/sxwxbxr/kyrox-client/tree/stufe-0.6-felder). Functions marked **prerelease** are only there, the branch `main` still holds 0.2.1. The pictures show 0.6.0. Textures in them belong to Mojang and the authors of the mods shown.
 
 ### Base · prerelease
 
-Mark two corners. Kyrox finds storage, machines, chests, fields and the way out between them, and shows them in a 3D view of your real blocks. You can turn it, zoom, look through the walls and go through it floor by floor. Inside the base and three blocks around it, its jobs never break or place a block.
+Mark two corners. Kyrox finds storage, machines, chests, fields and the way out between them, and shows them in a 3D view of your real blocks. You can turn it, zoom, look through the walls and go through it floor by floor. Apart from harvesting and replanting your fields, its jobs never break or place a block inside the base and three blocks around it.
 
 <p align="center">
   <img src="docs/readme/base.webp" width="800" alt="The page Base: the 3D view on the left, on the right a list with Refined Storage, machines, chests, field and crafting table, each with a switch.">
@@ -50,7 +50,7 @@ Mines the ores you choose with Baritone. It fights back, eats, keeps a totem rea
   <img src="docs/readme/discord.webp" width="480" alt="The picture of a Discord message: the collected items with icons and exact numbers, below them health, best pickaxe and inventory.">
 </p>
 
-The picture with what was really collected is new in 0.6.0 Prerelease 4.
+Example with made-up numbers. The picture is new in 0.6.0 Prerelease 4.
 
 ### Combat
 
@@ -110,12 +110,12 @@ Every change is listed in the game under «Release Notes» and in [kyrox-notes.t
 - It is a prerelease. Keep a backup of your world.
 - No hour of AFK mining is promised. In All the Mods 10 on Hard, earlier versions often stopped sooner, by leaving the world or walling in.
 - Kyrox only knows the parts of the base that your game has loaded, and the content of a chest only once it was opened.
-- Crafting from a storage network works with Refined Storage. Applied Energistics 2 is not supported.
+- Crafting from a storage network works with Refined Storage. Applied Energistics 2 only works with a carried Wireless Terminal, and Kyrox cannot order there.
 - AFK Mining is not tested in the Nether and the End.
 
 ## Build from source
 
-These steps build the newest prerelease. You need a JDK 25 for Gradle. Some versions compile against other mods, such as Baritone, Curios and Refined Storage. Those jars are not in this repository: put them into `libs/`. The file names are in the `build.gradle` of each version.
+These steps build the newest prerelease. You need two JDKs: 25 to run Gradle and 21 to compile. This version also compiles against other mods, such as Baritone, Curios and Refined Storage. Those jars are not in this repository: put them into `libs/`. Their names, and where they come from, are in `neoforge-1.21.1/build.gradle`.
 
 ```sh
 git clone -b stufe-0.6-felder https://github.com/sxwxbxr/kyrox-client.git
