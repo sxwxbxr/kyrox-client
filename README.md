@@ -120,7 +120,7 @@ These steps build the newest prerelease. You need a JDK 25 for Gradle. Some vers
 ```sh
 git clone -b stufe-0.6-felder https://github.com/sxwxbxr/kyrox-client.git
 cd kyrox-client
-./gradlew :core:test :neoforge-1.21.1:build
+sh gradlew :core:test :neoforge-1.21.1:build
 ```
 
 The finished jar is then in `neoforge-1.21.1/build/libs/`.
