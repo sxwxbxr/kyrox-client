@@ -20,7 +20,7 @@ Kyrox Client is a client mod for modded Minecraft. It mines while you are away, 
 
 ## What it does
 
-Functions marked **prerelease** are not on the branch `main` yet, which holds 0.2.1.
+The newest version is 0.6.0 Prerelease 4. Its code is on the branch [`stufe-0.6-felder`](https://github.com/sxwxbxr/kyrox-client/tree/stufe-0.6-felder). Functions marked **prerelease** are only there, the branch `main` still holds 0.2.1.
 
 ### Base · prerelease
 
@@ -50,7 +50,7 @@ Mines the ores you choose with Baritone. It fights back, eats, keeps a totem rea
   <img src="docs/readme/discord.webp" width="480" alt="The picture of a Discord message: the collected items with icons and exact numbers, below them health, best pickaxe and inventory.">
 </p>
 
-The picture with what was really collected comes with 0.6.0 Prerelease 4.
+The picture with what was really collected is new in 0.6.0 Prerelease 4.
 
 ### Combat
 
@@ -103,7 +103,7 @@ How far the current prerelease (0.6.0) is tested:
 | Long AFK runs | Not tested with this version |
 | Server with several players | Not tested yet |
 
-Every change is listed in the game under «Release Notes» and in [kyrox-notes.txt](core/src/main/resources/kyrox-notes.txt).
+Every change is listed in the game under «Release Notes» and in [kyrox-notes.txt](https://github.com/sxwxbxr/kyrox-client/blob/stufe-0.6-felder/core/src/main/resources/kyrox-notes.txt).
 
 ## Limits
 
@@ -115,9 +115,11 @@ Every change is listed in the game under «Release Notes» and in [kyrox-notes.t
 
 ## Build from source
 
-You need a JDK 25 for Gradle. Some versions compile against other mods, such as Baritone, Curios and Refined Storage. Those jars are not in this repository: put them into `libs/`. The file names are in the `build.gradle` of each version.
+These steps build the newest prerelease. You need a JDK 25 for Gradle. Some versions compile against other mods, such as Baritone, Curios and Refined Storage. Those jars are not in this repository: put them into `libs/`. The file names are in the `build.gradle` of each version.
 
 ```sh
+git clone -b stufe-0.6-felder https://github.com/sxwxbxr/kyrox-client.git
+cd kyrox-client
 ./gradlew :core:test :neoforge-1.21.1:build
 ```
 
